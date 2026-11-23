@@ -1,0 +1,4 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "skills": ["../vendor/lean4-skills/plugins/lean4/skills/lean4"]
+}

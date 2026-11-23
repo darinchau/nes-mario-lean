@@ -7,3 +7,14 @@ The full SMB 6502 disassembly `decompiled.html`, original ROM `super-mario.nes`,
 Use `notes/` to keep findings and experiment results. Maintain `notes/README.md` as a index for notes and resources.
 
 Scope your commits and write appropriate commit messages. Commit and push to origin main regularly.
+
+## Tooling
+
+A project-scoped copy of the `lean4` agent skill (`cameronfreer/lean4-skills`, MIT) lives in
+`vendor/lean4-skills/`; it is registered for this repo only via `.pi/settings.json` and requires
+project trust (see `notes/00-tooling-setup.md`). For the skill's helper scripts, source the env
+first in every Bash call that needs them:
+
+```bash
+source scripts/lean4-env.sh && lean4-skills-preflight
+```

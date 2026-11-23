@@ -1,0 +1,30 @@
+# Notes index
+
+Research and experiment log for formalizing Super Mario Bros. (NES) as a Lean 4
+software-verification task. One file per topic; newest findings first inside each file.
+
+## Index
+
+| Note | Status | Contents |
+|---|---|---|
+| [00-tooling-setup.md](00-tooling-setup.md) | current | Project-scoped `lean4` skill install (vendored `cameronfreer/lean4-skills`), helper-runtime env, verification evidence, host quirks, open gaps |
+| [10-artifacts.md](10-artifacts.md) | current | Inventory of the provided artifacts (`super-mario.nes`, `decompiled.html`, HappyLee FM2, ACE `.bk2`) and what each is good for |
+
+## Resources in this repo
+
+| Path | What it is |
+|---|---|
+| `super-mario.nes` | Original SMB ROM (US) — the object under verification |
+| `decompiled.html` | Full SMB 6502 disassembly with labels/comments — primary source for state-transition analysis |
+| `happylee_4m54_032_official.fm2` | HappyLee's 4:54.032 TAS — the target time to beat |
+| `SMB_GameEndGlitch_ACE_TAS.bk2` | Game-End-Glitch / ACE TAS — reference for the arbitrary-code-execution path |
+| `vendor/lean4-skills/` | Vendored copy of `cameronfreer/lean4-skills` (MIT), project-scoped Lean 4 agent skills |
+| `.pi/settings.json` | Registers the vendored `lean4` skill with pi for this project only |
+| `scripts/lean4-env.sh` | Exports `LEAN4_*` + wrapper `PATH` for the vendored helper runtime |
+
+## Conventions
+
+- Record every experiment as: hypothesis → method → observation → conclusion.
+- Cite addresses/state symbols from `decompiled.html` (e.g. `$0700` object slots, `Player_X_Position`)
+  rather than informal level descriptions.
+- Timings in TAS frames (60.0988 Hz) unless stated otherwise; 4:54.032 = target.
