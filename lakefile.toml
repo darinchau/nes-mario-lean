@@ -16,3 +16,18 @@ root = "tools.Frame"
 [[lean_exe]]
 name = "smbtool"
 root = "tools.Smb"
+
+[[lean_exe]]
+name = "fasttool"
+root = "tools.Fast"
+
+[[lean_lib]]
+name = "tools"
+
+[[lean_exe]]
+name = "gateexact"
+root = "tools.ExactGate"
+
+[[lean_exe]]
+name = "gatefast"
+root = "tools.FastGate"
