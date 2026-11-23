@@ -1,45 +1,49 @@
 import NesMario.Cpu
 /-!
-# Frame-level semantics
+# Power-on, reset and frame stepping (cynes `NES::NES`, `NES::reset`, `NES::step`)
 
-SMB runs entirely inside the NMI handler: after reset, `Start` initialises and spins in
-`EndlessLoop` (`$8057: jmp $8057`). A *frame* is: latch the pad state, take the NMI, and run
-until control returns to `EndlessLoop`. This matches cynes `step()` (one PPU frame), as long as
-the handler finishes within a frame (no lag); see notes/40-lean-model.md.
+Our reference boot recipe (tools/replay.py): power on (with cynes' uninitialised
+`PPU::_frame_ready` forced to `false`), `step` once with no input, `reset`, then FM2 frame `i`
+is `step i`.
 -/
 namespace NesMario
+open Flag
 
-def endlessLoop : UInt16 := 0x8057
+def vecAt (n : Nes) (a : UInt16) : UInt16 :=
+  (n.prg.get! (a - 0x8000).toNat).toUInt16 ||| ((n.prg.get! (a + 1 - 0x8000).toNat).toUInt16 <<< 8)
 
-/-- Run instructions until `pc = target` or a fault. `fuel` bounds the instruction count. -/
-def runUntil (target : UInt16) : Nat → M Bool
-  | 0 => do fault s!"runUntil ${target}: out of fuel"; return false
-  | n + 1 => do
-    step
-    let m ← get
-    if m.fault.isSome then return false
-    if m.cpu.pc == target then return true
-    runUntil target n
+def dummies (n : Nes) (k : Nat) : Nes := (List.range k).foldl (fun n _ => dummyRead n) n
 
-/-- Power-on + reset code up to the first `EndlessLoop` iteration. RAM is zero at power on
-(matches cynes). -/
-def boot (rom : ByteArray) : Except String Machine := do
-  let m ← Machine.ofINes rom
-  let lo := m.prg.get! 0x7FFC; let hi := m.prg.get! 0x7FFD
-  let m := { m with cpu := { pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8) } }
-  let (_, m) := (runUntil endlessLoop 1000000).run m
-  match m.fault with
-  | some e => throw e
-  | none => return m
+def power (rom : ByteArray) : Except String Nes := do
+  let n ← Nes.ofINes rom
+  let n := { n with s := 0xFD, p := I, pc := vecAt n 0xFFFC,
+                    dx := 0xFF00, dy := 0xFF00, vblank := true, overflow := true }
+  return dummies n 8
 
-/-- One frame with controller-1 state `pad` (bit order A,B,Select,Start,Up,Down,Left,Right
-from MSB to LSB, i.e. the order the game shifts them in). -/
-def frame (pad : UInt8) : M Unit := do
-  modify fun m => { m with pad1 := pad }
-  interrupt 0xFFFA false
-  let _ ← runUntil endlessLoop 1000000
+def reset (n : Nes) : Nes :=
+  let n := { n with frozen := false, nmiLine := false, s := n.s - 3, p := n.p ||| I,
+                    pc := vecAt n 0xFFFC,
+                    dx := 0xFF00, dy := 0xFF00, rend := false, rendDelayed := false,
+                    preventVbl := false, incMode := false, fgTable := false, bgTable := false,
+                    fgLarge := false, nmiEnable := false, gray := false, bgLeft := false,
+                    fgLeft := false, bgOn := false, fgOn := false, emph := 0, w := false,
+                    t := 0, v := 0, fineX := 0, wrDelay := 0, rdDelay := 0, buf := 0,
+                    apuLatch := false }
+  let n := rawWrite n 0x4015 0
+  let n := rawWrite n 0x4017 0
+  dummies n 8
 
-def runFrames (pads : Array UInt8) (m : Machine) : Machine :=
-  pads.foldl (fun m p => if m.fault.isSome then m else ((frame p).run m).2) m
+/-- `NES::step` for one frame: run instructions until the PPU reaches dot (241,1). -/
+def step (pad : UInt8) (n : Nes) (fuel : Nat := 200000) : Nes := Id.run do
+  let mut n := { n with pad1 := pad }
+  for _ in [0:fuel] do
+    if n.frameReady then return { n with frameReady := false }
+    n := (cpuTick.run n).2
+    if n.frozen then return n
+  return n.setFault "step: out of fuel"
+
+def boot (rom : ByteArray) : Except String Nes := do
+  let n ← power rom
+  return reset (step 0 n)
 
 end NesMario

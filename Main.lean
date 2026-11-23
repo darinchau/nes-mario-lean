@@ -15,11 +15,11 @@ def main (args : List String) : IO UInt32 := do
     let mut m := m0
     let t0 ← IO.monoMsNow
     for i in [0:pads.size] do
-      m := ((frame (pads.get! i)).run m).2
+      m := step (pads.get! i) m
       if let some e := m.fault then
         IO.eprintln s!"frame {i}: fault {e}"; return 2
       h.write m.ram
     let t1 ← IO.monoMsNow
-    IO.eprintln s!"{pads.size} frames in {t1 - t0} ms, cycles {m.cpu.cyc}"
+    IO.eprintln s!"{pads.size} frames in {t1 - t0} ms, cycles {m.cyc}"
     return 0
   | _ => IO.eprintln "usage: nesmario replay ROM PADS OUT"; return 1

@@ -23,7 +23,7 @@ CACHE = os.path.join(ROOT, '.cache')
 EXE = os.path.join(ROOT, '.lake', 'build', 'bin', 'nesmario')
 
 
-OFFSET = 7
+OFFSET = 0
 
 
 def to_game_bits(m):
