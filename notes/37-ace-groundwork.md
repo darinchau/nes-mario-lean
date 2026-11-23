@@ -235,37 +235,81 @@ while `NesMario/Ppu.lean:241` only has the skip (`if n.rend && x == 339 && n.odd
 from `n.rend` rather than cynes' `_rendering_enabled` (which only changes at `$2001` writes). A one-dot
 phase error there shifts when the NMI is recognised, which is exactly a stack-frame-shifted divergence.
 
+### NMI-off isolation (which divergences are timing, which are semantic)
+
+Each failing ROM was re-generated with PPUCTRL's NMI bit cleared (`LDA #$80` -> `LDA #$00` in the fixed
+startup, everything else untouched), so the only difference to the gated runs is that no NMI can occur:
+
+| ROM | NMI on | NMI off |
+|---|---|---|
+| `chaos96` | diverges frame 1 | **identical (60 frames)** |
+| `chaos150` | diverges frame 3 | **identical (60 frames)** |
+| `wild0` | freeze mismatch | **identical (60 frames)** |
+| `chaos51` | diverges frame 0 | still diverges frame 0 (first byte `$015`) |
+| `wild14` | diverges frame 0 | still diverges frame 0 (first byte `$18B`) |
+
+So three of the five divergences are *purely* NMI-timing (no instruction semantics involved): the same
+program produces the same RAM as long as no interrupt is recognised, which is the signature of an
+interrupt being recognised on a different instruction (PPU dot timing), not of a wrong opcode.
+
+The two survivors are genuine semantic differences inside wild execution. Their per-frame CPU state
+(`tools/ace_dbg.py`, savestate bytes) after one frame with NMI off:
+
+- `chaos51`: cynes frozen (JAM) at `pc=$0084`, `a=97 x=79 y=ED sp=7A`; Lean `pc=$F636`,
+  `a=97 x=79 y=ED sp=7C` — same A/X/Y/status, **SP differs by 2**, i.e. one more 2-byte push on the cynes
+  side before the paths part.
+- `wild14`: both at `pc=$0324`, `status=$01`; cynes `a=$17 sp=$C5` (frozen, latch `m=$B0`), Lean
+  `a=$3D sp=$8D`; RAM `$18B` is `$00` in cynes and `$B0` in Lean.
+
+Focused probes run to localise those (all RAM-identical unless noted):
+
+| probe | ROMs | result |
+|---|---|---|
+| `tools/ace_stack_probe.py`: `BRK` storms, `JSR`/`RTS` nesting, `PHA/PHP/PLA/PLP` storms, `TXS` with random SP (incl. `$01`/`$F0`/`$80`, wrap point) | 80 ROMs x 5 frames | **0/80 divergent** — the stack primitives (`push`/`pull`, vector read, `RTI` return, wrap) are faithful |
+| open-bus / unmapped reads: `$4000-$4013`, `$4017`, `$4018`, `$4FFF`, `$5000`, `$5FFF`, `$6000`, `$7FFF`, `$8000`, `$C000`, latch set by a preceding `STA $4000` | 1 ROM, all values compared | identical (lean returns the same latch bits, `$6000-$7FFF` = open bus) |
+| PPU register reads/sequences: `$2002` x2, `$2004`, `$2006/$2006/$2007` write+read, `$4014` DMA from page `$02`, `$4016` strobing | 1 ROM, 8 probes | **one difference**: the first `LDA $2007` returns `$00` in Lean vs `$01` in cynes (cynes' PPU data buffer / io-latch initial value + buffered-read refill; `Ppu.lean` territory) |
+
+**What this means for G3**: the CPU core (all 256 opcodes incl. the unstable ones, JAM, bus order, open
+bus, DMA, stack arithmetic, interrupt entry via `BRK`/`NMI`) is exercised and identical on every frame by
+the `cov`/`val`/JAM/stack corpora. The residual failures are (a) three NMI-timing cases and (b) two
+wild-execution semantic cases whose fingerprint is SP/latch related and which are consistent with the
+`$2007`/PPU-register read difference found above — but that link is a **hypothesis**, not proven; a
+per-instruction trace diff (see §7) is the way to settle it.
+
 **Honest status of the attribution**: the CPU model is *proven* clean for the full opcode space, the bus,
-open bus, DMA, interrupt entry (`BRK`/`NMI`), stack arithmetic and JAM (the `cov`/`val`/JAM results above).
-The 3 gate failures and the 2 `wild` failures are **not** localised to a single instruction and are *not*
-proven to be the `$2001` mechanism: those ROMs run with rendering *off* from startup (`$2001 = $00`), so
-the `$2001` path could only be reached by a wild-decoded store to `$2000-$401F` (possible but unproven),
-and other candidates remain: `$4016/$4017` joypad-shifter reads inside the hijacked code, `$2002` reads,
-and `$4015`/DMC (which the Lean model turns into a loud fault rather than a divergence). What *is* proven
-is that (a) they are all wild-execution (RAM/code-escape) trajectories, (b) they all diverge with the
-interrupt-stack fingerprint, and (c) among all CPU-bus register targets, only the rendering-enable store
-desynchronises the two machines in isolation. `Ppu.lean` is not owned by this task and was not modified.
+open bus, DMA, interrupt entry (`BRK`/`NMI`), stack arithmetic and JAM (the `cov`/`val`/JAM/stack results
+above). Of the 5 failures, three (`chaos96`, `chaos150`, `wild0`) are *proven* to be NMI-timing only —
+they become fully identical when the NMI bit is cleared — which is PPU-side (interrupt recognised on a
+different instruction), and the only CPU-bus target that desynchronises the two machines in isolation is
+a `$2001` rendering-enable store, the one PPU code path already known to be incomplete. The other two
+(`chaos51`, `wild14`) are semantic and survive NMI-off; they are **not** localised to an instruction, but
+every register/bus surface they could plausibly use is individually proven faithful except the PPU
+data-read path (`$2007` first read: Lean `$00` vs cynes `$01`). `Ppu.lean` is not owned by this task and
+was not modified.
 
 ## 7. Open problems / next steps
 
-1. **Localise the wild-execution divergence** (highest priority; needs a per-instruction trace on at least
-   one side). The 3 gate + 2 wild failures are wild-execution ROMs with an interrupt-stack fingerprint
-   (§6). The next step is to add an instruction trace to the Lean `cover` subcommand (`Cpu.stepTrace`
-   already counts opcodes; add `(pc, op, cyc)` rows) and to instrument cynes the same way (a 3-line patch
-   to `nes.cpp` `NES::step`) so the two traces can be diffed instruction by instruction; then check
-   whether the failing ROMs ever touch `$2000-$401F`. If they do, the `$2001` PPU issue below is the
-   mechanism; if they do not, it is a CPU/bus bug in wild execution and belongs in `Cpu.lean`.
-2. **PPU rendering-transition parity** (`Ppu.lean`, owner of that file): add the dot-337/339 dummy
+1. **Localise the remaining two semantic divergences** (`chaos51`, `wild14`): they survive NMI-off and
+   carry an SP/latch fingerprint (§6), while the whole stack and open-bus surface is proven faithful.
+   The next step is a per-instruction trace diff: extend `Cpu.stepTrace` to emit `(pc, op, a, x, y, sp)`
+   rows and patch cynes' `NES::step` (3 lines) to do the same, then diff the traces to the first
+   mismatching instruction. Cheapest first experiment: re-run those two ROMs with `$2007`/`$2004` reads
+   neutralised (force any wild `AD 07 20`/`AD 04 20` to a RAM read) to test the `$2007` hypothesis
+   directly.
+2. **PPU data-read parity** (`Ppu.lean`, owner of that file): the first `LDA $2007` returns `$00` in Lean
+   and `$01` in cynes (buffered read / io-latch semantics). One-line regression: the `PPU register reads`
+   probe in §6.
+3. **PPU rendering-transition parity** (`Ppu.lean`, owner of that file): add the dot-337/339 dummy
    nametable fetches and revisit how `rend` is sampled relative to `$2001` writes; the isolated
    `STA $2001` probe (`tools/ace_io_probe.py`) is a two-line regression test for it (1 byte at `$1FE`
    from frame 5).
-3. **`$4015` read / DMC** (`Machine.lean` owner decision): stays a loud fault. Modelling it faithfully
+4. **`$4015` read / DMC** (`Machine.lean` owner decision): stays a loud fault. Modelling it faithfully
    requires the whole APU frame counter + channel length counters (`apu.cpp:298` builds the status byte
    from `_dmc.get_bytes_remaining()`, `_frame.get_interrupt_flag()` and the four channel length
    counters); no NES ROM needs it except through ACE payloads, and a wrong model would be worse than a
    fault. Note `STA $4014` with `A=$40..$4F` hits it (`read $4015`), which is how
    `tools/ace_io_probe.py` found the DMA-page interaction.
-4. **ACE movie re-sync** (§3): needs the actual Japanese-revision image (`MD5 55898e37…`), not
+5. **ACE movie re-sync** (§3): needs the actual Japanese-revision image (`MD5 55898e37…`), not
    `super-mario.nes` (`811b027e…` file / `8e363018…` PRG+CHR). With that ROM in place the pipeline is
    ready: `tools/bk2.py` + `tools/ace_replay.py`; check for `nes.has_crashed` / `OperMode == 2` and then
    diff Lean vs cynes frame by frame through the payload.
@@ -276,6 +320,7 @@ desynchronises the two machines in isolation. `Ppu.lean` is not owned by this ta
 |---|---|---|
 | G1 build ok, no `sorry`, no `fault` left for unofficial opcodes | **PASS** | `lake build` → `Build completed successfully (20 jobs)`; `grep -rn "sorry\|admit" NesMario/*.lean Main.lean` → empty; the only remaining `setFault` sites are `NesMario/Cpu.lean:30` (`read $4015`, APU status), `NesMario/Cpu.lean:43` (`DMC enabled`, `$4015` bit 4), `NesMario/Cpu.lean:473` (`IRQ sequence`, i.e. an actual IRQ vector, not NMI/BRK) and the fuel guards `Cpu.lean:504`, `Nes.lean:43` |
 | G2 HappyLee TAS 17 868 frames RAM-identical, OFFSET=0 | **PASS** | `python tools/difftest.py` → `17868 frames in 306383 ms, cycles 532143058` / `OK: 17868 frames identical (Lean frame k == cynes frame k+0)` |
+| (addendum to G3) focused probes | — | `python tools/ace_stack_probe.py` -> `0/20 divergent` for each of `brk`/`jsr`/`pha`/`txs`; `python tools/ace_io_probe.py` -> only `STA $2001` diverges; NMI-off re-run: 3 of the 5 failures become identical (see §6) |
 | G3 CPU fuzz ≥200 ROMs × ≥60 frames, every frame RAM-identical, 256/256 opcode coverage, JAMs identical | **FAIL (197/200)** — the coverage part (256/256) and the JAM part (12/12) PASS; 3 of the 200 ROMs diverge, all in *wild* execution (random stream escapes the block). Root cause **not definitively localised**: the divergences share the interrupt-stack fingerprint and the only bus target that desynchronises in isolation is a `$2001` store (PPU rendering enable, `Ppu.lean`), but the failing ROMs run with rendering off, so this is a hypothesis, see §6/§7 | `python tools/ace_fuzz.py` → `opcode coverage: 256/256 ... jam_ok=True`, `missing: (none)`, `JAM $02..$F2: lean frozen=True cynes crashed=True ram_diff_frame=None` (12/12), `FAIL: 3 gate failures (200 ROMs), 0 opcodes uncovered`, `wild (RAM execution) corpus: 18/20 RAM-identical` |
 | G4 ACE movie syncs in cynes | **FAIL (does not sync)** — the movie was recorded on a Japanese-revision image (`MD5 55898e37f46a0b95797996be728bb83a`) while this repo has `super-mario.nes` (`811b027e…` file / `8e363018…` PRG+CHR); with our ROM the replay never reaches the movie's game phase (demo active at the first Start press, frame 698 vs 10473), so no ACE is reached and no Lean comparison through a payload is possible. Investigation in §3/§4 — header, core (`NesHawk`), sync settings and boot variants were all checked; the ROM hash is the blocker | `python tools/ace_replay.py` → `.cache/ace_run1.log` |
 
