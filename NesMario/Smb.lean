@@ -281,6 +281,20 @@ def controlFrame (frames : List Ram) : Option Nat := firstIndex isControl frames
 /-- The axe frame (absolute movie frame), if any. -/
 def axeFrame (frames : List Ram) : Option Nat := firstIndex isAxe frames
 
+/-! ### Aliases used by the game plan (`notes/20-game-plan.md`)
+
+The predicates above are the two boundary conditions the plan calls `controlStart` and
+`axeReached`; both names are kept so downstream statements can use either. -/
+
+/-- `controlStart` = `isControl`: the frame Mario is first controllable in a level. -/
+def controlStart : Ram → Bool := isControl
+
+/-- `axeReached` = `isAxe`: the frame victory mode is entered (axe touched). -/
+def axeReached : Ram → Bool := isAxe
+
+@[simp] theorem controlStart_eq_isControl (ram : Ram) : controlStart ram = isControl ram := rfl
+@[simp] theorem axeReached_eq_isAxe (ram : Ram) : axeReached ram = isAxe ram := rfl
+
 /-! ## Sanity lemmas about the frame rule
 
 These are the facts the 21-frame quantization argument rests on; they are `decide`-checked, so

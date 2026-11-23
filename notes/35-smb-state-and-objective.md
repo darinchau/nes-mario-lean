@@ -141,7 +141,9 @@ def objective (frames : List Ram) : Option Nat :=
 
 `firstIndex` is 0-based on the list, so `objective` is *both* the elapsed-frame count and the index
 of the axe frame relative to the control frame — no off-by-one to remember. Companions:
-`controlFrame` (absolute frame index) and `axeFrame`. Measured: `controlFrame = 195`,
+`controlFrame` (absolute frame index) and `axeFrame`. The game plan's names for the two boundary
+predicates, `controlStart` and `axeReached`, are provided as aliases of `isControl`/`isAxe` (with
+`simp` lemmas stating they are definitionally the same). Measured: `controlFrame = 195`,
 `axeFrame = 17866`, `objective = 17671` = 4:54.032 at 60.0988 Hz (17671 / 60.0988 = 294.033 s).
 
 `decide`-checked lemmas (no `sorry`, no axioms) in the same file:
