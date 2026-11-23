@@ -1,0 +1,11 @@
+# Git Bash on Windows runs these scripts directly; CRLF checkout breaks them.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.fm2 text eol=lf
+
+# ROM / emulator artifacts must never be normalized or diffed as text
+*.nes binary
+*.bk2 binary
+decompiled.html -text
