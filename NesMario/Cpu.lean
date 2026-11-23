@@ -1,230 +1,307 @@
-import NesMario.Machine
+import NesMario.Ppu
 /-!
-# MOS 6502 (2A03: no decimal mode) instruction semantics
+# Bus + 6502 core (bus-access-exact port of cynes `nes.cpp` / `cpu.cpp` / `apu.cpp` DMA)
 
-All 151 official opcodes. Unofficial opcodes set `Machine.fault` (the cartridge SMB never
-executes them on intended paths; reaching one is itself a finding).
-Cycle counts: base + page-cross (+1 on reads) + branch taken (+1) / page (+1).
+Every CPU bus access is one CPU cycle: APU latch toggle (+ pending OAM DMA before reads),
+two PPU dots, the access, one PPU dot, NMI poll. Addressing modes and instructions perform
+exactly the dummy reads/writes cynes performs, so register side effects (`$2002`, `$2007`,
+`$4016`) and NMI timing match.
 -/
 namespace NesMario
 open Flag
-
-@[inline] def getCpu : M Cpu := return (← get).cpu
-@[inline] def modCpu (f : Cpu → Cpu) : M Unit := modify fun m => { m with cpu := f m.cpu }
-@[inline] def addCyc (n : Nat) : M Unit := modCpu fun c => { c with cyc := c.cyc + n }
 
 @[inline] def setFlag (p f : UInt8) (b : Bool) : UInt8 := if b then p ||| f else p &&& ~~~f
 @[inline] def setNZ (p v : UInt8) : UInt8 :=
   setFlag (setFlag p Z (v == 0)) N (v &&& 0x80 != 0)
 
-@[inline] def fetch8 : M UInt8 := do
-  let c ← getCpu
-  modCpu fun c => { c with pc := c.pc + 1 }
-  read c.pc
+/-- `CPU::poll` (IRQ lines are never asserted with I set; not modelled). -/
+@[inline] def poll (n : Nes) : Nes :=
+  let sh := n.nmiShould || (!n.nmiEdge && n.nmiLine)
+  { n with nmiDelay := n.nmiShould, nmiShould := sh, nmiEdge := n.nmiLine }
 
-@[inline] def fetch16 : M UInt16 := do
-  let lo ← fetch8; let hi ← fetch8
-  return lo.toUInt16 ||| (hi.toUInt16 <<< 8)
+@[inline] def apuTick (n : Nes) : Nes := { n with apuLatch := !n.apuLatch, cyc := n.cyc + 1 }
 
-@[inline] def read16zp (a : UInt8) : M UInt16 := do
-  let lo ← read a.toUInt16; let hi ← read (a + 1).toUInt16
-  return lo.toUInt16 ||| (hi.toUInt16 <<< 8)
+/-- `NES::read_cpu` (no timing). -/
+def readCpu (n : Nes) (a : UInt16) : Nes × UInt8 :=
+  if a < 0x2000 then (n, n.ram.get! (a &&& 0x7FF).toNat)
+  else if a < 0x4000 then Ppu.regRead n (a &&& 7)
+  else if a == 0x4016 then ({ n with sh1 := n.sh1 <<< 1 }, ((n.openBus &&& (0xE0 : UInt8)) ||| (n.sh1 >>> 7) : UInt8))
+  else if a == 0x4017 then ({ n with sh2 := n.sh2 <<< 1 }, ((n.openBus &&& (0xE0 : UInt8)) ||| (n.sh2 >>> 7) : UInt8))
+  else if a == 0x4015 then (n.setFault "read $4015 (APU status not modelled)", n.openBus)
+  else if a >= 0x8000 then (n, n.prg.get! (a - 0x8000).toNat)
+  else if a >= 0x6000 then (n.setFault s!"PRG-RAM read ${a} (random-initialised in cynes)", n.openBus)
+  else (n, n.openBus)
+
+/-- `NES::write_cpu` (no timing). -/
+def writeCpu (n : Nes) (a : UInt16) (v : UInt8) : Nes :=
+  let n := { n with openBus := v }
+  if a < 0x2000 then { n with ram := n.ram.set! (a &&& 0x7FF).toNat v }
+  else if a < 0x4000 then Ppu.regWrite n (a &&& 7) v
+  else if a == 0x4016 then (if v &&& 1 == 0 then { n with sh1 := n.pad1, sh2 := n.pad2 } else n)
+  else if a == 0x4014 then { n with dmaPending := true, dmaPage := v }
+  else if a == 0x4015 then (if v &&& 0x10 != 0 then n.setFault "DMC enabled (not modelled)" else n)
+  else n
+
+@[inline] def ppu3pre (n : Nes) : Nes := Ppu.tick (Ppu.tick n)
+
+@[inline] def rawRead (n : Nes) (a : UInt16) : Nes × UInt8 :=
+  let (n, v) := readCpu (ppu3pre (apuTick n)) a
+  (poll (Ppu.tick { n with openBus := v }), v)
+
+@[inline] def rawWrite (n : Nes) (a : UInt16) (v : UInt8) : Nes :=
+  poll (Ppu.tick (writeCpu (ppu3pre (apuTick n)) a v))
+
+@[inline] def rawDummy (n : Nes) : Nes := poll (Ppu.tick (ppu3pre (apuTick n)))
+
+/-- `APU::perform_pending_dma`: 1-2 alignment cycles + 256 read/write pairs. -/
+def dma (n : Nes) : Nes := Id.run do
+  let mut n := { n with dmaPending := false }
+  if !n.apuLatch then n := rawDummy n
+  n := rawDummy n
+  let base := n.dmaPage.toUInt16 <<< 8
+  for i in [0:256] do
+    let (n', v) := rawRead n (base + i.toUInt16)
+    n := rawWrite n' 0x2004 v
+  return n
+
+/-- `NES::read`. -/
+@[inline] def busRead (n : Nes) (a : UInt16) : Nes × UInt8 :=
+  rawRead (if n.dmaPending then dma n else n) a
+
+/-- `NES::dummy_read`. -/
+@[inline] def dummyRead (n : Nes) : Nes := rawDummy (if n.dmaPending then dma n else n)
+
+abbrev M := StateM Nes
+
+@[inline] def rd (a : UInt16) : M UInt8 := modifyGet fun n => let (n, v) := busRead n a; (v, n)
+@[inline] def wr (a : UInt16) (v : UInt8) : M Unit := modify fun n => rawWrite n a v
+@[inline] def fault (msg : String) : M Unit := modify fun n => n.setFault msg
+
+@[inline] def fetch : M UInt8 := do
+  let pc ← modifyGet fun n => (n.pc, { n with pc := n.pc + 1 })
+  rd pc
+@[inline] def setTa (a : UInt16) : M Unit := modify fun n => { n with ta := a }
+@[inline] def setRm (v : UInt8) : M Unit := modify fun n => { n with rm := v }
+@[inline] def rdM (a : UInt16) : M Unit := do setRm (← rd a)
+@[inline] def getTa : M UInt16 := return (← get).ta
+
+-- Addressing modes (cynes `addr_*`).
+inductive Mode
+  | abr | abw | acc | axm | axr | axw | aym | ayr | ayw | imm | imp | ind | ixr | ixw | iym | iyr
+  | iyw | rel | zpr | zpw | zxr | zxw | zyr | zyw
+  deriving Repr, BEq, Inhabited
+
+def mAbw : M Unit := do
+  let lo ← fetch; let hi ← fetch
+  setTa (lo.toUInt16 ||| (hi.toUInt16 <<< 8))
+
+/-- `addr_axr`/`addr_axw` (and Y variants): `fix` = perform the second read when crossing. -/
+def mAbsIdx (i : UInt8) (fix : Bool) : M Unit := do
+  let lo ← fetch
+  let tr : UInt16 := lo.toUInt16 + i.toUInt16
+  let hi ← fetch
+  let ta : UInt16 := (tr &&& (0xFF : UInt16)) ||| (hi.toUInt16 <<< 8)
+  rdM ta
+  if tr &&& 0xFF00 != 0 then
+    setTa (ta + 0x100)
+    if fix then rdM (ta + 0x100)
+  else setTa ta
+
+def mIxw : M Unit := do
+  let p ← fetch
+  rdM p.toUInt16
+  let p := p + (← get).x
+  let lo ← rd p.toUInt16
+  let hi ← rd (p + 1).toUInt16
+  setTa (lo.toUInt16 ||| (hi.toUInt16 <<< 8))
+
+def mIy (fix : Bool) : M Unit := do
+  let p ← fetch
+  let lo ← rd p.toUInt16
+  let tr : UInt16 := lo.toUInt16 + (← get).y.toUInt16
+  let hi ← rd (p + 1).toUInt16
+  let ta : UInt16 := (tr &&& (0xFF : UInt16)) ||| (hi.toUInt16 <<< 8)
+  rdM ta
+  if tr &&& 0xFF00 != 0 then
+    setTa (ta + 0x100)
+    if fix then rdM (ta + 0x100)
+  else setTa ta
+
+def mZi (i : UInt8) : M Unit := do
+  let z ← fetch
+  rdM z.toUInt16
+  setTa (z + i).toUInt16
+
+def addr (m : Mode) : M Unit := do
+  match m with
+  | .imp | .acc => rdM (← get).pc
+  | .imm => setRm (← fetch)
+  | .abw => mAbw
+  | .abr => mAbw; rdM (← getTa)
+  | .axr => mAbsIdx (← get).x true
+  | .axw => mAbsIdx (← get).x false
+  | .axm => mAbsIdx (← get).x false; rdM (← getTa)
+  | .ayr => mAbsIdx (← get).y true
+  | .ayw => mAbsIdx (← get).y false
+  | .aym => mAbsIdx (← get).y false; rdM (← getTa)
+  | .ixw => mIxw
+  | .ixr => mIxw; rdM (← getTa)
+  | .iyr => mIy true
+  | .iyw => mIy false
+  | .iym => mIy false; rdM (← getTa)
+  | .zpw => setTa (← fetch).toUInt16
+  | .zpr => setTa (← fetch).toUInt16; rdM (← getTa)
+  | .zxw => mZi (← get).x
+  | .zxr => mZi (← get).x; rdM (← getTa)
+  | .zyw => mZi (← get).y
+  | .zyr => mZi (← get).y; rdM (← getTa)
+  | .rel =>
+    let o ← fetch
+    setTa (if o &&& 0x80 != 0 then o.toUInt16 ||| 0xFF00 else o.toUInt16)
+  | .ind =>
+    let lo ← fetch; let hi ← fetch
+    let ptr := lo.toUInt16 ||| (hi.toUInt16 <<< 8)
+    let l ← rd ptr
+    let h ← rd (if ptr &&& 0xFF == 0xFF then ptr &&& 0xFF00 else ptr + 1)
+    setTa (l.toUInt16 ||| (h.toUInt16 <<< 8))
+
+/-- Official mnemonics; `AAL/LAR/RAL/RAR` are the accumulator forms of ASL/LSR/ROL/ROR. -/
+inductive Mn
+  | AAL | ADC | AND | ASL | BCC | BCS | BEQ | BIT | BMI | BNE | BPL | BRK | BVC | BVS | CLC | CLD
+  | CLI | CLV | CMP | CPX | CPY | DEC | DEX | DEY | EOR | ILL | INC | INX | INY | JMP | JSR | LAR
+  | LDA | LDX | LDY | LSR | NOP | ORA | PHA | PHP | PLA | PLP | RAL | RAR | ROL | ROR | RTI | RTS
+  | SBC | SEC | SED | SEI | STA | STX | STY | TAX | TAY | TSX | TXA | TXS | TYA
+  deriving Repr, BEq, Inhabited
+
+/-- Decode table generated from cynes `ADDRESSING_MODES`/`INSTRUCTIONS` (official opcodes only;
+the addressing mode of unofficial entries is kept for reference). -/
+def opTable : Array (Mn × Mode) := #[
+    (.BRK, .imp), (.ORA, .ixr), (.ILL, .acc), (.ILL, .ixr), (.ILL, .zpr), (.ORA, .zpr), (.ASL, .zpr), (.ILL, .zpr),
+    (.PHP, .imp), (.ORA, .imm), (.AAL, .acc), (.ILL, .imm), (.ILL, .abr), (.ORA, .abr), (.ASL, .abr), (.ILL, .abr),
+    (.BPL, .rel), (.ORA, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.ORA, .zxr), (.ASL, .zxr), (.ILL, .zxr),
+    (.CLC, .imp), (.ORA, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.ORA, .axr), (.ASL, .axm), (.ILL, .axm),
+    (.JSR, .abw), (.AND, .ixr), (.ILL, .acc), (.ILL, .ixr), (.BIT, .zpr), (.AND, .zpr), (.ROL, .zpr), (.ILL, .zpr),
+    (.PLP, .imp), (.AND, .imm), (.RAL, .acc), (.ILL, .imm), (.BIT, .abr), (.AND, .abr), (.ROL, .abr), (.ILL, .abr),
+    (.BMI, .rel), (.AND, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.AND, .zxr), (.ROL, .zxr), (.ILL, .zxr),
+    (.SEC, .imp), (.AND, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.AND, .axr), (.ROL, .axm), (.ILL, .axm),
+    (.RTI, .imp), (.EOR, .ixr), (.ILL, .acc), (.ILL, .ixr), (.ILL, .zpr), (.EOR, .zpr), (.LSR, .zpr), (.ILL, .zpr),
+    (.PHA, .imp), (.EOR, .imm), (.LAR, .acc), (.ILL, .imm), (.JMP, .abw), (.EOR, .abr), (.LSR, .abr), (.ILL, .abr),
+    (.BVC, .rel), (.EOR, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.EOR, .zxr), (.LSR, .zxr), (.ILL, .zxr),
+    (.CLI, .imp), (.EOR, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.EOR, .axr), (.LSR, .axm), (.ILL, .axm),
+    (.RTS, .imp), (.ADC, .ixr), (.ILL, .acc), (.ILL, .ixr), (.ILL, .zpr), (.ADC, .zpr), (.ROR, .zpr), (.ILL, .zpr),
+    (.PLA, .imp), (.ADC, .imm), (.RAR, .acc), (.ILL, .imm), (.JMP, .ind), (.ADC, .abr), (.ROR, .abr), (.ILL, .abr),
+    (.BVS, .rel), (.ADC, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.ADC, .zxr), (.ROR, .zxr), (.ILL, .zxr),
+    (.SEI, .imp), (.ADC, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.ADC, .axr), (.ROR, .axm), (.ILL, .axm),
+    (.ILL, .imm), (.STA, .ixw), (.ILL, .imm), (.ILL, .ixw), (.STY, .zpw), (.STA, .zpw), (.STX, .zpw), (.ILL, .zpw),
+    (.DEY, .imp), (.ILL, .imm), (.TXA, .imp), (.ILL, .imm), (.STY, .abw), (.STA, .abw), (.STX, .abw), (.ILL, .abw),
+    (.BCC, .rel), (.STA, .iyw), (.ILL, .acc), (.ILL, .iyw), (.STY, .zxw), (.STA, .zxw), (.STX, .zyw), (.ILL, .zyw),
+    (.TYA, .imp), (.STA, .ayw), (.TXS, .imp), (.ILL, .ayw), (.ILL, .axw), (.STA, .axw), (.ILL, .ayw), (.ILL, .ayw),
+    (.LDY, .imm), (.LDA, .ixr), (.LDX, .imm), (.ILL, .ixr), (.LDY, .zpr), (.LDA, .zpr), (.LDX, .zpr), (.ILL, .zpr),
+    (.TAY, .imp), (.LDA, .imm), (.TAX, .imp), (.ILL, .imm), (.LDY, .abr), (.LDA, .abr), (.LDX, .abr), (.ILL, .abr),
+    (.BCS, .rel), (.LDA, .iyr), (.ILL, .acc), (.ILL, .iyr), (.LDY, .zxr), (.LDA, .zxr), (.LDX, .zyr), (.ILL, .zyr),
+    (.CLV, .imp), (.LDA, .ayr), (.TSX, .imp), (.ILL, .ayr), (.LDY, .axr), (.LDA, .axr), (.LDX, .ayr), (.ILL, .ayr),
+    (.CPY, .imm), (.CMP, .ixr), (.ILL, .imm), (.ILL, .ixr), (.CPY, .zpr), (.CMP, .zpr), (.DEC, .zpr), (.ILL, .zpr),
+    (.INY, .imp), (.CMP, .imm), (.DEX, .imp), (.ILL, .imm), (.CPY, .abr), (.CMP, .abr), (.DEC, .abr), (.ILL, .abr),
+    (.BNE, .rel), (.CMP, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.CMP, .zxr), (.DEC, .zxr), (.ILL, .zxr),
+    (.CLD, .imp), (.CMP, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.CMP, .axr), (.DEC, .axm), (.ILL, .axm),
+    (.CPX, .imm), (.SBC, .ixr), (.ILL, .imm), (.ILL, .ixr), (.CPX, .zpr), (.SBC, .zpr), (.INC, .zpr), (.ILL, .zpr),
+    (.INX, .imp), (.SBC, .imm), (.NOP, .imp), (.ILL, .imm), (.CPX, .abr), (.SBC, .abr), (.INC, .abr), (.ILL, .abr),
+    (.BEQ, .rel), (.SBC, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.SBC, .zxr), (.INC, .zxr), (.ILL, .zxr),
+    (.SED, .imp), (.SBC, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.SBC, .axr), (.INC, .axm), (.ILL, .axm)
+]
 
 @[inline] def push (v : UInt8) : M Unit := do
-  let c ← getCpu
-  write (0x100 ||| c.s.toUInt16) v
-  modCpu fun c => { c with s := c.s - 1 }
+  let s ← modifyGet fun n => (n.s, { n with s := n.s - 1 })
+  wr (0x100 ||| s.toUInt16) v
 
-@[inline] def pull : M UInt8 := do
-  modCpu fun c => { c with s := c.s + 1 }
-  read (0x100 ||| (← getCpu).s.toUInt16)
+@[inline] def modP (f : UInt8 → UInt8) : M Unit := modify fun n => { n with p := f n.p }
+@[inline] def flag (f : UInt8) : M Bool := return (← get).p &&& f != 0
+@[inline] def setA (v : UInt8) : M Unit := modify fun n => { n with a := v, p := setNZ n.p v }
+@[inline] def setX (v : UInt8) : M Unit := modify fun n => { n with x := v, p := setNZ n.p v }
+@[inline] def setY (v : UInt8) : M Unit := modify fun n => { n with y := v, p := setNZ n.p v }
 
-@[inline] def pageCross (a b : UInt16) : Bool := (a &&& 0xFF00) != (b &&& 0xFF00)
+def adc (m : UInt8) : M Unit := modify fun n =>
+  let r : UInt16 := n.a.toUInt16 + m.toUInt16 + (if n.p &&& C != 0 then 1 else 0)
+  let ov := (~~~(n.a ^^^ m) &&& (n.a ^^^ r.toUInt8) &&& 0x80) != 0
+  { n with a := r.toUInt8, p := setNZ (setFlag (setFlag n.p C (r &&& 0xFF00 != 0)) V ov) r.toUInt8 }
 
-/-- Addressing modes. `penalty`: whether a page-crossing indexed read costs +1 cycle. -/
-inductive Mode | imp | acc | imm | zp | zpx | zpy | abs | abx | aby | ind | izx | izy | rel
-  deriving Repr, BEq, Inhabited
+def cmp (r m : UInt8) : M Unit := modP fun p => setNZ (setFlag p C (r >= m)) (r - m)
 
-/-- Effective address for memory modes; `pen` adds the page-cross cycle. -/
-def ea (mode : Mode) (pen : Bool) : M UInt16 := do
-  match mode with
-  | .zp  => return (← fetch8).toUInt16
-  | .zpx => return ((← fetch8) + (← getCpu).x).toUInt16
-  | .zpy => return ((← fetch8) + (← getCpu).y).toUInt16
-  | .abs => fetch16
-  | .abx | .aby =>
-    let b ← fetch16
-    let c ← getCpu
-    let i := if mode == .abx then c.x else c.y
-    let a := b + i.toUInt16
-    if pen && pageCross a b then addCyc 1
-    return a
-  | .izx => read16zp ((← fetch8) + (← getCpu).x)
-  | .izy =>
-    let b ← read16zp (← fetch8)
-    let a := b + (← getCpu).y.toUInt16
-    if pen && pageCross a b then addCyc 1
-    return a
-  | .ind =>
-    let p ← fetch16
-    let lo ← read p
-    let hi ← read ((p &&& 0xFF00) ||| ((p + 1) &&& 0x00FF))   -- JMP ($xxFF) bug
-    return lo.toUInt16 ||| (hi.toUInt16 <<< 8)
-  | _ => do fault s!"ea: bad mode {repr mode}"; return 0
+/-- Memory read-modify-write: dummy write of the old value, then the new value. -/
+def rmw (f : UInt8 → Bool → UInt8 × Option Bool) : M Unit := do
+  let ta ← getTa
+  let m := (← get).rm
+  wr ta m
+  let (r, c) := f m (← flag C)
+  modP fun p => setNZ (match c with | some c => setFlag p C c | none => p) r
+  setRm r
+  wr ta r
 
-@[inline] def operand (mode : Mode) : M UInt8 := do
-  match mode with
-  | .imm => fetch8
-  | .acc => return (← getCpu).a
-  | m => read (← ea m true)
+def accOp (f : UInt8 → Bool → UInt8 × Bool) : M Unit := do
+  let (r, c) := f (← get).a (← flag C)
+  modify fun n => { n with a := r, p := setNZ (setFlag n.p C c) r }
 
-/-- Read-modify-write helper: returns (address?, old value). -/
-def rmwLoad (mode : Mode) : M (Option UInt16 × UInt8) := do
-  if mode == .acc then return (none, (← getCpu).a)
-  let a ← ea mode false
-  return (some a, ← read a)
-
-def rmwStore (a : Option UInt16) (v : UInt8) : M Unit := do
-  match a with
-  | none => modCpu fun c => { c with a := v }
-  | some a => write a v
-
-def adcCore (v : UInt8) : M Unit := modCpu fun c =>
-  let carry : UInt16 := if c.p &&& C != 0 then 1 else 0
-  let sum : UInt16 := c.a.toUInt16 + v.toUInt16 + carry
-  let r := sum.toUInt8
-  let ov := (~~~(c.a ^^^ v) &&& (c.a ^^^ r) &&& 0x80) != 0
-  let p := setFlag (setFlag (setNZ c.p r) C (sum > 0xFF)) V ov
-  { c with a := r, p }
-
-def compare (reg v : UInt8) : M Unit := modCpu fun c =>
-  { c with p := setFlag (setNZ c.p (reg - v)) C (reg >= v) }
+def aslF (m : UInt8) (_ : Bool) : UInt8 × Bool := (m <<< 1, m &&& 0x80 != 0)
+def lsrF (m : UInt8) (_ : Bool) : UInt8 × Bool := (m >>> 1, m &&& 1 != 0)
+def rolF (m : UInt8) (c : Bool) : UInt8 × Bool := ((m <<< 1) ||| (if c then 1 else 0), m &&& 0x80 != 0)
+def rorF (m : UInt8) (c : Bool) : UInt8 × Bool := ((m >>> 1) ||| (if c then 0x80 else 0), m &&& 1 != 0)
 
 def branch (cond : Bool) : M Unit := do
-  let off ← fetch8
   if cond then
-    let c ← getCpu
-    let tgt := c.pc + off.toInt8.toInt16.toUInt16
-    addCyc (if pageCross c.pc tgt then 2 else 1)
-    modCpu fun c => { c with pc := tgt }
+    let pc := (← get).pc
+    let _ ← rd pc
+    let tr := (← getTa) + pc
+    if tr &&& 0xFF00 != pc &&& 0xFF00 then let _ ← rd pc
+    modify fun n => { n with pc := tr }
 
-def interrupt (vec : UInt16) (brk : Bool) : M Unit := do
-  let c ← getCpu
-  push (c.pc >>> 8).toUInt8; push c.pc.toUInt8
-  push (c.p ||| U ||| (if brk then B else 0))
-  let lo ← read vec; let hi ← read (vec + 1)
-  modCpu fun c => { c with p := c.p ||| I, pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8), cyc := c.cyc + 7 }
+def pullS : M UInt16 := modifyGet fun n => let s := n.s + 1; ((0x100 : UInt16) ||| s.toUInt16, { n with s })
 
-inductive Mn | ADC | AND | ASL | BCC | BCS | BEQ | BIT | BMI | BNE | BPL | BRK | BVC | BVS | CLC | CLD | CLI | CLV | CMP | CPX | CPY | DEC | DEX | DEY | EOR | INC | INX | INY | JMP | JSR | LDA | LDX | LDY | LSR | NOP | ORA | PHA | PHP | PLA | PLP | ROL | ROR | RTI | RTS | SBC | SEC | SED | SEI | STA | STX | STY | TAX | TAY | TSX | TXA | TXS | TYA | ILL
-  deriving Repr, BEq, Inhabited
-
-/-- (mnemonic index, mode, base cycles) decode table entry. -/
-structure Op where
-  mn : Mn
-  mode : Mode
-  cyc : Nat
-  deriving Inhabited
-
-def opTable : Array Op := Id.run do
-  let mut t : Array Op := Array.replicate 256 { mn := .ILL, mode := .imp, cyc := 2 }
-  let ent : List (Nat × Mn × Mode × Nat) := [
-    (0x69,.ADC,.imm,2),(0x65,.ADC,.zp,3),(0x75,.ADC,.zpx,4),(0x6D,.ADC,.abs,4),(0x7D,.ADC,.abx,4),(0x79,.ADC,.aby,4),(0x61,.ADC,.izx,6),(0x71,.ADC,.izy,5),
-    (0x29,.AND,.imm,2),(0x25,.AND,.zp,3),(0x35,.AND,.zpx,4),(0x2D,.AND,.abs,4),(0x3D,.AND,.abx,4),(0x39,.AND,.aby,4),(0x21,.AND,.izx,6),(0x31,.AND,.izy,5),
-    (0x0A,.ASL,.acc,2),(0x06,.ASL,.zp,5),(0x16,.ASL,.zpx,6),(0x0E,.ASL,.abs,6),(0x1E,.ASL,.abx,7),
-    (0x90,.BCC,.rel,2),(0xB0,.BCS,.rel,2),(0xF0,.BEQ,.rel,2),(0x30,.BMI,.rel,2),(0xD0,.BNE,.rel,2),(0x10,.BPL,.rel,2),(0x50,.BVC,.rel,2),(0x70,.BVS,.rel,2),
-    (0x24,.BIT,.zp,3),(0x2C,.BIT,.abs,4),(0x00,.BRK,.imp,7),
-    (0x18,.CLC,.imp,2),(0xD8,.CLD,.imp,2),(0x58,.CLI,.imp,2),(0xB8,.CLV,.imp,2),
-    (0xC9,.CMP,.imm,2),(0xC5,.CMP,.zp,3),(0xD5,.CMP,.zpx,4),(0xCD,.CMP,.abs,4),(0xDD,.CMP,.abx,4),(0xD9,.CMP,.aby,4),(0xC1,.CMP,.izx,6),(0xD1,.CMP,.izy,5),
-    (0xE0,.CPX,.imm,2),(0xE4,.CPX,.zp,3),(0xEC,.CPX,.abs,4),(0xC0,.CPY,.imm,2),(0xC4,.CPY,.zp,3),(0xCC,.CPY,.abs,4),
-    (0xC6,.DEC,.zp,5),(0xD6,.DEC,.zpx,6),(0xCE,.DEC,.abs,6),(0xDE,.DEC,.abx,7),(0xCA,.DEX,.imp,2),(0x88,.DEY,.imp,2),
-    (0x49,.EOR,.imm,2),(0x45,.EOR,.zp,3),(0x55,.EOR,.zpx,4),(0x4D,.EOR,.abs,4),(0x5D,.EOR,.abx,4),(0x59,.EOR,.aby,4),(0x41,.EOR,.izx,6),(0x51,.EOR,.izy,5),
-    (0xE6,.INC,.zp,5),(0xF6,.INC,.zpx,6),(0xEE,.INC,.abs,6),(0xFE,.INC,.abx,7),(0xE8,.INX,.imp,2),(0xC8,.INY,.imp,2),
-    (0x4C,.JMP,.abs,3),(0x6C,.JMP,.ind,5),(0x20,.JSR,.abs,6),
-    (0xA9,.LDA,.imm,2),(0xA5,.LDA,.zp,3),(0xB5,.LDA,.zpx,4),(0xAD,.LDA,.abs,4),(0xBD,.LDA,.abx,4),(0xB9,.LDA,.aby,4),(0xA1,.LDA,.izx,6),(0xB1,.LDA,.izy,5),
-    (0xA2,.LDX,.imm,2),(0xA6,.LDX,.zp,3),(0xB6,.LDX,.zpy,4),(0xAE,.LDX,.abs,4),(0xBE,.LDX,.aby,4),
-    (0xA0,.LDY,.imm,2),(0xA4,.LDY,.zp,3),(0xB4,.LDY,.zpx,4),(0xAC,.LDY,.abs,4),(0xBC,.LDY,.abx,4),
-    (0x4A,.LSR,.acc,2),(0x46,.LSR,.zp,5),(0x56,.LSR,.zpx,6),(0x4E,.LSR,.abs,6),(0x5E,.LSR,.abx,7),
-    (0xEA,.NOP,.imp,2),
-    (0x09,.ORA,.imm,2),(0x05,.ORA,.zp,3),(0x15,.ORA,.zpx,4),(0x0D,.ORA,.abs,4),(0x1D,.ORA,.abx,4),(0x19,.ORA,.aby,4),(0x01,.ORA,.izx,6),(0x11,.ORA,.izy,5),
-    (0x48,.PHA,.imp,3),(0x08,.PHP,.imp,3),(0x68,.PLA,.imp,4),(0x28,.PLP,.imp,4),
-    (0x2A,.ROL,.acc,2),(0x26,.ROL,.zp,5),(0x36,.ROL,.zpx,6),(0x2E,.ROL,.abs,6),(0x3E,.ROL,.abx,7),
-    (0x6A,.ROR,.acc,2),(0x66,.ROR,.zp,5),(0x76,.ROR,.zpx,6),(0x6E,.ROR,.abs,6),(0x7E,.ROR,.abx,7),
-    (0x40,.RTI,.imp,6),(0x60,.RTS,.imp,6),
-    (0xE9,.SBC,.imm,2),(0xE5,.SBC,.zp,3),(0xF5,.SBC,.zpx,4),(0xED,.SBC,.abs,4),(0xFD,.SBC,.abx,4),(0xF9,.SBC,.aby,4),(0xE1,.SBC,.izx,6),(0xF1,.SBC,.izy,5),
-    (0x38,.SEC,.imp,2),(0xF8,.SED,.imp,2),(0x78,.SEI,.imp,2),
-    (0x85,.STA,.zp,3),(0x95,.STA,.zpx,4),(0x8D,.STA,.abs,4),(0x9D,.STA,.abx,5),(0x99,.STA,.aby,5),(0x81,.STA,.izx,6),(0x91,.STA,.izy,6),
-    (0x86,.STX,.zp,3),(0x96,.STX,.zpy,4),(0x8E,.STX,.abs,4),(0x84,.STY,.zp,3),(0x94,.STY,.zpx,4),(0x8C,.STY,.abs,4),
-    (0xAA,.TAX,.imp,2),(0xA8,.TAY,.imp,2),(0xBA,.TSX,.imp,2),(0x8A,.TXA,.imp,2),(0x9A,.TXS,.imp,2),(0x98,.TYA,.imp,2)]
-  for (o, mn, mode, cyc) in ent do
-    t := t.set! o { mn, mode, cyc }
-  return t
-
-/-- Execute one instruction. -/
-def step : M Unit := do
-  let pc0 := (← getCpu).pc
-  let opc ← fetch8
-  let op := opTable[opc.toNat]!
-  addCyc op.cyc
-  let md := op.mode
-  let setA (v : UInt8) : M Unit := modCpu fun c => { c with a := v, p := setNZ c.p v }
-  let setX (v : UInt8) : M Unit := modCpu fun c => { c with x := v, p := setNZ c.p v }
-  let setY (v : UInt8) : M Unit := modCpu fun c => { c with y := v, p := setNZ c.p v }
-  let flag (f : UInt8) : M Bool := return (← getCpu).p &&& f != 0
-  let setF (f : UInt8) (b : Bool) : M Unit := modCpu fun c => { c with p := setFlag c.p f b }
-  match op.mn with
-  | .LDA => setA (← operand md)
-  | .LDX => setX (← operand md)
-  | .LDY => setY (← operand md)
-  | .STA => write (← ea md false) (← getCpu).a
-  | .STX => write (← ea md false) (← getCpu).x
-  | .STY => write (← ea md false) (← getCpu).y
-  | .ADC => adcCore (← operand md)
-  | .SBC => adcCore (~~~(← operand md))
-  | .AND => let v ← operand md; setA ((← getCpu).a &&& v)
-  | .ORA => let v ← operand md; setA ((← getCpu).a ||| v)
-  | .EOR => let v ← operand md; setA ((← getCpu).a ^^^ v)
-  | .CMP => let v ← operand md; compare (← getCpu).a v
-  | .CPX => let v ← operand md; compare (← getCpu).x v
-  | .CPY => let v ← operand md; compare (← getCpu).y v
-  | .BIT =>
-    let v ← operand md
-    modCpu fun c => { c with p := setFlag (setFlag (setFlag c.p Z (c.a &&& v == 0)) N (v &&& 0x80 != 0)) V (v &&& 0x40 != 0) }
-  | .ASL | .LSR | .ROL | .ROR =>
-    let (a, v) ← rmwLoad md
-    let cin := (← flag C)
-    let (r, cout) := match op.mn with
-      | .ASL => (v <<< 1, v &&& 0x80 != 0)
-      | .LSR => (v >>> 1, v &&& 1 != 0)
-      | .ROL => ((v <<< 1) ||| (if cin then 1 else 0), v &&& 0x80 != 0)
-      | _     => ((v >>> 1) ||| (if cin then 0x80 else 0), v &&& 1 != 0)
-    rmwStore a r
-    modCpu fun c => { c with p := setFlag (setNZ c.p r) C cout }
-  | .INC | .DEC =>
-    let (a, v) ← rmwLoad md
-    let r := if op.mn == Mn.INC then v + 1 else v - 1
-    rmwStore a r
-    modCpu fun c => { c with p := setNZ c.p r }
-  | .INX => setX ((← getCpu).x + 1)
-  | .INY => setY ((← getCpu).y + 1)
-  | .DEX => setX ((← getCpu).x - 1)
-  | .DEY => setY ((← getCpu).y - 1)
-  | .TAX => setX (← getCpu).a
-  | .TAY => setY (← getCpu).a
-  | .TXA => setA (← getCpu).x
-  | .TYA => setA (← getCpu).y
-  | .TSX => setX (← getCpu).s
-  | .TXS => modCpu fun c => { c with s := c.x }
-  | .PHA => push (← getCpu).a
-  | .PHP => push ((← getCpu).p ||| B ||| U)
-  | .PLA => setA (← pull)
-  | .PLP => let v ← pull; modCpu fun c => { c with p := (v &&& ~~~B) ||| U }
-  | .CLC => setF C false
-  | .SEC => setF C true
-  | .CLI => setF I false
-  | .SEI => setF I true
-  | .CLD => setF D false
-  | .SED => setF D true
-  | .CLV => setF V false
+def exec (mn : Mn) : M Unit := do
+  let rm := (← get).rm
+  match mn with
+  | .LDA => setA rm
+  | .LDX => setX rm
+  | .LDY => setY rm
+  | .STA => wr (← getTa) (← get).a
+  | .STX => wr (← getTa) (← get).x
+  | .STY => wr (← getTa) (← get).y
+  | .ADC => adc rm
+  | .SBC => adc (rm ^^^ 0xFF)
+  | .AND => setA ((← get).a &&& rm)
+  | .ORA => setA ((← get).a ||| rm)
+  | .EOR => setA ((← get).a ^^^ rm)
+  | .CMP => cmp (← get).a rm
+  | .CPX => cmp (← get).x rm
+  | .CPY => cmp (← get).y rm
+  | .BIT => modify fun n =>
+      { n with p := setFlag (setFlag (setFlag n.p Z (n.a &&& rm == 0)) V (rm &&& 0x40 != 0)) N (rm &&& 0x80 != 0) }
+  | .ASL => rmw fun m c => let (r, c) := aslF m c; (r, some c)
+  | .LSR => rmw fun m c => let (r, c) := lsrF m c; (r, some c)
+  | .ROL => rmw fun m c => let (r, c) := rolF m c; (r, some c)
+  | .ROR => rmw fun m c => let (r, c) := rorF m c; (r, some c)
+  | .INC => rmw fun m _ => (m + 1, none)
+  | .DEC => rmw fun m _ => (m - 1, none)
+  | .AAL => accOp aslF
+  | .LAR => accOp lsrF
+  | .RAL => accOp rolF
+  | .RAR => accOp rorF
+  | .INX => setX ((← get).x + 1)
+  | .INY => setY ((← get).y + 1)
+  | .DEX => setX ((← get).x - 1)
+  | .DEY => setY ((← get).y - 1)
+  | .TAX => setX (← get).a
+  | .TAY => setY (← get).a
+  | .TXA => setA (← get).x
+  | .TYA => setA (← get).y
+  | .TSX => setX (← get).s
+  | .TXS => modify fun n => { n with s := n.x }
+  | .CLC => modP (setFlag · C false)
+  | .SEC => modP (setFlag · C true)
+  | .CLI => modP (setFlag · I false); fault "CLI (IRQs not modelled)"
+  | .SEI => modP (setFlag · I true)
+  | .CLD => modP (setFlag · D false)
+  | .SED => modP (setFlag · D true)
+  | .CLV => modP (setFlag · V false)
   | .NOP => pure ()
   | .BCC => branch !(← flag C)
   | .BCS => branch (← flag C)
@@ -234,22 +311,76 @@ def step : M Unit := do
   | .BMI => branch (← flag N)
   | .BVC => branch !(← flag V)
   | .BVS => branch (← flag V)
-  | .JMP => let a ← ea md false; modCpu fun c => { c with pc := a }
+  | .JMP => modify fun n => { n with pc := n.ta }
   | .JSR =>
-    let a ← fetch16
-    let ret := (← getCpu).pc - 1
-    push (ret >>> 8).toUInt8; push ret.toUInt8
-    modCpu fun c => { c with pc := a }
+    let _ ← rd (← get).pc
+    let pc := (← get).pc - 1
+    push (pc >>> 8).toUInt8; push pc.toUInt8
+    modify fun n => { n with pc := n.ta }
   | .RTS =>
-    let lo ← pull; let hi ← pull
-    modCpu fun c => { c with pc := (lo.toUInt16 ||| (hi.toUInt16 <<< 8)) + 1 }
+    let s ← pullS
+    let _ ← rd (← get).pc; let _ ← rd (← get).pc
+    let lo ← rd s
+    let s ← pullS
+    let hi ← rd s
+    modify fun n => { n with pc := (lo.toUInt16 ||| (hi.toUInt16 <<< 8)) + 1 }
   | .RTI =>
-    let p ← pull; let lo ← pull; let hi ← pull
-    modCpu fun c => { c with p := (p &&& ~~~B) ||| U, pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8) }
+    let s ← pullS
+    let _ ← rd (← get).pc
+    let p ← rd s
+    modP fun _ => p &&& 0xCF
+    let lo ← rd (← pullS); let hi ← rd (← pullS)
+    modify fun n => { n with pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8) }
+    if p &&& I == 0 then fault "RTI cleared I (IRQs not modelled)"
+  | .PHA => push (← get).a
+  | .PHP => push ((← get).p ||| B ||| U)
+  | .PLA =>
+    let s ← pullS
+    let _ ← rd (← get).pc
+    setA (← rd s)
+  | .PLP =>
+    let s ← pullS
+    let _ ← rd (← get).pc
+    let p ← rd s
+    modP fun _ => p &&& 0xCF
+    if p &&& I == 0 then fault "PLP cleared I (IRQs not modelled)"
   | .BRK =>
-    let _ ← fetch8
-    interrupt 0xFFFE true
-  | _ =>
-    fault s!"illegal opcode ${opc} at ${pc0}"
+    modify fun n => { n with pc := n.pc + 1 }
+    let pc := (← get).pc
+    push (pc >>> 8).toUInt8; push pc.toUInt8
+    let vec : UInt16 := if (← get).nmiShould then 0xFFFA else 0xFFFE
+    modify fun n => { n with nmiShould := false }
+    push ((← get).p ||| B ||| U)
+    modP (· ||| I)
+    let lo ← rd vec; let hi ← rd (vec + 1)
+    modify fun n => { n with pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8), nmiDelay := false }
+  | .ILL => pure ()
+
+/-- Interrupt sequence at the end of `CPU::tick`. -/
+def interrupt : M Unit := do
+  let _ ← rd (← get).pc; let _ ← rd (← get).pc
+  let pc := (← get).pc
+  push (pc >>> 8).toUInt8; push pc.toUInt8
+  let nmi := (← get).nmiShould
+  unless nmi do fault "IRQ sequence (not modelled)"
+  let vec : UInt16 := if nmi then 0xFFFA else 0xFFFE
+  modify fun n => { n with nmiShould := false }
+  push ((← get).p ||| U)
+  modP (· ||| I)
+  let lo ← rd vec; let hi ← rd (vec + 1)
+  modify fun n => { n with pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8) }
+
+/-- `CPU::tick`: one instruction (+ interrupt sequence). -/
+def cpuTick : M Unit := do
+  if (← get).frozen then return
+  let pc0 := (← get).pc
+  let opc ← fetch
+  let (mn, md) := opTable[opc.toNat]!
+  if mn == .ILL then
+    fault s!"unofficial opcode ${opc} at ${pc0}"
+    return
+  addr md
+  exec mn
+  if (← get).nmiDelay then interrupt
 
 end NesMario
