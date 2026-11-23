@@ -9,6 +9,8 @@ software-verification task. One file per topic; newest findings first inside eac
 |---|---|---|
 | [00-tooling-setup.md](00-tooling-setup.md) | current | Project-scoped `lean4` skill install (vendored `cameronfreer/lean4-skills`), helper-runtime env, verification evidence, host quirks, open gaps |
 | [10-artifacts.md](10-artifacts.md) | current | Inventory of the provided artifacts (`super-mario.nes`, `decompiled.html`, HappyLee FM2, ACE `.bk2`) and what each is good for |
+| [20-game-plan.md](20-game-plan.md) | current | **Master plan**: scope (JU cart, not FDS; ACE only as hint), upper/lower-bound ladder, architecture, Phases 0–4 |
+| [30-emulator-oracle.md](30-emulator-oracle.md) | current | cynes oracle + determinism fix, FM2 sync recipe, objective = 17671 frames reproduced, WR milestones |
 
 ## Resources in this repo
 
@@ -20,6 +22,7 @@ software-verification task. One file per topic; newest findings first inside eac
 | `SMB_GameEndGlitch_ACE_TAS.bk2` | Game-End-Glitch / ACE TAS â€” reference for the arbitrary-code-execution path |
 | `vendor/lean4-skills/` | Vendored copy of `cameronfreer/lean4-skills` (MIT), project-scoped Lean 4 agent skills |
 | `.pi/settings.json` | Registers the vendored `lean4` skill with pi for this project only |
+| `tools/fm2.py`, `tools/replay.py` | FM2 parser; deterministic cynes boot + replay + milestone printer |
 | `scripts/lean4-env.sh` | Exports `LEAN4_*` + wrapper `PATH` for the vendored helper runtime |
 
 ## Conventions
