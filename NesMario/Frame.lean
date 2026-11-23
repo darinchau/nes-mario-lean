@@ -222,7 +222,7 @@ interrupt` runs at the end of the same tick), so the flag has to be read *after*
 def isNmiEntry (pcBefore pcAfter : UInt16) : Bool := pcAfter == 0x8082 && pcBefore != 0x8082
 
 /-- `Nes.step` with bookkeeping.  Byte-identical semantics to `step`, only counting. -/
-def stepTrace (pad : UInt8) (n : Nes) (fuel : Nat := 200000) : Nes × StepTrace := Id.run do
+def stepFrameTrace (pad : UInt8) (n : Nes) (fuel : Nat := 200000) : Nes × StepTrace := Id.run do
   let mut n := { n with pad1 := pad }
   let mut nm : Nat := 0
   let mut nn : Nat := 0
@@ -243,7 +243,7 @@ def stepTrace (pad : UInt8) (n : Nes) (fuel : Nat := 200000) : Nes × StepTrace 
     if isNmiEntry pc n.pc then
       taken := true
       nent := nent + 1
-  return (n.setFault "stepTrace: out of fuel",
+  return (n.setFault "stepFrameTrace: out of fuel",
           { nInsn := nm, nInNmi := nn, nEndless := ne, nmiTaken := taken, nEntry := nent })
 
 /-- Lag from the traced step: the NMI handler was not entered, so `$09` did not advance. -/

@@ -150,7 +150,7 @@ def cmdFrames (rom : ByteArray) (pads : ByteArray) (csvP : String) : IO UInt32 :
   let mut m := m0
   let t0 ← IO.monoMsNow
   for i in [0:pads.size] do
-    let (n', tr) := stepTrace (pads.get! i) m
+    let (n', tr) := stepFrameTrace (pads.get! i) m
     m := n'
     if let some e := m.fault then
       IO.eprintln s!"frame {i}: fault {e}"; return 2
