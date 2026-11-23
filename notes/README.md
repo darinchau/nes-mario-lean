@@ -13,6 +13,10 @@ software-verification task. One file per topic; newest findings first inside eac
 | [30-emulator-oracle.md](30-emulator-oracle.md) | current | cynes oracle + determinism fix, FM2 sync recipe, objective = 17671 frames reproduced, WR milestones |
 | [31-cynes-timing-semantics.md](31-cynes-timing-semantics.md) | reference | cynes bus/CPU/PPU/DMA timing semantics replicated by the Lean model |
 | [32-lean-model.md](32-lean-model.md) | current | Lean cycle-exact NES model: full TAS replays RAM-identical to cynes (17,868 frames, 1:1 incl. lag) |
+| [33-frame-abstraction.md](33-frame-abstraction.md) | current | T1: frame-boundary GameState = RAM + 12 bytes (pc,s,p,x,y,dx,vblank,NMI latches); abs/concretize sound on 2046+330 runs; lag only at boot (frames 1,2,3,4,7) |
+| [35-smb-state-and-objective.md](35-smb-state-and-objective.md) | current | T3: cited RAM vocabulary (`NesMario/Smb.lean`), objective 17671 in Lean, per-level budget, frame-rule mechanism + measured slack (1-1:20, 4-1:12, 8-1:2, 8-3:0) |
+| [36-search-harness.md](36-search-harness.md) | current | T4: cynes search harness (beam/BFS/HC), 409 fps, frame-rule slack per transition; no improvement found (TAS segments are local optima) |
+| [37-ace-groundwork.md](37-ace-groundwork.md) | current | T5: all 256 opcodes (unofficial + JAM) in Lean CPU; CPU fuzz 197/200 ROMs identical (3 residual: PPU timing / unlocalised); bk2 needs JP-revision ROM (MD5 55898e37...) so ACE movie does not sync |
 
 ## Resources in this repo
 
