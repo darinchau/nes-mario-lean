@@ -29,7 +29,8 @@ def readCpu (n : Nes) (a : UInt16) : Nes × UInt8 :=
   else if a == 0x4017 then ({ n with sh2 := n.sh2 <<< 1 }, ((n.openBus &&& (0xE0 : UInt8)) ||| (n.sh2 >>> 7) : UInt8))
   else if a == 0x4015 then (n.setFault "read $4015 (APU status not modelled)", n.openBus)
   else if a >= 0x8000 then (n, n.prg.get! (a - 0x8000).toNat)
-  else if a >= 0x6000 then (n.setFault s!"PRG-RAM read ${a} (random-initialised in cynes)", n.openBus)
+  /- `$6000-$7FFF` (PRG-RAM): NROM in cynes has no PRG-RAM, so `Mapper::read_cpu` falls through to
+  `get_open_bus()`. No array is modelled (and nothing is randomised) because none exists. -/
   else (n, n.openBus)
 
 /-- `NES::write_cpu` (no timing). -/
@@ -165,49 +166,53 @@ def addr (m : Mode) : M Unit := do
     let h ← rd (if ptr &&& 0xFF == 0xFF then ptr &&& 0xFF00 else ptr + 1)
     setTa (l.toUInt16 ||| (h.toUInt16 <<< 8))
 
-/-- Official mnemonics; `AAL/LAR/RAL/RAR` are the accumulator forms of ASL/LSR/ROL/ROR. -/
+/-- Mnemonics; `AAL/LAR/RAL/RAR` are the accumulator forms of ASL/LSR/ROL/ROR, and the
+unofficial opcodes follow cynes' naming (`SLO RLA SRE RRA SAX LAX DCP ISC ANC ALR ARR SBX LAS
+SHA SHX SHY TAS ANE LXA USB JAM`). -/
 inductive Mn
-  | AAL | ADC | AND | ASL | BCC | BCS | BEQ | BIT | BMI | BNE | BPL | BRK | BVC | BVS | CLC | CLD
-  | CLI | CLV | CMP | CPX | CPY | DEC | DEX | DEY | EOR | ILL | INC | INX | INY | JMP | JSR | LAR
-  | LDA | LDX | LDY | LSR | NOP | ORA | PHA | PHP | PLA | PLP | RAL | RAR | ROL | ROR | RTI | RTS
-  | SBC | SEC | SED | SEI | STA | STX | STY | TAX | TAY | TSX | TXA | TXS | TYA
+  | AAL | ADC | ALR | ANC | AND | ANE | ARR | ASL | BCC | BCS | BEQ | BIT | BMI | BNE | BPL | BRK
+  | BVC | BVS | CLC | CLD | CLI | CLV | CMP | CPX | CPY | DCP | DEC | DEX | DEY | EOR | INC | INX
+  | INY | ISC | JAM | JMP | JSR | LAR | LAS | LAX | LDA | LDX | LDY | LSR | LXA | NOP | ORA | PHA
+  | PHP | PLA | PLP | RAL | RAR | RLA | ROL | ROR | RRA | RTI | RTS | SAX | SBC | SBX | SEC | SED
+  | SEI | SHA | SHX | SHY | SLO | SRE | STA | STX | STY | TAS | TAX | TAY | TSX | TXA | TXS | TYA
+  | USB
   deriving Repr, BEq, Inhabited
 
-/-- Decode table generated from cynes `ADDRESSING_MODES`/`INSTRUCTIONS` (official opcodes only;
-the addressing mode of unofficial entries is kept for reference). -/
+/-- Decode table generated verbatim from cynes `src/cpu.cpp` `ADDRESSING_MODES`/`INSTRUCTIONS`
+(`python tools/ace_opcodes.py --check` verifies it; `--emit` regenerates it). -/
 def opTable : Array (Mn × Mode) := #[
-    (.BRK, .imp), (.ORA, .ixr), (.ILL, .acc), (.ILL, .ixr), (.ILL, .zpr), (.ORA, .zpr), (.ASL, .zpr), (.ILL, .zpr),
-    (.PHP, .imp), (.ORA, .imm), (.AAL, .acc), (.ILL, .imm), (.ILL, .abr), (.ORA, .abr), (.ASL, .abr), (.ILL, .abr),
-    (.BPL, .rel), (.ORA, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.ORA, .zxr), (.ASL, .zxr), (.ILL, .zxr),
-    (.CLC, .imp), (.ORA, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.ORA, .axr), (.ASL, .axm), (.ILL, .axm),
-    (.JSR, .abw), (.AND, .ixr), (.ILL, .acc), (.ILL, .ixr), (.BIT, .zpr), (.AND, .zpr), (.ROL, .zpr), (.ILL, .zpr),
-    (.PLP, .imp), (.AND, .imm), (.RAL, .acc), (.ILL, .imm), (.BIT, .abr), (.AND, .abr), (.ROL, .abr), (.ILL, .abr),
-    (.BMI, .rel), (.AND, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.AND, .zxr), (.ROL, .zxr), (.ILL, .zxr),
-    (.SEC, .imp), (.AND, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.AND, .axr), (.ROL, .axm), (.ILL, .axm),
-    (.RTI, .imp), (.EOR, .ixr), (.ILL, .acc), (.ILL, .ixr), (.ILL, .zpr), (.EOR, .zpr), (.LSR, .zpr), (.ILL, .zpr),
-    (.PHA, .imp), (.EOR, .imm), (.LAR, .acc), (.ILL, .imm), (.JMP, .abw), (.EOR, .abr), (.LSR, .abr), (.ILL, .abr),
-    (.BVC, .rel), (.EOR, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.EOR, .zxr), (.LSR, .zxr), (.ILL, .zxr),
-    (.CLI, .imp), (.EOR, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.EOR, .axr), (.LSR, .axm), (.ILL, .axm),
-    (.RTS, .imp), (.ADC, .ixr), (.ILL, .acc), (.ILL, .ixr), (.ILL, .zpr), (.ADC, .zpr), (.ROR, .zpr), (.ILL, .zpr),
-    (.PLA, .imp), (.ADC, .imm), (.RAR, .acc), (.ILL, .imm), (.JMP, .ind), (.ADC, .abr), (.ROR, .abr), (.ILL, .abr),
-    (.BVS, .rel), (.ADC, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.ADC, .zxr), (.ROR, .zxr), (.ILL, .zxr),
-    (.SEI, .imp), (.ADC, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.ADC, .axr), (.ROR, .axm), (.ILL, .axm),
-    (.ILL, .imm), (.STA, .ixw), (.ILL, .imm), (.ILL, .ixw), (.STY, .zpw), (.STA, .zpw), (.STX, .zpw), (.ILL, .zpw),
-    (.DEY, .imp), (.ILL, .imm), (.TXA, .imp), (.ILL, .imm), (.STY, .abw), (.STA, .abw), (.STX, .abw), (.ILL, .abw),
-    (.BCC, .rel), (.STA, .iyw), (.ILL, .acc), (.ILL, .iyw), (.STY, .zxw), (.STA, .zxw), (.STX, .zyw), (.ILL, .zyw),
-    (.TYA, .imp), (.STA, .ayw), (.TXS, .imp), (.ILL, .ayw), (.ILL, .axw), (.STA, .axw), (.ILL, .ayw), (.ILL, .ayw),
-    (.LDY, .imm), (.LDA, .ixr), (.LDX, .imm), (.ILL, .ixr), (.LDY, .zpr), (.LDA, .zpr), (.LDX, .zpr), (.ILL, .zpr),
-    (.TAY, .imp), (.LDA, .imm), (.TAX, .imp), (.ILL, .imm), (.LDY, .abr), (.LDA, .abr), (.LDX, .abr), (.ILL, .abr),
-    (.BCS, .rel), (.LDA, .iyr), (.ILL, .acc), (.ILL, .iyr), (.LDY, .zxr), (.LDA, .zxr), (.LDX, .zyr), (.ILL, .zyr),
-    (.CLV, .imp), (.LDA, .ayr), (.TSX, .imp), (.ILL, .ayr), (.LDY, .axr), (.LDA, .axr), (.LDX, .ayr), (.ILL, .ayr),
-    (.CPY, .imm), (.CMP, .ixr), (.ILL, .imm), (.ILL, .ixr), (.CPY, .zpr), (.CMP, .zpr), (.DEC, .zpr), (.ILL, .zpr),
-    (.INY, .imp), (.CMP, .imm), (.DEX, .imp), (.ILL, .imm), (.CPY, .abr), (.CMP, .abr), (.DEC, .abr), (.ILL, .abr),
-    (.BNE, .rel), (.CMP, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.CMP, .zxr), (.DEC, .zxr), (.ILL, .zxr),
-    (.CLD, .imp), (.CMP, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.CMP, .axr), (.DEC, .axm), (.ILL, .axm),
-    (.CPX, .imm), (.SBC, .ixr), (.ILL, .imm), (.ILL, .ixr), (.CPX, .zpr), (.SBC, .zpr), (.INC, .zpr), (.ILL, .zpr),
-    (.INX, .imp), (.SBC, .imm), (.NOP, .imp), (.ILL, .imm), (.CPX, .abr), (.SBC, .abr), (.INC, .abr), (.ILL, .abr),
-    (.BEQ, .rel), (.SBC, .iyr), (.ILL, .acc), (.ILL, .iym), (.ILL, .zxr), (.SBC, .zxr), (.INC, .zxr), (.ILL, .zxr),
-    (.SED, .imp), (.SBC, .ayr), (.ILL, .imp), (.ILL, .aym), (.ILL, .axr), (.SBC, .axr), (.INC, .axm), (.ILL, .axm)
+    (.BRK, .imp), (.ORA, .ixr), (.JAM, .acc), (.SLO, .ixr), (.NOP, .zpr), (.ORA, .zpr), (.ASL, .zpr), (.SLO, .zpr),
+    (.PHP, .imp), (.ORA, .imm), (.AAL, .acc), (.ANC, .imm), (.NOP, .abr), (.ORA, .abr), (.ASL, .abr), (.SLO, .abr),
+    (.BPL, .rel), (.ORA, .iyr), (.JAM, .acc), (.SLO, .iym), (.NOP, .zxr), (.ORA, .zxr), (.ASL, .zxr), (.SLO, .zxr),
+    (.CLC, .imp), (.ORA, .ayr), (.NOP, .imp), (.SLO, .aym), (.NOP, .axr), (.ORA, .axr), (.ASL, .axm), (.SLO, .axm),
+    (.JSR, .abw), (.AND, .ixr), (.JAM, .acc), (.RLA, .ixr), (.BIT, .zpr), (.AND, .zpr), (.ROL, .zpr), (.RLA, .zpr),
+    (.PLP, .imp), (.AND, .imm), (.RAL, .acc), (.ANC, .imm), (.BIT, .abr), (.AND, .abr), (.ROL, .abr), (.RLA, .abr),
+    (.BMI, .rel), (.AND, .iyr), (.JAM, .acc), (.RLA, .iym), (.NOP, .zxr), (.AND, .zxr), (.ROL, .zxr), (.RLA, .zxr),
+    (.SEC, .imp), (.AND, .ayr), (.NOP, .imp), (.RLA, .aym), (.NOP, .axr), (.AND, .axr), (.ROL, .axm), (.RLA, .axm),
+    (.RTI, .imp), (.EOR, .ixr), (.JAM, .acc), (.SRE, .ixr), (.NOP, .zpr), (.EOR, .zpr), (.LSR, .zpr), (.SRE, .zpr),
+    (.PHA, .imp), (.EOR, .imm), (.LAR, .acc), (.ALR, .imm), (.JMP, .abw), (.EOR, .abr), (.LSR, .abr), (.SRE, .abr),
+    (.BVC, .rel), (.EOR, .iyr), (.JAM, .acc), (.SRE, .iym), (.NOP, .zxr), (.EOR, .zxr), (.LSR, .zxr), (.SRE, .zxr),
+    (.CLI, .imp), (.EOR, .ayr), (.NOP, .imp), (.SRE, .aym), (.NOP, .axr), (.EOR, .axr), (.LSR, .axm), (.SRE, .axm),
+    (.RTS, .imp), (.ADC, .ixr), (.JAM, .acc), (.RRA, .ixr), (.NOP, .zpr), (.ADC, .zpr), (.ROR, .zpr), (.RRA, .zpr),
+    (.PLA, .imp), (.ADC, .imm), (.RAR, .acc), (.ARR, .imm), (.JMP, .ind), (.ADC, .abr), (.ROR, .abr), (.RRA, .abr),
+    (.BVS, .rel), (.ADC, .iyr), (.JAM, .acc), (.RRA, .iym), (.NOP, .zxr), (.ADC, .zxr), (.ROR, .zxr), (.RRA, .zxr),
+    (.SEI, .imp), (.ADC, .ayr), (.NOP, .imp), (.RRA, .aym), (.NOP, .axr), (.ADC, .axr), (.ROR, .axm), (.RRA, .axm),
+    (.NOP, .imm), (.STA, .ixw), (.NOP, .imm), (.SAX, .ixw), (.STY, .zpw), (.STA, .zpw), (.STX, .zpw), (.SAX, .zpw),
+    (.DEY, .imp), (.NOP, .imm), (.TXA, .imp), (.ANE, .imm), (.STY, .abw), (.STA, .abw), (.STX, .abw), (.SAX, .abw),
+    (.BCC, .rel), (.STA, .iyw), (.JAM, .acc), (.SHA, .iyw), (.STY, .zxw), (.STA, .zxw), (.STX, .zyw), (.SAX, .zyw),
+    (.TYA, .imp), (.STA, .ayw), (.TXS, .imp), (.TAS, .ayw), (.SHY, .axw), (.STA, .axw), (.SHX, .ayw), (.SHA, .ayw),
+    (.LDY, .imm), (.LDA, .ixr), (.LDX, .imm), (.LAX, .ixr), (.LDY, .zpr), (.LDA, .zpr), (.LDX, .zpr), (.LAX, .zpr),
+    (.TAY, .imp), (.LDA, .imm), (.TAX, .imp), (.LXA, .imm), (.LDY, .abr), (.LDA, .abr), (.LDX, .abr), (.LAX, .abr),
+    (.BCS, .rel), (.LDA, .iyr), (.JAM, .acc), (.LAX, .iyr), (.LDY, .zxr), (.LDA, .zxr), (.LDX, .zyr), (.LAX, .zyr),
+    (.CLV, .imp), (.LDA, .ayr), (.TSX, .imp), (.LAS, .ayr), (.LDY, .axr), (.LDA, .axr), (.LDX, .ayr), (.LAX, .ayr),
+    (.CPY, .imm), (.CMP, .ixr), (.NOP, .imm), (.DCP, .ixr), (.CPY, .zpr), (.CMP, .zpr), (.DEC, .zpr), (.DCP, .zpr),
+    (.INY, .imp), (.CMP, .imm), (.DEX, .imp), (.SBX, .imm), (.CPY, .abr), (.CMP, .abr), (.DEC, .abr), (.DCP, .abr),
+    (.BNE, .rel), (.CMP, .iyr), (.JAM, .acc), (.DCP, .iym), (.NOP, .zxr), (.CMP, .zxr), (.DEC, .zxr), (.DCP, .zxr),
+    (.CLD, .imp), (.CMP, .ayr), (.NOP, .imp), (.DCP, .aym), (.NOP, .axr), (.CMP, .axr), (.DEC, .axm), (.DCP, .axm),
+    (.CPX, .imm), (.SBC, .ixr), (.NOP, .imm), (.ISC, .ixr), (.CPX, .zpr), (.SBC, .zpr), (.INC, .zpr), (.ISC, .zpr),
+    (.INX, .imp), (.SBC, .imm), (.NOP, .imp), (.USB, .imm), (.CPX, .abr), (.SBC, .abr), (.INC, .abr), (.ISC, .abr),
+    (.BEQ, .rel), (.SBC, .iyr), (.JAM, .acc), (.ISC, .iym), (.NOP, .zxr), (.SBC, .zxr), (.INC, .zxr), (.ISC, .zxr),
+    (.SED, .imp), (.SBC, .ayr), (.NOP, .imp), (.ISC, .aym), (.NOP, .axr), (.SBC, .axr), (.INC, .axm), (.ISC, .axm)
 ]
 
 @[inline] def push (v : UInt8) : M Unit := do
@@ -281,6 +286,112 @@ def exec (mn : Mn) : M Unit := do
   | .ROR => rmw fun m c => let (r, c) := rorF m c; (r, some c)
   | .INC => rmw fun m _ => (m + 1, none)
   | .DEC => rmw fun m _ => (m - 1, none)
+  -- Unofficial read-modify-write opcodes (`op_dcp`/`op_isc`/`op_rla`/`op_rra`/`op_slo`/`op_sre`):
+  -- cynes writes the old value to the target, computes, then writes the result, and its flag
+  -- order is reproduced exactly (e.g. `DCP` sets C/Z/N from the compare against the *decremented*
+  -- value, `RRA`/`ISC` feed the ALU with a carry that is then overwritten by the ALU's carry).
+  | .SLO => do
+    let ta ← getTa
+    let m := (← get).rm
+    wr ta m
+    let r := m <<< 1
+    modP (setFlag · C (m &&& 0x80 != 0))
+    setA ((← get).a ||| r)
+    wr ta r
+    setRm r
+  | .RLA => do
+    let ta ← getTa
+    let m := (← get).rm
+    wr ta m
+    let r := (if (← flag C) then (1 : UInt8) else 0) ||| (m <<< 1)
+    modP (setFlag · C (m &&& 0x80 != 0))
+    setA ((← get).a &&& r)
+    wr ta r
+    setRm r
+  | .SRE => do
+    let ta ← getTa
+    let m := (← get).rm
+    wr ta m
+    let r := m >>> 1
+    modP (setFlag · C (m &&& 0x01 != 0))
+    setA ((← get).a ^^^ r)
+    wr ta r
+    setRm r
+  | .RRA => do
+    let ta ← getTa
+    let m := (← get).rm
+    wr ta m
+    let c0 := m &&& 0x01 != 0
+    let r := (if (← flag C) then (0x80 : UInt8) else 0) ||| (m >>> 1)
+    modP (setFlag · C c0)
+    adc r
+    wr ta r
+    setRm r
+  | .DCP => do
+    let ta ← getTa
+    let m := (← get).rm
+    wr ta m
+    let r := m - 1
+    let a := (← get).a
+    cmp a r
+    wr ta r
+    setRm r
+  | .ISC => do
+    let ta ← getTa
+    let m := (← get).rm
+    wr ta m
+    let r := m + 1
+    adc (r ^^^ 0xFF)
+    wr ta r
+    setRm r
+  | .SAX => wr (← getTa) ((← get).a &&& (← get).x)
+  -- Unofficial read opcodes.
+  | .LAX => setA rm; setX rm
+  | .LXA => setA rm; setX rm
+  | .LAS => modify fun n => let r := n.rm &&& n.s; { n with a := r, x := r, s := r }
+  | .ANC => do
+    let a := (← get).a &&& rm
+    setA a
+    modP (setFlag · C (a &&& 0x80 != 0))
+  | .ALR => do
+    let a := (← get).a &&& rm
+    modP (setFlag · C (a &&& 0x01 != 0))
+    setA (a >>> 1)
+  | .ARR => do
+    let a := (← get).a &&& rm
+    let r := (if (← flag C) then (0x80 : UInt8) else 0) ||| (a >>> 1)
+    let p := setNZ (setFlag (setFlag (← get).p C (r &&& 0x40 != 0)) V
+      ((r &&& 0x40 != 0) != (r &&& 0x20 != 0))) r
+    modify fun n => { n with a := r, p := p }
+  | .SBX => do
+    let ax := (← get).x &&& (← get).a
+    let r := ax - rm
+    modify fun n => { n with x := r, p := setNZ (setFlag n.p C (ax >= rm)) r }
+  | .ANE => modify fun n => { n with a := (n.a ||| 0xEE) &&& n.x &&& rm }
+  | .USB => adc (rm ^^^ 0xFF)
+  -- Unofficial stores; the "unstable" high-byte behaviour is copied from cynes verbatim.
+  | .SHA => do
+    let ta ← getTa
+    let ah : UInt8 := (ta >>> 8).toUInt8 + 1
+    wr ta ((← get).a &&& (← get).x &&& ah)
+  | .SHX => do
+    let ta ← getTa
+    let ah : UInt8 := (ta >>> 8).toUInt8 + 1
+    let v := (← get).x &&& ah
+    wr ((v.toUInt16 <<< 8) ||| (ta &&& 0xFF)) v
+  | .SHY => do
+    let ta ← getTa
+    let ah : UInt8 := (ta >>> 8).toUInt8 + 1
+    let v := (← get).y &&& ah
+    wr ((v.toUInt16 <<< 8) ||| (ta &&& 0xFF)) v
+  | .TAS => do
+    let ta ← getTa
+    let ah : UInt8 := (ta >>> 8).toUInt8 + 1
+    let s := (← get).a &&& (← get).x
+    modify fun n => { n with s := s }
+    wr ta (s &&& ah)
+  -- `op_jam`: cynes sets `_frozen`; `NES::step` then returns immediately for every later frame.
+  | .JAM => modify fun n => { n with frozen := true }
   | .AAL => accOp aslF
   | .LAR => accOp lsrF
   | .RAL => accOp rolF
@@ -297,7 +408,7 @@ def exec (mn : Mn) : M Unit := do
   | .TXS => modify fun n => { n with s := n.x }
   | .CLC => modP (setFlag · C false)
   | .SEC => modP (setFlag · C true)
-  | .CLI => modP (setFlag · I false); fault "CLI (IRQs not modelled)"
+  | .CLI => modP (setFlag · I false)
   | .SEI => modP (setFlag · I true)
   | .CLD => modP (setFlag · D false)
   | .SED => modP (setFlag · D true)
@@ -331,7 +442,6 @@ def exec (mn : Mn) : M Unit := do
     modP fun _ => p &&& 0xCF
     let lo ← rd (← pullS); let hi ← rd (← pullS)
     modify fun n => { n with pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8) }
-    if p &&& I == 0 then fault "RTI cleared I (IRQs not modelled)"
   | .PHA => push (← get).a
   | .PHP => push ((← get).p ||| B ||| U)
   | .PLA =>
@@ -343,7 +453,6 @@ def exec (mn : Mn) : M Unit := do
     let _ ← rd (← get).pc
     let p ← rd s
     modP fun _ => p &&& 0xCF
-    if p &&& I == 0 then fault "PLP cleared I (IRQs not modelled)"
   | .BRK =>
     modify fun n => { n with pc := n.pc + 1 }
     let pc := (← get).pc
@@ -354,7 +463,6 @@ def exec (mn : Mn) : M Unit := do
     modP (· ||| I)
     let lo ← rd vec; let hi ← rd (vec + 1)
     modify fun n => { n with pc := lo.toUInt16 ||| (hi.toUInt16 <<< 8), nmiDelay := false }
-  | .ILL => pure ()
 
 /-- Interrupt sequence at the end of `CPU::tick`. -/
 def interrupt : M Unit := do
@@ -373,14 +481,26 @@ def interrupt : M Unit := do
 /-- `CPU::tick`: one instruction (+ interrupt sequence). -/
 def cpuTick : M Unit := do
   if (← get).frozen then return
-  let pc0 := (← get).pc
   let opc ← fetch
   let (mn, md) := opTable[opc.toNat]!
-  if mn == .ILL then
-    fault s!"unofficial opcode ${opc} at ${pc0}"
-    return
   addr md
   exec mn
   if (← get).nmiDelay then interrupt
+
+/-- Like `Nes.step` (see `NesMario/Nes.lean`), but also counts how many times each opcode byte was
+*executed*. The byte is read from the CPU bus at `pc`, i.e. exactly the byte `fetch` is about to
+consume, so the counts describe the same instruction stream cynes executes. Used only by
+`tools/ace_fuzz.py` (gate G3) for opcode coverage; `Nes.step` is untouched, so the replay path
+that difftest exercises is unchanged. -/
+def stepTrace (pad : UInt8) (n : Nes) (hits : Array Nat) : Nes × Array Nat := Id.run do
+  let mut n := { n with pad1 := pad }
+  let mut hits := hits
+  for _ in [0:200000] do
+    if n.frameReady then return ({ n with frameReady := false }, hits)
+    if n.frozen then return (n, hits)
+    let opc := (readCpu n n.pc).2
+    hits := hits.set! opc.toNat (hits[opc.toNat]! + 1)
+    n := (cpuTick.run n).2
+  return (n.setFault "stepTrace: out of fuel", hits)
 
 end NesMario
