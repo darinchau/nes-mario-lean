@@ -1,0 +1,10 @@
+name = "nesmario"
+version = "0.1.0"
+defaultTargets = ["nesmario"]
+
+[[lean_lib]]
+name = "NesMario"
+
+[[lean_exe]]
+name = "nesmario"
+root = "Main"
