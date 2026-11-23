@@ -25,31 +25,39 @@ def main():
     n = len(c['k'])
     lean_fc = c['ram09']
     lean_lag = np.concatenate([[False], lean_fc[1:] == lean_fc[:-1]])
-    lean_nolag = c['nmiTaken'] == 0
+    have_trace = 'nEntry' in c
 
     ram = F.cynes_ram(n)
     cyn_lag = F.lag_flags_from_ram(ram)
 
     print(f'frames                : {n}')
     print(f'Lean  lag frames ($09): {int(lean_lag.sum())}')
-    print(f'Lean  nmiTaken == 0   : {int(lean_nolag.sum())}')
+    if have_trace:
+        print(f'Lean  nEntry == 0     : {int((c["nEntry"] == 0).sum())}')
     print(f'cynes lag frames ($09): {int(cyn_lag.sum())}')
     agree = bool((lean_lag == cyn_lag).all())
     print(f'AGREEMENT Lean vs cynes: {"PASS" if agree else "FAIL"}')
     if not agree:
         bad = np.nonzero(lean_lag != cyn_lag)[0]
-        print(f'  {len(bad)} disagreeing frames:', list(bad[:40]))
+        print(f'  {len(bad)} disagreeing frames:', [int(k) for k in bad[:40]])
         for k in bad[:10]:
             print(f'    frame {k}: lean $09={lean_fc[k]} (prev {lean_fc[k - 1]}) '
-                  f'nmiTaken={c["nmiTaken"][k]} cynes $09={ram[k][9]} (prev {ram[k - 1][9]})')
-    agree2 = bool((lean_nolag == cyn_lag).all())
-    print(f'AGREEMENT Lean nmiTaken vs cynes $09: {"PASS" if agree2 else "FAIL"}')
-    if not agree2:
-        bad = np.nonzero(lean_nolag != cyn_lag)[0]
-        print(f'  {len(bad)} disagreeing frames:', list(bad[:40]))
-    lag = list(np.nonzero(cyn_lag)[0])
+                  f'cynes $09={ram[k][9]} (prev {ram[k - 1][9]})')
+    if have_trace:
+        # Mechanistic predicate: the frame's handler *body* did not run (nInNmi == 0).  This is the
+        # direct form of "the game logic did not step"; it differs from the $09 criterion only in
+        # the boot window, where the init code writes $09 itself (see notes/33).
+        nolag = c['nInNmi'] == 0
+        diff = [int(k) for k in np.nonzero(nolag != cyn_lag)[0]]
+        print(f'AGREEMENT Lean (nInNmi == 0) vs cynes lag: '
+              f'{"identical" if not diff else f"differs at {diff}"}')
+    else:
+        print('(no `nEntry`/`nmiTaken` column in this CSV -- the mechanistic cross-check needs the'
+              ' trace columns; run `frametool frames ROM PADS .cache/frames2.csv` and then'
+              ' `python tools/frame_lag.py .cache/frames2.csv`)')
+    lag = [int(k) for k in np.nonzero(cyn_lag)[0]]
     print(f'lag frame list (cynes, $09): {lag}')
-    lagl = list(np.nonzero(lean_lag)[0])
+    lagl = [int(k) for k in np.nonzero(lean_lag)[0]]
     print(f'lag frame list (Lean, $09): {lagl}')
 
     # $09 delta histogram: 0 = lag, 2 = NMI handler ran twice in one frame (late NMI), 1 = normal.
@@ -63,8 +71,9 @@ def main():
     if 'nEntry' in c:
         ent = c['nEntry']
         nin = c['nInNmi']
-        print(f'\nframes with nEntry == 0 (no NMI dispatched): {[int(k) for k in np.nonzero(ent == 0)[0]]}')
-        print(f'frames with nEntry == 2                       : {[int(k) for k in np.nonzero(ent == 2)[0]]}')
+        print(f'\nnEntry histogram (NMI dispatches attributed to the frame): '
+              f'0 x {int((ent == 0).sum())}, 1 x {int((ent == 1).sum())}, '
+              f'2 x {int((ent == 2).sum())}')
         print(f'frames with nInNmi == 0 (handler body not run): {[int(k) for k in np.nonzero(nin == 0)[0]]}')
         print(f'nInNmi on the $09-lag frames: '
               f'{[(int(k), int(nin[k]), int(ent[k])) for k in lagl]} (frame, nInNmi, nEntry)')

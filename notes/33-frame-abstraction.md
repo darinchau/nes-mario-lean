@@ -240,8 +240,16 @@ Caveats worth stating:
   HappyLee TAS never pauses, but a search that presses Start must treat paused frames as “lag” by
   this definition (the game logic does not step, which is the property we actually want).
 
-The mechanistic cross-check (does an NMI *actually* get dispatched in each frame?) uses the
-`nEntry` column of the instrumentation, which counts `pc → $8082` transitions in the step trace:
+The mechanistic cross-check (does the handler *body* actually run in each frame?) uses the
+`nInNmi`/`nEntry` columns of the second instrumentation run, which count handler-body instructions and
+`pc → $8082` transitions in the step trace:
+
+```
+python tools/frame_lag.py .cache/frames2.csv
+...
+AGREEMENT Lean (nInNmi == 0) vs cynes lag: differs at [0, 6, 7]
+```
+
 
 
 From `.cache/frames2.csv` (the second instrumentation run, which adds a per-tick NMI-dispatch counter
