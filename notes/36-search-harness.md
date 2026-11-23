@@ -141,8 +141,8 @@ that beat the TAS* (best +152/256 px ≈ 0.6 px at depth 3), and it is the TAS t
 up by depth 7 as its speed build-up pays off. `beam` was cross-validated against brute
 force at depths 5/6/7 (identical values 10488/10488/10660 for `{0,R,R|B}`).
 
-**(b) 60-frame window [195,255)**, `python tools/search/attempt.py g2` (TAS alphabet,
-width 512, 421 s, 256,941 frames):
+**(b) 60-frame window [195,255)**, `python tools/search/attempt.py g2 --alpha tas --depth 60
+--width 512` (421 s, 256,941 frames):
 
 ```
 TAS segment score (max pos at end of frame 255): 37308
@@ -153,10 +153,11 @@ G2 (found >= TAS): FAIL
 The beam learns the `R|L` pivot (its sequence contains `03`, `43`, `83`) but loses 32 px:
 max-`pos` at depth *d* rewards standing still and jumping early, so the width-512 frontier
 keeps "high peak, low average speed" states and prunes the boring "hold R for 60 frames"
-branch that the TAS rides. A goal-directed variant (`goal = pos >= 37308`, widths 96/256/512,
-`.cache/goalbeam.py`) does no better: it exhausts depth 61 without ever reaching the TAS
-position — best 21,996 at width 96 and 27,900 at width 256 (−60 px and −37 px vs 37,308) —
-which is the same pruning effect: **wider is better but still 37 px short.** **Honest
+branch that the TAS rides. A goal-directed variant (`python tools/search/alphabench.py --goal`,
+`goal = pos >= 37308`, widths 96/256/512) does no better: it exhausts depth 61 without ever
+reaching the TAS position — best 21,996 at width 96 and 27,900 at width 256 (−60 px and
+−37 px vs 37,308) — which is the same pruning effect: **wider is better but still 37 px
+short.** **Honest
 conclusion: a greedy position objective over a 60-frame window does not beat a
 speedrun-tuned segment; the useful signal is at much shorter horizons (a), where the local
 optimum is real but tiny.**

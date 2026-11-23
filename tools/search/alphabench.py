@@ -37,6 +37,8 @@ def main(argv):
     ap.add_argument('--beam', type=int, default=3000)
     ap.add_argument('--alphas', default='tas,basic,full')
     ap.add_argument('--depth60', action='store_true')
+    ap.add_argument('--goal', action='store_true',
+                    help='goal-directed beam: reach the TAS 60-frame position (37308) as early as possible')
     a = ap.parse_args(argv[1:])
     pads = M.tas_pads()
     h = H.TasHarness(pads)
@@ -60,6 +62,19 @@ def main(argv):
         line += '  '.join('%s %6d (%+.0f, %d fr, %.0fs)' % (
             nm, row[nm][0], row[nm][0] - tas, row[nm][1], row[nm][2]) for nm in names)
         print(line, flush=True)
+    if a.goal:
+        # goal-directed: stop at the first depth where any survivor reaches the TAS's
+        # end-of-60-frame position.  This is the "can the beam find a >= TAS segment?"
+        # question phrased as a reachability problem (see notes/36 section 5b).
+        print()
+        TASPOS = 37308
+        for w in (96, 256, 512):
+            t0 = time.time()
+            res = S.beam(h, START, 61, score=lambda e: e.pos(), alphabet=S.ALPHA_TAS,
+                         width=w, goal=lambda e: e.pos() >= TASPOS)
+            print('goal width %3d: depth %s after %d frames (%.0fs)  best pos %d  %s' % (
+                w, res.depth, res.frames, time.time() - t0,
+                h.eval_segment(START, res.path, H.MaxPosAt()), res.score >= TASPOS), flush=True)
     if a.depth60:
         print()
         for nm in names:
