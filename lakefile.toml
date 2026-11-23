@@ -12,3 +12,6 @@ root = "Main"
 [[lean_exe]]
 name = "frametool"
 root = "tools.Frame"
+
+name = "smbtool"
+root = "Tools.Smb"
