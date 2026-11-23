@@ -40,9 +40,9 @@ Player_X_MoveForce` (`pos`), i.e. absolute x in 1/256 px, page = 256-px screen i
 | Lean `nesmario replay` | 26 ms/frame (464 s for the whole TAS) → **~16× slower than cynes** |
 
 Consequence: cynes is the only viable inner loop; ~420 frames/s means a 60-frame window ×
-width 512 × 9 actions ≈ 7 min, and exhaustive 24-action BFS dies at depth ~12
-(measured distinct states: depth 7 → 1,313, 8 → 3,622, 9 → 9,549, 10 → 21,665,
-11 → 48,372, i.e. ~4.5×/frame).
+width 512 × 9 actions ≈ 7 min. Exhaustive BFS is hopeless past ~12 frames: with the
+5-action alphabet `{0, R, R|B, R|A, R|A|B}` the measured number of distinct RAM states is
+depth 7 → 1,313, 8 → 3,622, 9 → 9,549, 10 → 21,665, 11 → 48,372, i.e. ~4.5×/frame.
 
 ## 3. Frame rule (21-frame grid) and measured slack
 
@@ -55,12 +55,13 @@ the next grid point, so **frames saved inside a level only reach the movie clock
 cross a grid boundary**.
 
 Empirical per-segment slack (`python -u tools/search/slack.py --stair`): insert `k` idle
-frames at the segment's control start, then play the TAS inputs; `d` = shift of the next
-level-load frame.
+frames at the segment's control start, then play the TAS inputs; `d(k)` = shift of the next
+level-load frame, and `slack` = the largest `k` with `d(k) = 0` (`-` = no load within the
+limit, i.e. the route broke).
 
 | # | segment | ctrl | flag | load | slack | staircase d(k) for k=0..21 |
 |---|---|---|---|---|---|---|
-| 0 | W1-1 a0 → W1-2 a1 | 195 | 1287 | 1943 | **20** | k=0:0, odd k: run destroyed (no load) |
+| 0 | W1-1 a0 → W1-2 a1 | 195 | 1287 | 1943 | **20** | even k: +0, odd k: `-` (no load: route destroyed) |
 | 1 | W1-2 a1 → a2 | 1973 | – | 2442 | **21** | **all k: +0** (fully absorbed) |
 | 2 | W1-2 a2 → W4-1 a0 | 2485 | – | 3765 | 0 | k=1: +1005, k=2: +2, odd k: +1005 (pipe missed) |
 | 3 | W4-1 a0 → W4-2 a1 | 3980 | 5423 | 6041 | **12** | k≤13: +0, k=14: +21 |
@@ -74,10 +75,11 @@ level-load frame.
 Reading of the table:
 
 * **Two 21-frame "free" windows exist**: 1-2 area 1 and 4-2 area 1 absorb *any* delay
-  (0…21 frames) with **zero** cost to the movie clock — those are seconds-flagpole/pipe
-  animations quantised onto the grid. So a candidate that *loses* up to 21 frames inside
-  1-2a1 or 4-2a1 is free; conversely to **gain** a frame rule there one must be ≥21 frames
-  faster *and* land on the right side of the boundary.
+  (0…21 frames) with **zero** cost to the movie clock — the area transition there waits on
+  the interval timer, so any arrival inside the current 21-frame shelf lands on the same
+  boundary. So a candidate that *loses* up to 21 frames inside 1-2a1 or 4-2a1 is free;
+  conversely to **gain** a frame rule there one must be ≥21 frames faster *and* land on the
+  right side of the boundary.
 * Everywhere else (1-2a2, 4-2a2, 8-2a1, 8-3a2, 8-4) a 1-frame perturbation either changes
   nothing or destroys the route (`+931`…`+2063`): these segments are razor-thin, the TAS is
   riding the pipe/warp/jump windows.
