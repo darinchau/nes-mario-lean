@@ -21,7 +21,8 @@ repo root with `PYTHONUTF8=1`.
 | `tools/search/trace.py` | Per-frame RAM trace → CSV (`--csv`), 32 columns, used for the segment/frame-rule analysis. |
 | `tools/search/verify.py` | Gate G1 self-test (§4). |
 | `tools/search/attempt.py` | `g2` / `hc <level>` / `verify <pads>` drivers; writes candidate FM2 + PADS and re-runs the *full* movie end-to-end. |
-| `tools/search/alphabench.py` | Alphabet × depth study for the 1-1 start (§5). |
+| `tools/search/alphabench.py` | Alphabet × depth study for the 1-1 start, `--goal` beam (§5). |
+| `tools/search/gridhc.py` | Grid-aware hill climbing on the level-transition frame (§5d). |
 
 Segment metric convention: a *position* is `Player_PageLoc*65536 + Player_X_Position*256 +
 Player_X_MoveForce` (`pos`), i.e. absolute x in 1/256 px, page = 256-px screen index.
@@ -155,9 +156,9 @@ max-`pos` at depth *d* rewards standing still and jumping early, so the width-51
 keeps "high peak, low average speed" states and prunes the boring "hold R for 60 frames"
 branch that the TAS rides. A goal-directed variant (`python tools/search/alphabench.py --goal`,
 `goal = pos >= 37308`, widths 96/256/512) does no better: it exhausts depth 61 without ever
-reaching the TAS position — best 21,996 at width 96 and 27,900 at width 256 (−60 px and
-−37 px vs 37,308) — which is the same pruning effect: **wider is better but still 37 px
-short.** **Honest
+reaching the TAS position — best 21,996 / 27,900 / 29,656 for widths 96 / 256 / 512
+(−60, −37, −30 px vs 37,308). Widening the beam helps monotonically but is still 30 px
+short: **the beam's greedy ranking, not the width, is the binding constraint.** **Honest
 conclusion: a greedy position objective over a 60-frame window does not beat a
 speedrun-tuned segment; the useful signal is at much shorter horizons (a), where the local
 optimum is real but tiny.**
@@ -175,6 +176,21 @@ i.e. **the TAS segment is a 1-mutation local optimum** for those objectives: eve
 single-frame edit of a tuned segment is rejected. That is a genuinely useful negative
 result — it says the remaining time must come from *route* changes (which level/area you
 enter, warp timing), not from micro-tuning frames.
+
+**(d) grid-aware hill climbing on the two "free 21-frame" windows** (the only segments where
+the staircase (§3) shows slack: 1-2 area 1 and 4-2 area 1).  Objective = **frames until
+`(WorldNumber, LevelNumber, AreaNumber)` changes** — i.e. the exact quantity that decides
+the movie clock, not a position proxy (`python tools/search/gridhc.py --iters 250`,
+`NextAreaAt` objective, TAS alphabet, 520-frame windows):
+
+| window | TAS | best found | frames changed |
+|---|---|---|---|
+| 1-2a1 [1973,2493) | 469 | **469** | 0 |
+| 4-2a1 [6071,6591) | 469 | **469** | 0 |
+
+Both are 1-mutation local optima even under the frame-rule-aware objective, and both cost
+~3 min per 250 evaluations (130k frames). So the 21 frames of slack in each of these
+windows are genuine *buffer*, not recoverable time: the TAS already sits at the boundary.
 
 ## 6. Gate G3 — verification protocol (works; no improvement found)
 
