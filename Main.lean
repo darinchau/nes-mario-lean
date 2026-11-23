@@ -22,4 +22,24 @@ def main (args : List String) : IO UInt32 := do
     let t1 ← IO.monoMsNow
     IO.eprintln s!"{pads.size} frames in {t1 - t0} ms, cycles {m.cyc}"
     return 0
-  | _ => IO.eprintln "usage: nesmario replay ROM PADS OUT"; return 1
+  | ["cover", romP, padsP, outP] =>
+    let rom ← IO.FS.readBinFile romP
+    let pads ← IO.FS.readBinFile padsP
+    let m0 ← match boot rom with
+      | .ok m => pure m
+      | .error e => do IO.eprintln s!"boot failed: {e}"; return 1
+    let h ← IO.FS.Handle.mk outP .write
+    let mut m := m0
+    let mut hits := Array.replicate 256 0
+    for i in [0:pads.size] do
+      let (m', h') := stepTrace (pads.get! i) m hits
+      m := m'; hits := h'
+      if let some e := m.fault then
+        IO.eprintln s!"frame {i}: fault {e}"; return 2
+      h.write m.ram
+    for i in [0:256] do
+      IO.println s!"{i} {hits[i]!}"
+    IO.println s!"crashed {if m.frozen then 1 else 0}"
+    IO.println s!"state {m.pc} {m.a} {m.x} {m.y} {m.s} {m.p}"
+    return 0
+  | _ => IO.eprintln "usage: nesmario replay ROM PADS OUT | nesmario cover ROM PADS OUT"; return 1

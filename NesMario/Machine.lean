@@ -4,8 +4,10 @@
 The whole machine is one flat structure so that Lean's reset/reuse turns every
 `{ n with .. }` into an in-place update. Field names follow cynes (`src/{cpu,ppu,apu,nes}.cpp`);
 see notes/31-cynes-timing-semantics.md. Not modelled (asserted unused by SMB, raise `fault`):
-IRQs/APU frame counter (SMB never clears I), DMC (`$4015` bit 4), unofficial opcodes,
-PRG-RAM reads, `$4015` reads. Rendering is reduced to what is observable by the CPU:
+IRQs/APU frame counter (SMB never clears I), DMC (`$4015` bit 4), `$4015` reads. Unofficial
+opcodes and JAM are modelled exactly as cynes implements them (notes/37-ace-groundwork.md), and
+`$6000-$7FFF` reads return open bus (cynes' NROM mapper has no PRG-RAM). Rendering is reduced to
+what is observable by the CPU:
 background/sprite pipelines exist only to decide sprite-0 hit and sprite overflow.
 -/
 namespace NesMario
