@@ -166,6 +166,18 @@ consistent with §2: the TAS already moves at the cap.  A room-level improvement
 needing fewer y-band frames), which a `x24`-beam cannot see.  So this experiment is a *lower-bound
 witness* ("nobody got ahead"), not an optimality proof.
 
+Evidence: `.cache/endgame/search84_full128.json` (`depths`, 200 depth records) and
+`.cache/endgame/beam_full128.log`; the run was at depth 217/279 when this note was written, still
+with `ahead=0, tas_in_beam=True`.  The same held for widths 32 and 64 and for the 5- and 8-pad
+alphabets (`search84_small.json`).
+
+**Goal-predicate cross-check (loose vs strict).**  Two independent ways agree that the loose
+predicate is enough for this movie: (a) `isAxeEnd_imp_isAxe` in Lean; (b) an exhaustive scan of the
+cached full-movie RAM (`.cache/cynes_ram_17868.npy`, 17,868 rows): `OperMode == 2` occurs in exactly
+**2** rows (17866, 17867 — the last two of the movie), and `WorldNumber = 7` in both.  `OperMode`
+takes only the values 0, 1, 2 over the whole run, so there is no stray `OperMode = 2` from a death,
+a warp or a menu.
+
 ## 5. Exhaustive single-pad sweep of the whole final room (`tools/endgame/mutate84.py`)
 
 For every frame `f ∈ [17588, 17866)` and every pad `p ≠ tas[f]` (71,424 runs), play `p` at `f` and
@@ -177,8 +189,19 @@ faster (§2) and is abandoned.
 python tools/endgame/mutate84.py --jobs 12 --tag sweep84
 ```
 
-Result: **see §8 (status)** — 0 faster finishes found in the completed portion; the sweep is the
-strongest evidence available short of a full proof that no nearby input change shortens the room.
+Result (`.cache/endgame/sweep84b.log`, 969 s on 12 workers, 2 background jobs competing):
+
+```
+sweep84: 70890 single-pad mutations over frames [17588, 17866)
+  faster finishes (< 17867): 0
+  same-frame finishes: 16246, slower: 16
+```
+
+So of the 70,890 single-pad mutations, **16,246 still finish in exactly the same frame** (mostly
+irrelevant pads: L+R cancels, R+Start pause frames, B while already running), **16 finish later**,
+and the remaining 54,628 never finish at all (pruned by the `x24` potential, death, or stuck against
+Bowser).  **Zero faster finishes.**  Same result for the strict goal: the sweep's predicate is
+`C.is_axe_end` (`OperMode = 2 ∧ WorldNumber = 7`).
 
 ## 6. What cannot help (routed, so nobody re-derives it)
 
@@ -213,21 +236,79 @@ root: OperMode=1 x24=1228816 footMetatile=0 world=7
 
 That reproduces the cynes BFS result exactly (`x24` root 1228816, `x24max` 1229456, 0 goals) —
 so the `M = 2` claim holds in the Lean model too, independent of the Python stack.  Fast-model
-`M = 3` output: §8.
+(`NesMario.Fast`, the 2.4× analytic-PPU model of note 34) output for `M = 3`, i.e. the strongest
+no-assumption claim:
 
-Axioms (`lake env lean` on `#print axioms`): every theorem in `NesMario/Endgame/Axe.lean` depends on
+```
+super-mario.nes: 40976 bytes; happlee_4m54_032_official.fm2: 17868 frames; root = state_at(17864) M=3
+root: OperMode=1 x24=1228176 footMetatile=0 world=7
+  depth 1/2: 1 states x 256 pads = 256 expansions, goals=0, x24max=1228816
+  depth 2/2: 256 states x 256 pads = 65536 expansions, goals=0, x24max=1229456
+65792 expansions in 445297 ms
+```
+
+Identical to `bfs.py --m 3 --key full` (root `x24` 1228176, `x24max` 1229456, 0 goals), so the
+`M = 3` claim is confirmed twice, in two independently written emulators (cynes via Python,
+`NesMario.Nes`/`NesMario.Fast` via Lean), with two independently written FM2 parsers and two
+independently written foot-buffer formulas (§1, plus `endgametool foot` vs `endstate.py`).
+Cost: 445 s for 65,792 expansions ≈ 6.8 ms/expansion (dominated by `concretize` + one frame).
+
+Axioms (`lake env lean` on `#print axioms`, script in the commit message): every theorem in `NesMario/Endgame/Axe.lean` depends on
 `propext` and (for the `omega`/`Nat` ones) `Quot.sound` only; the decidability lemmas
 (`roomEntryX24_eq`, `axeTouchX24_eq`, `gap_eq`, `movie_room_frames`, `room_slack_eq`) depend on **no
 axioms**; no `native_decide`, no `sorry`.
 
-## 8. Status / open work at the end of this task
+## 8. Per-room audit of the 8-4 section (`tools/endgame/rooms84.py`)
+
+Same cap argument as §2, applied room by room.  Within a room `x24` advances by ≤ 640 per frame, so
+reaching the room's rightmost position (where the pipe is entered) takes at least
+`ceil((max_x24 − entry_x24)/640)` frames.  Across a room boundary the argument does *not* apply:
+8-4's rooms 1–4 end in warp pipes, which teleport Mario to another area and reset `x`/page.
+
+```
+python tools/endgame/rooms84.py
+room         frames  entry x24   max x24    @f    dist  bound  slack  at-cap  below  maxdx
+8-4 room 1      694      10240    328336   518  318096    498     20     478     40    640
+8-4 room 2      437     473088    619312   247  146224    229     18     208     39    640
+8-4 room 3      365     800768    884992   163   84224    132     31     105     58    640
+8-4 room 4      870      14336    278560   749  264224    413    336       0    749    384
+8-4 axe room    279    1062912   1230096   279  167184    262     17     247     32    640
+```
+
+Observations:
+
+* `maxdx = 640` in rooms 1, 2, 3 and the axe room: the TAS sits exactly on the speed cap wherever it
+  can, and **no frame moves the player faster than the cap** anywhere in 8-4 (empirical support for
+  the `≤ 640` step used in §2 — a full proof would also have to exclude moving platforms, which do
+  not appear in this section).
+* Rooms 1–3 spend only 18–31 frames above their travel bound: those rooms are already tight.
+* **Room 4 is the outlier**: 870 frames, `maxdx = 384` (= 24 px/16, i.e. *walking* speed `$18`, never
+  the run cap `$28`), never at cap, and 336 frames above its own travel bound.  So room 4 costs
+  ≈ 5.6 s of the run while moving at 60 % of the cap.  Conclusion/lead: the only structurally
+  visible slack in 8-4 outside the axe room is room 4, and it is a *walking* room — the TAS chooses
+  precision (pipe alignment, hazard timing) over speed there.  That is where a route search should
+  be aimed next; the cap argument cannot say how much of the 336 frames is actually recoverable.
+* The axe room's own slack against this bound is 17 frames (279 spent, 262 bound), consistent with
+  §2's 21-frame figure (the two differ by the 4-frame granularity of the `ceil` and the `+3` in the
+  foot probe).
+
+## 9. Status / open work at the end of this task
 
 * `M = 5` was started and is **out of budget**, not merely unfinished: the masked state set grows
   256 → 8,384 → 2,150,000, so level 4 needs ≈ 47 M expansions ≈ 4 h on 8 workers; the run that was
   launched died (parent-side `BrokenPipeError`) after finishing level 2.  `M ≥ 5` cannot move the
   objective anyway (21 frames of room slack), so it is deliberately left alone.
-* The 1-mutation sweep (§5) and the fast-model `M = 3` Lean re-check were still running when this
-  note was written; their exact counts are appended in the commit message / follow-up.
+* The 1-mutation sweep (§5) of the final room **finished**: 70,890 mutations, **0 faster finishes**
+  (`python tools/endgame/mutate84.py --jobs 12 --tag sweep84`, 969 s, `.cache/endgame/sweep84b.log`).
+* Room-level opportunity ranking (§8): room 4 (870 frames, walking speed only) >> the axe room
+  (≤ 21 frames) > rooms 1–3 (18–31 frames of travel slack).  Next iteration should target room 4
+  with a `x24`-beam whose goal is the room's pipe entry, plus the same 1-pad sweep with the pipe
+  event as the goal — 'any area change' is unsound (wrong warps, note 43), so the goal must be the
+  exact `(AreaData, WorldNumber, LevelNumber)` of the next room.
+* `M = 5` (§3) is out of budget, and `M ≥ 5` cannot move the objective anyway.
+* The Lean re-check covers `M = 2` (exact model) and `M = 3` (fast model); `M = 4` exists only in
+  cynes (`--key masked`).  Running `M = 4` in the fast model would be ~2.2 M expansions
+  ≈ 4 h — worth doing on a dedicated box, not here.
 * The per-room question ("can 8-4's earlier rooms — control starts 15222, 15916, 16353, 16718 — be
   shortened?") is **not** answered here: those rooms end in warp pipes whose destination and
   behaviour are RNG- and state-sensitive (note 43's 'pipe destination is state-sensitive'), so the
