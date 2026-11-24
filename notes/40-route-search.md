@@ -189,27 +189,58 @@ Priority (required saving vs plausible gain): **C5 (need 1, plausible 1)** and
 route changes with a documented framerule payoff, but their needs (17/13) are the
 largest of the measurable set.
 
-## 4. Community consensus
+## 4. Community consensus (G1: sources)
 
-- HappyLee's own text: he improved klmz's 1330M by **1 frame** using the 8-4 fish-scene
-  slowdown, and he reports 4-2's top-floor route as "still 2 frames to the next 21 frame
-  boundary" — i.e. 4-2 is *known* to be 2 frames short, not 13.
-- Maru370 (RTA-rules TAS, 2017): "The improvement comes from the turnaround room in 8-4
-  and stopping on the floor one frame earlier … depends on sub-speed values ($705)".
-  This is the strongest published hint that **8-4 still has ≥1 frame** in the class of
-  routes that use the turnaround-room wrong warp (the 4:54.032 TAS does use that warp:
-  `ScrollLock=1` at frames 17382-17462, `screen_right` enough for the wrong warp).
-  His run is nonetheless 0.2 s slower overall because his *pre-8-4* levels are RTA-safe.
-- Maru370's 4-2 framerule save: "the TAS saves the framerule with 0 frames to spare" —
-  so 4-2 is at the boundary in that route family, consistent with my need = 13 there
-  being reachable only by a *different* route.
-- Niftski's 4:54.631 (2021): "FIRST RUN TO EVER BE TIED WITH THE TAS GOING INTO 8-4 …
-  4-2 was the final framerule left to be saved" — the human world record now sits on the
-  same frame rules as the TAS entering 8-4, i.e. **the community treats all pre-8-4
-  frame rules as saved**, and the remaining difference is 8-4's frames.
-- No source claims 4:54.032 is provably optimal; the only published improvement after
-  2011 is Maru370's 1-frame 8-4 turnaround-room stop in the *RTA-rules* route, which
-  has never (to my searches) been folded back into the any% TAS route.
+The best per-level frame-rule analysis in the community is Bismuth's video *Is 4:55 the
+perfect speedrun? Super Mario Bros. World Record Explained*
+(<https://www.youtube.com/watch?v=4CgC2g43smA>, transcript):
+
+| level | community statement (verbatim) | my measurement (§2) |
+|---|---|---|
+| 1-1 | "if anyone found a way to save just one more frame in this level, it would cut 0.35 seconds off the TAS … That would bring its time down to 4:53.68" | s = 20 ⇒ **need = 1** ✓ agrees |
+| 1-2 | "the TAS and the real-time run are also tied … There is no more time to save on this level, unless something major is found" | s = 4 ⇒ need = 17 (delay side) |
+| 4-1 | "the TAS can save a handful of frames over Kosmic and somewes, but it's not enough to make the next framerule" | s = 12 ⇒ need = 9 |
+| 4-2 | "the TAS that uses left and right at the same time is **one frame away from saving another framerule**" | s = 8 ⇒ need = 13 (delay side, bottom route) |
+| 8-1 | (implied, "8-1 flagpole glitch … to save a second framerule") | s = 2 ⇒ need = 19 |
+| 8-4 | "play 8-4 … 3 frames faster than the best ever done in practice, only one frame off the tool-assisted speedrun" | no frame rule at the axe ⇒ **1 frame = 1 frame** |
+
+Other community statements, all consistent with the measurements above:
+
+- HappyLee's own submission text
+  (<https://tasvideos.org/Wiki/ViewSource?path=InternalSystem%2FSubmissionContent%2FS2964&revision=25>):
+  "You beat the 1330M of klmz by 1 frame"; "I thought there might be a better way to slow
+  down the speed in the fish scene in SMB 8-4, so I tested it on 2010-12-18, and it
+  worked"; on 4-2, "The fastest way to move yourself to the right place is to enter the top
+  floor of the bricks, but it is still 2 frames to the next 21 frame boundary. To increase
+  the entertainment, I chose to go through the bottom of the floor."  (So the bottom route
+  he uses is entertainment at zero framerule cost, and the *top-floor* route was 2 frames
+  short in 2011.)
+- Maru370, *SMB1 Perfect 4-2 TAS*
+  (<https://www.speedrun.com/smb1/forums/pcbyu>): "The one frame improvement to the warp
+  zone compared to HappyLee's 2011 warps TAS … is barely possible and was subpixels away
+  from not being possible. I hope that the next frame is found, but I have my doubts about
+  it being possible."  (A 1-frame 4-2 improvement exists but is *sub-framerule*, so no
+  published movie is faster in total — consistent with 4:54.032 standing since 2011.)
+- Maru370, *[TAS] 4-2 Human Theory Framerule Save* (<https://www.speedrun.com/smb1/forums/ftyuh>):
+  "The TAS saves the framerule with 0 frames to spare … it is much easier to perform bumps
+  than to perform that [top floor] clip."
+- Maru370, *SMB1 RTA Rules TAS Improvement* (<https://www.speedrun.com/smb1/forums/> user
+  threads): "The improvement comes from the turnaround room in 8-4 and stopping on the floor
+  one frame earlier while still being able to scroll the screen far enough for the wrong warp
+  … it depends on subspeed values ($705)".
+- Saradoc, *Any% Strategy* guide (<https://www.speedrun.com/smb1/guides/frxdu>): the 4-2
+  wrong warp is done with backward jumps — "For a good time you need to limit it to 3
+  backwards jumps. To save another framerule, that must be made in 2 backwards jumps, but
+  this almost requires perfection."
+- Niftski's 4:54.631 (2021, <https://www.speedrun.com/smb1/runs/y2k9vkwy>): the first human
+  run tied with the TAS going into 8-4, i.e. all pre-8-4 frame rules already saved.
+
+**Consensus:** no source claims 4:54.032 is provably optimal.  The community position is
+"theoretical limit", with exactly two sub-2-frame gaps named by name (1-1: 1 frame,
+4-2: 1 frame — each worth 21 ⇒ 4:53.68) and 8-4 as the only level with real frames on the
+table (no frame rule at the axe, §5.5).  My independent measurements agree with the 1-1
+number (s = 20 ⇒ 1 frame) and give the delay-side slack for the rest; the gain side is not
+measurable by insertion (§5.4).
 
 ## 5. Experiments (G2)
 
