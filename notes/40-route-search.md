@@ -14,8 +14,9 @@ Tools added (all in `tools/route/`, read-only imports from `tools/search/`):
 | `margin.py` | per hand-off frame-rule staircase: insert k idle frames, read the next `controlStart` (`--insert-at ctrl\|lever`) |
 | `ends.py` | decompose the level-end pipeline from RAM (`grab`/`sfc`/`t2..t5`/`load`/`ctrl`, game timer) |
 | `explore.py` | exhaustive 1-frame pad-mutation search with the hand-off (or the axe) as objective; divergence-pruned |
-| `shorten.py` | delete-k-input-frames experiment (see §6.4 — this one is a dead end, documented) |
+| `shorten.py` | delete-k-input-frames experiment (see §5.4 — this one is a dead end, documented) |
 | `probe.py` | single-mutation probe / `--insert-at` diagnostics |
+| `apply.py` | apply a found mutation to the whole movie, write `.pads`/`.fm2`, re-measure the whole-run objective from power-on |
 
 Reproduce the RAM route map used everywhere below:
 
@@ -66,28 +67,58 @@ Baseline for 1-1 (`k=0`):
 | `grab` | 1287 | first frame GES ∈ {4,5} (FlagpoleSlide) |
 | `sfc` | 1413 | StarFlagTaskControl ≠ 0: Mario's feet reach `Player_Y_Position` ≥ $ae, `PlayerEndLevel` runs, y=370 timer |
 | `t2` | 1413 | task 1 (GameTimerFireworks) → task 2 `AwardGameTimerPoints` |
-| `t3` | 1784 | task 3 `RaiseFlag`: the tally is finished — **it lasted exactly `timer` = 370 frames** |
+| `t3` | 1784 | task 3 `RaiseFlag`: the tally is finished — it lasted **371 frames = timer + 1** (timer = 370) |
 | `t4` | 1816 | task 4 `DelayToAreaEnd` (32 frames of RaiseFlag) |
 | `t5` | 1942 | task 5: music done (126 frames — `EventMusicBuffer`) |
 | `load` | 1943 | area change, next ctrl 2485 |
 
 **The 370-frame "reward" tally is the dominant term of every level end** (1-1 370,
 4-1 340, 8-1 200, 8-2 338, 8-3 244 — see `margin.py --out`), and it is *one frame per
-remaining game-timer unit*.
+remaining game-timer unit* (`AwardGameTimerPoints` decrements the display each frame).
+
+### 1.1 Where the frame rule actually lives: the level-clear jingle grid
+
+The two sweeps are enormously informative when read per-k (`ends.py` stores them in
+`.cache/route_ends_195.json` / `.cache/route_ends_1287.json`).  Inserting idle frames at
+the *controlStart* (a real delay of the whole level; odd k kills Mario, so only even k
+survive):
+
+| k | grab | timer | sfc | t3 | t4 | t5 | load | ctrl |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 1287 | 370 | 1413 | 1784 | 1816 | 1942 | 1943 | 2485 |
+| 2 | 1289 | 370 | 1415 | 1786 | 1818 | 1942 | 1943 | 2485 |
+| 18 | 1305 | 369 | 1431 | 1801 | 1833 | 1942 | 1943 | 2485 |
+| 20 | 1307 | 369 | 1433 | 1803 | 1835 | 1942 | 1943 | 2485 |
+| 22 | 1309 | 369 | 1435 | 1805 | 1837 | **1963** | 1964 | **2506** |
+| 42 | 1329 | 368 | 1455 | 1824 | 1856 | 1963 | 1964 | 2506 |
+| 44 | 1331 | 368 | 1457 | 1826 | 1858 | **1984** | 1985 | **2527** |
+
+Read off the mechanism:
+
+- `t4 = t3 + 32` and `load = t5 + 1` and `ctrl = t5 + 543` are **exact** for every k.
+  The 543 frames between "music done" and the next level's `controlStart` are fixed.
+- the slide `sfc − grab` is a fixed 126 frames, and the tally `t3 − sfc` = timer + 1;
+  the game timer loses exactly 1 unit per 21 frames of delay;
+- **`t5` lands on a 21-frame grid**: `t5 ∈ {1942, 1963, 1984, …}` whatever the small
+delays, and up to **20 frames of lateness are absorbed** before it slips by 21.
+  So the frame rule is *“the level-clear jingle (`EventMusicBuffer`) finishes on a
+  frame ≡ 1942 (mod 21) grid”*, and the slide+tally before it is the buffer that soaks
+  up the residue.  This is the mechanism notes/33 and 35 could only describe
+  phenomenologically, and it is the lemma a Lean proof has to state.
 
 Consequences (all measured, not inferred):
 
 1. **The pole-touch frame is irrelevant over a 261-frame window.**  Inserting k idle
-   frames *at the grab* (`--insert 1287`, k = 0…260) moves the grab frame +1 per k but
-   leaves `sfc` (1413 → for k ≤ 126) or the tally (which shrinks 1:1 once the timer is
-   eaten) and *everything downstream* fixed: `t4 = 1816, t5 = 1942, load = 1943,
-   ctrl = 2485` for **every** k in 0…260.  The slide and the tally therefore act as a
-   large free buffer on the pole axis — this is why `route_margin.json`
-   (`--insert-at lever`) reports a bogus slack of 168 frames at every flagpole.
+   frames *at the grab* (`--insert 1287`, k = 0…260) moves `grab` +1 per k (and lowers
+   the timer 370 → 236), but `t4 = 1816, t5 = 1942, load = 1943, ctrl = 2485` for
+   **every k in 0…260** (two regimes: k ≤ 126 has `sfc = 1413`, k ≥ 127 collapses
+   grab/sfc/t2/t3 onto the same frame).  The slide and tally are a large free buffer on
+   the pole axis — which is why `route_margin.json` (`--insert-at lever`) reports a
+   meaningless slack of 168 frames at every flagpole.
 2. **The load is quantised in 21-frame steps on the gameplay axis.**  Inserting k idle
-   frames at the *controlStart* instead (a real delay of the whole level) gives
-   `d(ctrl) = 0` for k ≤ s and then +21, +42, … (table in §2).  Odd k usually kills
-   Mario (the route is razor), which is itself the T4 local-optimum result.
+   frames at the *controlStart* instead gives `d(ctrl) = 0` for k ≤ s and then +21, +42,
+   … (§2).  Odd k kills Mario (the route is razor-thin), which is itself the T4
+   local-optimum result and halves the resolution of the sweep.
 3. **Fireworks are a hidden 21+ frame penalty.**  `GameTimerFireworks` spawns
    1/3/6 explosions when the timer's last digit at the pole is 1, 3 or 6 (trick page:
    "Avoiding fireworks").  HappyLee's timer digits are 0/0/0/8/4 — clean.  A run that
@@ -199,7 +230,7 @@ python -u tools/route/explore.py --bucket 1180:1287 --event grab \
 ```
 107 frames × 14 pad bytes = 1391 single-frame mutations, divergence-pruned against the
 TAS RAM trace (prune = RAM-identical at the same frame, which is exact, notes/33).
-Result: see §5.1 below.
+Result: see §5.5 below.
 
 ### E4 — "delete a redundant frame" — INVALID, do not reuse
 `shorten.py` deletes indices t with `pads[t] == pads[t+1]`, which *should* be a clean
@@ -212,11 +243,81 @@ stream changes *which* frames lag and the trajectory diverges.  Consequence: no
 synthetic "k frames faster" experiment is possible; the gain side of the frame rule can
 only be probed with a genuine faster route.
 
+### E5 — the axe axis is a collision, not a pipeline (why 8-4 is the only real target)
+
+A dump of the last frames of `Player_X_Position` / `Player_Y_Position` / `OperMode` from
+the TAS RAM trace shows the axe is a *direct collision*:
+
+```
+frame 17864: X=192 Y=102 OperMode=1   GES=8 Task=3 ScrollLock=1
+frame 17865: X=194 Y=106 OperMode=1
+frame 17866: X=197 Y=110 OperMode=2   <- the same frame the hitbox reaches the axe
+```
+
+`GameEngineSubroutine` stays 8, `OperMode_Task` goes to 0.  So the axe frame is **1:1
+with Mario's arrival frame**: no tally, no 21-frame rule, no animation pipeline at the
+end of 8-4.  Everywhere else a saved frame can be swallowed (fireworks, tally, frame
+rule); in 8-4 it cannot.  This is the quantitative reason to spend the search budget on
+8-4.
+
+`apply.py` also prints the full `controlStart` **edge** list of the TAS (these are the
+frames a frame rule actually resets on; there are 15, not 8, because a level start runs
+`controlStart` for a run of frames and mid-level sub-areas restart it too):
+
+```
+196, 655, 1048, 2486, 3981, 6584, 7247, 7933, 10979, 13122, 15223, 15917, 16354, 16719, 17589
+axe 17867   objective 17671 = 17867 - 196
+```
+
+Note 17589: the *final* 8-4 room (after the turnaround room) gets its own
+`controlStart`.  Its length to the axe is a fixed 278-frame run, which is another reason
+the axe axis carries a saved frame straight through.
+
+### E6 — exhaustive 1-frame mutation sweep, 1-1 endgame (the level that needs 1 frame)
+
+```bash
+python -u tools/route/explore.py --bucket 1180:1287 --event grab \
+       --ctrl-target 2485 --need 1 --jobs 6 --budget 2400
+```
+
+covers the last staircase + the flagpole approach (1287 = the grab frame).  Result
+(`.cache/route_explore_1-1end.json`): **1391 mutations, 460 pruned (RAM-identical within
+90 frames), 0 reached the grab earlier, 0 reached the next `controlStart` earlier**.  1-1's
+endgame is therefore a *verified* 1-mutation local optimum: the single frame 1-1 needs for
+−21 cannot be had by a pad change there.
+
+### E7 — exhaustive 1-frame mutation sweep, 8-4 turnaround room (the community's hint)
+
+```bash
+python -u tools/route/explore.py --bucket 17390:17500 --event axe --no-invalid \
+       --horizon 90 --jobs 8 --budget 2400 --out .cache/route_explore_8_4_turn.json
+```
+
+Result (`base_event=17867`): **1430 mutations, 1256 pruned, 0 reach the axe at all**.
+Consistent with an insertion probe through `probe.py`-style replay: inserting even one
+idle frame at 17380 destroys the wrong warp (k=1,2,3,4,6,8,10,14,21,42 → the axe is never
+touched, the baseline reaches it at 17867).  So Maru370's "stop on the floor one frame
+earlier" is **not** reachable from HappyLee's route by editing the turnaround-room inputs:
+the wrong-warp precondition is a knife edge in the scroll/subpixel state (exactly what the
+trick description says: it depends on `$705` `Player_X_MoveForce`).  Reproducing it needs
+a different *route into* the room (a different subpixel/speed state several hundred frames
+earlier) — a whole-level search, not a segment search.  `--no-invalid` per the gotcha below.
+
+### Gotcha found on the way: the death heuristic misfires in 8-4
+
+`explore.py`'s early abort (`x + 40 < prev_x` or `Player_Y_Position > 0xE8`) is fine in
+1-1…8-3 but **wrong in 8-4**: the turnaround room resets `Player_X_Position` to 0 at frame
+17468, and the falls in the final room push `Player_Y_Position` above 0xE8 (17492-17495).
+With the heuristic on, the *baseline* 8-4 run "dies" at 17468 and every mutation is
+reported as a failure — a silent false negative.  `explore.py` now has `--no-invalid`,
+which turns the heuristic off for both the baseline and the mutations.
+
 ## 6. G3 — improvement found?
 
 **No.**  No FM2 with a cynes objective < 17671 is claimed, therefore no Lean replay /
-`attempt.py verify` is attached.  The sweep results are in §5.1; every mutation either
-left the hand-off (or the axe) at the baseline frame or made the run fail.
+`attempt.py verify` is attached.  The sweep results are in §5.5–§5.7; every mutation
+that survived the divergence prune either left the hand-off (or the axe) at the baseline
+frame or destroyed the route.
 
 ## 7. Open problems (ranked by expected payoff)
 

@@ -129,7 +129,8 @@ def invalid(n, prev_x):
 # one mutation: stage 0 prune -> stage 1 event -> (stage 2) ctrl
 # ---------------------------------------------------------------------------
 
-def run_mutation(state, pads, f, alt, horizon, event_pred, ctrl_target, ref):
+def run_mutation(state, pads, f, alt, horizon, event_pred, ctrl_target, ref,
+                 use_invalid=True):
     """Returns dict(event=..., ctrl=..., pruned=bool)."""
     emu = Emu(N.ROM)
     emu.load(state)
@@ -149,7 +150,7 @@ def run_mutation(state, pads, f, alt, horizon, event_pred, ctrl_target, ref):
     while t < len(pads):
         emu.step(pads[t])
         t += 1
-        if invalid(n, prev_x):
+        if use_invalid and invalid(n, prev_x):
             break
         prev_x = fullx(n)
         if event_pred(n, t):
@@ -176,12 +177,13 @@ def _init(ref_path, pads):
 
 def _worker(job):
     """job = (savestate, frame, [alt pads]) -> list of results."""
-    state, f, alts, horizon, mode, key0, ctrl_target = job
+    state, f, alts, horizon, mode, key0, ctrl_target, use_invalid = job
     ref, pads = _G['ref'], _G['pads']
     ep = obj_event(mode, key0)
     out = []
     for alt in alts:
-        r = run_mutation(state, pads, f, alt, horizon, ep, ctrl_target, ref)
+        r = run_mutation(state, pads, f, alt, horizon, ep, ctrl_target, ref,
+                         use_invalid)
         r.update(f=f, alt=int(alt))
         out.append(r)
     return out
@@ -202,6 +204,10 @@ def main():
     ap.add_argument('--horizon', type=int, default=90)
     ap.add_argument('--pads', default=None, help='comma separated pad bytes')
     ap.add_argument('--jobs', type=int, default=6)
+    ap.add_argument('--no-invalid', action='store_true',
+                    help='disable the death heuristic (it fires spuriously in 8-4: '
+                         'the turnaround room resets Player_X_Position and the falls '
+                         'in the final room push Player_Y_Position above 0xE8)')
     ap.add_argument('--budget', type=float, default=1800.0, help='seconds')
     ap.add_argument('--out', default=None)
     ap.add_argument('--rebuild-ram', action='store_true')
@@ -224,7 +230,7 @@ def main():
     t = f0
     while t < len(pads):
         h.emu.step(pads[t]); t += 1
-        if invalid(n.nes, prev_x):
+        if not args.no_invalid and invalid(n.nes, prev_x):
             break
         prev_x = fullx(n.nes)
         if ep(n.nes, t):
@@ -248,7 +254,7 @@ def main():
         alts = [a for a in alpha if a != tp]
         if alts:
             jobs.append((h.state_at(f), f, alts, args.horizon, args.event,
-                         key0, ctrl_target))
+                         key0, ctrl_target, not args.no_invalid))
     n_mut = sum(len(j[2]) for j in jobs)
     print('%d frames, %d mutations queued' % (len(jobs), n_mut)); sys.stdout.flush()
 
