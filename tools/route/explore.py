@@ -137,9 +137,10 @@ def run_mutation(state, pads, f, alt, horizon, event_pred, ctrl_target, ref,
     n = emu.nes
     key0 = key(n)
     prev_x = fullx(n)
+    alt = tuple(alt) if not isinstance(alt, int) else (alt,)
     # stage 0: divergence prune over `horizon` frames
     for i in range(horizon):
-        emu.step(alt if i == 0 else pads[f + i])
+        emu.step(alt[i] if i < len(alt) else pads[f + i])
         if np.array_equal(np.frombuffer(emu.ram(), dtype=np.uint8), ref[f + i]):
             # RAM-identical to the TAS at the same frame => the futures are
             # identical (RAM suffices, see notes/33), so the mutation cannot help.
@@ -185,7 +186,7 @@ def _worker(job):
     for alt in alts:
         r = run_mutation(state, pads, f, alt, horizon, ep, ctrl_target, ref,
                          use_invalid, cap)
-        r.update(f=f, alt=int(alt))
+        r.update(f=f, alt=int(alt) if isinstance(alt, int) else list(alt))
         out.append(r)
     return out
 
@@ -213,6 +214,10 @@ def main():
                     help='stop stage 1 at this frame (default: the baseline event frame, '
                          'i.e. we only care about EARLIER events). Makes the run '
                          'death-heuristic-free and bounded.')
+    ap.add_argument('--span', type=int, default=1, choices=[1, 2, 3],
+                    help='how many consecutive frames a mutation covers (default 1; '
+                         '2 = coordinated pairs, the cheapest way past a one-frame '
+                         'optimum)')
     ap.add_argument('--budget', type=float, default=1800.0, help='seconds')
     ap.add_argument('--out', default=None)
     ap.add_argument('--rebuild-ram', action='store_true')
@@ -259,10 +264,13 @@ def main():
                                         args.horizon, len(alpha), args.budget))
     sys.stdout.flush()
 
+    import itertools
     jobs = []
     for f in range(f0, min(f1, len(pads))):
-        tp = int(pads[f])
-        alts = [a for a in alpha if a != tp]
+        tp = tuple(int(x) for x in pads[f:f + args.span])
+        alts = [c for c in itertools.product(alpha, repeat=args.span) if c != tp]
+        if args.span == 1:
+            alts = [c[0] for c in alts]
         if alts:
             jobs.append((h.state_at(f), f, alts, args.horizon, args.event,
                          key0, ctrl_target, not args.no_invalid, cap))
@@ -303,8 +311,14 @@ def main():
     for r in sorted(scored, key=lambda r: (r['event'], r['f']))[:25]:
         d = (base_event - r['event']) if base_event is not None else None
         dc = (base_ctrl - r['ctrl']) if (r['ctrl'] is not None and base_ctrl) else None
-        print('  f=%5d pad=0x%02x  event=%s (-%s)  ctrl=%s (-%s)' % (
-            r['f'], r['alt'], r['event'], d, r['ctrl'], dc))
+        pad = (('0x%02x' % r['alt']) if isinstance(r['alt'], int)
+               else '/'.join('0x%02x' % a for a in r['alt']))
+        # delta printed as (event - base): negative = earlier = better
+        print('  f=%5d pad=%s  event=%s (%+d)  ctrl=%s (%s)' % (
+            r['f'], pad, r['event'],
+            (r['event'] - base_event) if base_event is not None else 0, r['ctrl'],
+            ('%+d' % (r['ctrl'] - base_ctrl))
+            if (r['ctrl'] is not None and base_ctrl is not None) else '-'))
     if args.need is not None and base_event is not None:
         ok = [r for r in scored if base_event - r['event'] >= args.need]
         print('  %d candidates reach need=%d' % (len(ok), args.need))

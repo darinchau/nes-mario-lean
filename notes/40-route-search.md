@@ -13,7 +13,7 @@ Tools added (all in `tools/route/`, read-only imports from `tools/search/`):
 |---|---|
 | `margin.py` | per hand-off frame-rule staircase: insert k idle frames, read the next `controlStart` (`--insert-at ctrl\|lever`) |
 | `ends.py` | decompose the level-end pipeline from RAM (`grab`/`sfc`/`t2..t5`/`load`/`ctrl`, game timer) |
-| `explore.py` | exhaustive 1-frame pad-mutation search with the hand-off (or the axe) as objective; divergence-pruned |
+| `explore.py` | exhaustive pad-mutation search (`--span K` consecutive frames) with the hand-off (or the axe) as objective; divergence-pruned, `--cap`/`--no-invalid` for the unbounded levels |
 | `shorten.py` | delete-k-input-frames experiment (see §5 E4 — dead end, documented) |
 | `probe.py` | single-mutation probe / `--insert-at` diagnostics |
 | `apply.py` | apply a found mutation to the whole movie, write `.pads`/`.fm2`, re-measure the whole-run objective from power-on |
@@ -461,6 +461,23 @@ as a reminder to start a bucket after the last load.
 level).  Maru370's documented 1-frame improvement is in the warp-zone turnaround and the
 wall clip, so a *positive control* would need the full 4-2 window — see §7.
 
+### E11 — 2-frame *pair* mutations, 8-4 turnaround room (the 1-frame optimum, attacked pairwise)
+
+E6 showed no single-frame edit of the turnaround room survives; a route change there needs
+a *coordinated* pair, which span-1 search cannot express.  `explore.py --span 2` (added for
+this run) mutates two consecutive frames together:
+
+```bash
+python -u tools/route/explore.py --bucket 17390:17470 --span 2 --event axe --no-invalid \n       --pads 0x00,0x01,0x80,0x81,0xc1 --horizon 60 --jobs 8 --budget 1800 \n       --out .cache/route_explore_8_4_turn_pair.json
+```
+
+80 frames × 24 pad pairs = **1920 pair mutations, 1477 pruned, 108 reach the axe — all at
+17867 (+0), none earlier**.  Wall 100 s × 8 jobs ≈ **13 min CPU**.  So the turnaround room
+is a 1-mutation local optimum *and* a 2-mutation (24-pair alphabet) local optimum: whatever
+Maru370's "one frame earlier stop" needs, it is not two adjacent pad changes in the room
+either — it is a different *entry state* (subpixel/speed), i.e. a change hundreds of frames
+upstream (§7.2).
+
 ### Sweep summary (G2)
 
 | exp | window | frames | mutations | pruned | reached event | **earlier** | wall × jobs (CPU) |
@@ -471,13 +488,14 @@ wall clip, so a *positive control* would need the full 4-2 window — see §7.
 | E8 | 8-4 climb 17100-17380 | 280 | 3640 | 659 | 1395 | **0** | 600 s × 6 (1.0 h) |
 | E9 | 1-1 whole level 196-1287 | 1091 | 14184 | 7516 | 966 | 35 (all +21) | 910 s × 10 (2.5 h) |
 | E10 | 4-2 clip 6650-6780 | 130 | 1690 | 604 | 188 | **0** | 460 s × 5 (38 min) |
+| E11 | 8-4 turnaround 17390-17470, **pairs** | 80 | 1920 | 1477 | 108 | **0** | 100 s × 8 (13 min) |
 
 All six sweeps use `tools/route/explore.py` (objectives: `--event grab|area|axe`), single-frame
 mutations over the 14-pad alphabet `00 01 02 03 80 81 82 83 40 41 84 44 C0 C1`, and the
 exact divergence prune (RAM-identical within the horizon ⇒ identical future).  No mutation in
 any of them improved its objective.
 
-28,588 mutations total over 2,199 frames.
+30,508 mutations total over 2,279 frames (E11's are 2-frame pairs).
 
 ### Gotcha — the death heuristic misfires in 8-4 and in 1-1
 
@@ -497,7 +515,7 @@ events count), which keeps the cost linear without the heuristic.
 
 **No.**  No FM2 with a cynes objective < 17671 was produced, therefore no Lean replay /
 `attempt.py verify` is attached.  Across all six sweeps (§5, table) **26,588 single-frame
-mutations (28,588) over 2,199 frames** were evaluated and not one produced an earlier objective
+mutations (30,508) over 2,279 frames** were evaluated and not one produced an earlier objective
 (`grab`, `area` change, or axe).  The only earlier events found at all are the 35
 earlier *flagpole grabs* in E9, and all 35 are worth −21 frames (§1.2).
 
@@ -513,11 +531,11 @@ window** (130 frames).
    only 6650-6780; the rest of 4-2 (1043 frames) is unswept.  Running the full window
    (≈3 h CPU) and finding the known 1 frame would validate the harness; not finding it would
    mean the harness's objective/alphabet is wrong.  **This is the highest-value next run.**
-2. **2-frame mutations**: E3/E7/E8/E9/E10 all vary *one* frame in isolation.  A route change
-   that needs two coordinated pad changes (`pads[i]` and `pads[i+1]`) is invisible to them.
-   Cheapest high-value target: the 8-4 fish scene over 16719-17100 (381 frames × 13 × 13 =
-   64k mutations ≈ 26 h CPU at the measured 0.7 s/mutation) — needs a smarter scoring
-   function (e.g. a beam over `Player_X_Position` at fixed frames) before it is affordable.
+2. **2-frame mutations beyond the turnaround room**: E11 covered 80 frames × 24 pairs of
+   8-4's turnaround room; everywhere else is still span-1 only.  A pair sweep of the fish
+   scene over 16719-17100 (381 frames × 13 × 13 = 64k mutations ≈ 25 h CPU at the measured
+   1.4 s/mutation) needs a smarter scoring function (e.g. a beam over `Player_X_Position` at
+   fixed frames) before it is affordable.
 3. **The 1-frame 1-1 gain before the pipe (E9's 367-frame window)**: E9 proved no *single*
    pad change in 196-563 helps.  A two-frame change or a `pads` alphabet extension (the
    sweep used 14 pads; `L+R` combos and `Select` are untested) is untried.
@@ -538,7 +556,7 @@ window** (130 frames).
 |---|---|---|
 | G1 catalogue with URLs | PASS | §3 table + §4 (13 candidates, every row has a URL); mechanisms from the smb1explained page |
 | G1 per-level margin from RAM | PASS | §2 table, `python -u tools/route/margin.py --ks 0-168 --jobs 6` (cached `.cache/route_margin_ctrl.json`); independent cross-check via `tools/route/ends.py` pipeline decomposition |
-| G2 per candidate: setup, budget, achieved vs required | PASS | §5: six sweeps, table of frames/mutations/pruned/reached/earlier + wall×jobs; E7 and E9 exceed the 1 h guidance (2.5 h each) and are labelled as such; C7/C8/C9/C10/C11 are untested, each with the reason in §3's status column / §5 E4-E5 |
+| G2 per candidate: setup, budget, achieved vs required | PASS | §5: seven sweeps, table of frames/mutations/pruned/reached/earlier + wall×jobs; E7 and E9 exceed the 1 h guidance (2.5 h each) and are labelled as such; C7/C8/C9/C10/C11 are untested, each with the reason in §3's status column / §5 E4-E5 |
 | G3 claimed improvement + Lean replay | PASS (vacuously — none claimed) | §6: no FM2 < 17671 exists, so no `attempt.py verify` is attached; the negative result is itself the gate output |
 | G4 note | PASS | this file |
 | no Lean changes | PASS | `git status` — only `tools/route/` and `notes/40-route-search.md` |
@@ -554,4 +572,5 @@ PYTHONUTF8=1 python -u tools/route/explore.py --bucket 17390:17500 --event axe -
 PYTHONUTF8=1 python -u tools/route/explore.py --bucket 16719:17200 --event axe --no-invalid --horizon 60 --jobs 8 --budget 2700 --out .cache/route_explore_8_4_fish.json
 PYTHONUTF8=1 python -u tools/route/explore.py --bucket 17100:17380 --event axe --no-invalid --horizon 60 --jobs 6 --budget 2200 --out .cache/route_explore_8_4_climb.json
 PYTHONUTF8=1 python -u tools/route/explore.py --bucket 6650:6780 --event area --ctrl-target 7933 --horizon 60 --no-invalid --jobs 5 --budget 850 --out .cache/route_explore_4_2_clip.json
+PYTHONUTF8=1 python -u tools/route/explore.py --bucket 17390:17470 --span 2 --event axe --no-invalid --pads 0x00,0x01,0x80,0x81,0xc1 --horizon 60 --jobs 8 --budget 1800 --out .cache/route_explore_8_4_turn_pair.json
 ```
