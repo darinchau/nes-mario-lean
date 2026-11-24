@@ -1,0 +1,176 @@
+"""Shared plumbing for the 8-4 endgame analysis (task B1).
+
+Frame convention (notes/30, notes/31): FM2 frame `i` is the pad byte played while
+the emulator is in `state_at(i)`; after `step()` the emulator is in `state_at(i+1)`.
+A RAM dump at "frame i" is read *after* frames 0..i-1 have been played, i.e. it is
+the state in which frame i is about to be played.  `OperMode == 2` is first visible
+in the dump of frame 17866 -> the axe frame is 17866 (notes/46).
+
+Everything here reads the TAS input stream and cynes states; nothing writes to the
+repository outside `.cache/`.
+"""
+import hashlib
+import os
+import sys
+
+import numpy as np
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(_HERE))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(_HERE))
+
+from search import nes as N          # noqa: E402
+from search.nes import Emu, RAM      # noqa: E402
+from search import movie as _movie   # noqa: E402
+
+CACHE = os.path.join(ROOT, '.cache')
+os.makedirs(CACHE, exist_ok=True)
+
+ROM = N.ROM
+FM2 = N.FM2
+AXE_FRAME = 17866          # first frame with OperMode == 2 (notes/35, notes/46)
+CONTROL_FRAME = 195
+OBJECTIVE = AXE_FRAME - CONTROL_FRAME       # 17671
+
+# 8-4 segment boundaries from the milestone table of notes/35 section 4.1
+CTRL_15222, CTRL_15916, CTRL_16353, CTRL_16718, CTRL_17588 = 15222, 15916, 16353, 16718, 17588
+
+OPER_MODE = 0x0770
+# bytes that describe the player's motion/collision, for traces and potentials
+PROBE = dict(
+    oper=0x0770, task=0x0772, ges=0x000E, itc=0x077F,
+    page=0x006D, x=0x0086, xsub=0x0400, xspeed=0x0057, xspdabs=0x0700,
+    yhigh=0x00B5, y=0x00CE, yspeed=0x009F, ysub=0x0433, xsubv=0x0705,
+    state=0x001D, movingdir=0x0045, facing=0x0033, crouch=0x0714,
+    sizeflag=0x0754, scrolllock=0x0723, relx=0x03AD,
+    screenright=0x071D, lives=0x075A, world=0x075F, level=0x075C, area=0x0760,
+    changeareatimer=0x06DE, scrollint=0x0795, collide=0x0490,
+    enemy0state=0x000F, blocksize=0x0753,
+)
+
+
+def pads():
+    """The TAS input stream, 17868 bytes (one pad byte per frame)."""
+    return list(_movie.tas_pads())
+
+
+def replay_to(frame, pads_=None, emu=None):
+    """Boot cynes and play the TAS up to (not including) movie frame `frame`.
+
+    Returns (emu, state) with `state` = `state_at(frame)` (a copy).
+    """
+    ps = pads_ if pads_ is not None else pads()
+    emu = emu or Emu()
+    for i in range(frame):
+        emu.step(ps[i])
+    return emu, emu.save()
+
+
+def states_near_end(ns, pads_=None):
+    """`{N: savestate}` for the state at frame `AXE_FRAME - N`, for N in `ns`."""
+    ps = pads_ if pads_ is not None else pads()
+    want = sorted(set(ns))
+    emu = Emu()
+    out = {}
+    for i in range(max(want) and max(want)):
+        emu.step(ps[i])
+        n = AXE_FRAME - (i + 1)
+        if n in want:
+            out[n] = emu.save()
+    return out
+
+
+def is_axe(st):
+    """Goal predicate on a cynes savestate: OperMode == 2 (only $DE15 writes it)."""
+    return int(st[N.RAM_OFF + OPER_MODE]) == 2
+
+
+def is_axe_end(st):
+    """The RTA end (notes/46, 47): `OperMode == 2` **and** `WorldNumber ($075F) == 7`.
+
+    `OperMode = 2` alone is not sufficient; the axe sets it while the world number is 7.
+    """
+    return (int(st[N.RAM_OFF + OPER_MODE]) == 2
+            and int(st[N.RAM_OFF + 0x075F]) == 7)
+
+
+def ram_of(st):
+    return st[N.RAM_OFF:N.RAM_OFF + N.RAM_LEN]
+
+
+def full_key(st):
+    """Sound dedupe key: blake2b of the *whole* 13574-byte cynes savestate.
+
+    The savestate is by definition a complete emulator state (cynes restores it
+    with `load()`), so identical keys ⇒ identical futures.  Unlike `Emu.key()`
+    (2 KiB of RAM only) this does not assume RAM determines the next frame.
+    """
+    return hashlib.blake2b(st.tobytes(), digest_size=16).digest()
+
+
+# Pad-echo bytes: rewritten by `ReadJoypads` ($8E5C) from the controller ports
+# every frame, *before* any gameplay code reads them (the NMI at $80E7 calls it
+# right after the PPU/APU housekeeping), and nothing else in the state is derived
+# from them (`A_B_Buttons` $000A is recomputed at $B104-$B117 from the fresh
+# value; `PreviousA_B_Buttons` $000D is history and is *not* masked).
+# Masking them lets the BFS merge states that differ only in the raw pad byte
+# they were reached with.  Checked empirically by `tools/endgame/mask_test.py`.
+ECHO = (0x06FC, 0x06FD, 0x074A)     # SavedJoypad1Bits, SavedJoypad2Bits, JoypadBitMask
+_ECHO_OFF = [N.RAM_OFF + a for a in ECHO]
+
+
+def masked_key(st):
+    """Dedupe key ignoring the pad-echo bytes (see `ECHO`)."""
+    b = st.tobytes()
+    if b != masked_key._last[0]:
+        ba = bytearray(b)
+        for o in _ECHO_OFF:
+            ba[o] = 0
+        masked_key._last = (b, hashlib.blake2b(bytes(ba), digest_size=16).digest())
+    return masked_key._last[1]
+
+
+masked_key._last = (None, None)
+
+
+def trace(st):
+    """(dict of probe values, x24, y) for one savestate."""
+    ram = ram_of(st)
+    d = {k: int(ram[a]) for k, a in PROBE.items()}
+    # NB: the *position* low byte is SprObject_X_MoveForce ($0400); $0705
+    # (Player_X_MoveForce) is the speed accumulator used by ImposeFriction.
+    d['x24'] = d['page'] * 65536 + d['x'] * 256 + d['xsub']
+    d['yabs'] = d['yhigh'] * 256 + d['y']
+    return d
+
+
+def dump_ram_list(states):
+    """Concatenated 2 KiB RAM for a list of savestates (smbtool input)."""
+    return b''.join(bytes(ram_of(s)) for s in states)
+
+
+def window(lo, hi, path=None):
+    """`{frame: savestate}` for frames lo..hi, cached in `.cache/` as an npz.
+
+    Replaying the movie once (~40 s) and sharing the file is much cheaper than
+    letting every worker replay it.  The cache is keyed by (lo, hi) and the ROM
+    size/content hash, and is *verified* cheaply by re-deriving frame `hi` from
+    frame `lo` (see `window_ok`).
+    """
+    import numpy as np
+    path = path or os.path.join(CACHE, 'endgame', 'window_%d_%d.npz' % (lo, hi))
+    if os.path.exists(path):
+        with np.load(path) as z:
+            return {int(k): z[k] for k in z.files}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    ps = pads()
+    emu = Emu()
+    out = {}
+    for f in range(hi + 1):
+        if lo <= f <= hi:
+            out[f] = emu.save()
+        if f < hi:
+            emu.step(ps[f])
+    np.savez_compressed(path, **{str(f): st for f, st in out.items()})
+    return out

@@ -39,3 +39,7 @@ root = "tools.Bounds"
 [[lean_exe]]
 name = "gentool"
 root = "tools.Gen"
+
+[[lean_exe]]
+name = "endgametool"
+root = "tools.Endgame"
