@@ -1,3 +1,4 @@
+import NesMario.Bounds.Level
 import NesMario.Bounds.Physics
 import NesMario.Bounds.Timer
 import NesMario.Cpu
@@ -281,6 +282,30 @@ def physCmd (romPath : String) (samples : Nat) : IO UInt32 := do
   if f1 + f2 + f3 != 0 then return 1
   return 0
 
+/-! ### `boundstool levelcanon ROM` — ROM level-data decode (task S2)
+
+Prints a canonical text listing of `NesMario.Bounds.Level`'s decode: the pointer table for all
+128 area pointers, every object of every route-area stream, and the route's per-leg distances.
+`tools/bounds_level.py canon-lean` prints the same lines from the independent Python decoder, so
+the two can be compared with `diff` (gate G2 of `notes/44-route-lower-bound.md`). -/
+
+open NesMario.Bounds in
+def levelCanonCmd : IO UInt32 := do
+  let mut out : Array String := #[]
+  for p in List.range 128 do
+    out := out.push s!"P {p} {areaType p} {areaDataAddr p}"
+  -- objects of every area stream, in the order of first appearance on the route
+  for ptr in (route.map (fun l => l.ptr)).eraseDups do
+    let base := areaDataAddr ptr
+    for o in decodeArea ptr do
+      out := out.push s!"O {base} {o.off} {o.page} {o.col} {o.row} {o.kind} {o.id} {o.x}"
+  for l in route do
+    out := out.push s!"L {legS l} {legT l} {legD l} {legBound l} {legBoundFrozen l}"
+  for line in out do
+    IO.println line
+  IO.println s!"BOUND {routeBound} {routeBoundFrozen}"
+  return 0
+
 end Tools.Bounds
 
 def main (args : List String) : IO UInt32 :=
@@ -289,6 +314,7 @@ def main (args : List String) : IO UInt32 :=
   | ["timergate", p] => Tools.Bounds.timerCmd p
   | ["physgate", r] => Tools.Bounds.physCmd r 20000
   | ["physgate", r, n] => Tools.Bounds.physCmd r n.toNat!
+  | ["levelcanon"] => Tools.Bounds.levelCanonCmd
   | _ => do
-    IO.eprintln "usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES]"
+    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon"
     return 2
