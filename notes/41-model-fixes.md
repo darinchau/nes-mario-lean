@@ -300,7 +300,31 @@ No gate was weakened: G2/G3 are the same comparisons as before, run against a mo
 - `tools/ace_regress.py` — the five root-cause regression ROMs
 - `tools/ace_trace.lean` extended with PPU dot/scanline, a RAM hash and the `boot` mode
 
-### 8.7 What is still not modelled, and why that is safe
+### 8.7 The optional AccuracyCoin gate: attempted, blocked by design
+
+<https://github.com/100thCoin/AccuracyCoin> (NROM, 147 hardware tests, results in RAM `$400-$4FF`)
+looked like a cheap extra fidelity gate. Two blockers, both *deliberate* model decisions rather than
+fidelity bugs:
+
+1. `AccuracyCoin.nes` has iNES `flags6 = $00` (horizontal mirroring) and the model refuses it:
+   `NesMario/Machine.lean:145` (`Fast/Model.lean:159`) throws
+   `iNES: only NROM-256 / vertical mirroring supported`. Patching `flags6` to `$01` makes both engines
+   load it (cynes parses the same header, so the comparison stays fair), and that is what the attempt
+   below did — but the model is single-mirroring by design.
+2. The model is fail-stop: `Nes.setFault` sets `frozen := true`, and `nesmario` exits 2 on the first
+   fault. AccuracyCoin writes `$4015` bit 4 early, so the run dies at frame 12 with
+   `frame 12: fault DMC enabled (not modelled)`; the later APU tests would trip
+   `read $4015 (APU status not modelled)` as well. Making it run means modelling the APU frame
+   counter, DMC (including its cycle stealing) and `$4015` reads — none of which SMB touches, which is
+   exactly why they were excluded.
+
+So the AccuracyCoin gate is **not** claimed; what would be needed is horizontal-mirroring support plus
+APU/DMC modelling, or an AccuracyCoin build with the APU suites removed. The blocker reproduces in a
+handful of lines: patch `flags6` to `$01`, run 600 frames with Start held for the first three
+(`0x08`) through `ace_fuzz.lean_run`; it prints `frame 12: fault DMC enabled (not modelled)` and
+returns no RAM.
+
+### 8.8 What is still not modelled, and why that is safe
 
 `$4015` reads and `$4014` DMA crossing a page boundary (both raise a documented Lean fault and are
 reported by `tools/ace_io_probe.py`), the APU frame counter/IRQ (SMB never clears `I`), DMC, and
