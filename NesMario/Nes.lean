@@ -37,14 +37,41 @@ def reset (n : Nes) : Nes :=
   let n := rawWrite n 0x4017 0
   dummies n 8
 
-/-- `NES::step` for one frame: run instructions until the PPU reaches dot (241,1). -/
-def step (pad : UInt8) (n : Nes) (fuel : Nat := 200000) : Nes := Id.run do
-  let mut n := { n with pad1 := pad }
-  for _ in [0:fuel] do
-    if n.frameReady then return { n with frameReady := false }
-    n := (cpuTick.run n).2
-    if n.frozen then return n
-  return n.setFault "step: out of fuel"
+/-- `NES::step` for one frame: run instructions until the PPU reaches dot (241,1).
+
+Written as a plain recursion (instead of the `Id.run do … for … return …` form, whose
+`ForInStep` desugaring has no usable equation lemmas) so that the frame loop can be reasoned
+about by induction on `fuel`; the semantics are the loop's, iteration for iteration. -/
+def stepAux (pad : UInt8) : Nat → Nes → Nes
+  | 0, n => n.setFault "step: out of fuel"
+  | fuel + 1, n =>
+    if n.frameReady then { n with frameReady := false }
+    else
+      let n := (cpuTick.run n).2
+      if n.frozen then n else stepAux pad fuel n
+
+def step (pad : UInt8) (n : Nes) (fuel : Nat := 200000) : Nes := stepAux pad fuel { n with pad1 := pad }
+
+@[simp] theorem stepAux_zero (pad : UInt8) (n : Nes) : stepAux pad 0 n = n.setFault "step: out of fuel" := rfl
+
+@[simp] theorem stepAux_succ (pad : UInt8) (fuel : Nat) (n : Nes) :
+    stepAux pad (fuel + 1) n =
+      (if n.frameReady then { n with frameReady := false }
+       else
+         let n := (cpuTick.run n).2
+         if n.frozen then n else stepAux pad fuel n) := rfl
+
+@[simp] theorem stepAux_succ_of_frameReady (pad : UInt8) (fuel : Nat) (n : Nes) (h : n.frameReady = true) :
+    stepAux pad (fuel + 1) n = { n with frameReady := false } := by
+  simp [stepAux_succ, h]
+
+@[simp] theorem stepAux_succ_of_not_frameReady (pad : UInt8) (fuel : Nat) (n : Nes) (h : n.frameReady = false) :
+    stepAux pad (fuel + 1) n =
+      (let m := (cpuTick.run n).2; if m.frozen then m else stepAux pad fuel m) := by
+  simp [stepAux_succ, h]
+
+@[simp] theorem step_eq (pad : UInt8) (n : Nes) (fuel : Nat) :
+    step pad n fuel = stepAux pad fuel { n with pad1 := pad } := rfl
 
 def boot (rom : ByteArray) : Except String Nes := do
   let n ← power rom
