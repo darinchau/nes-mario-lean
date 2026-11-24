@@ -10,9 +10,11 @@ Two independent reasons, both measured below:
    `$0341+off .. $0341+off+143` (144 bytes for a full sweep). To touch `SprObject_X_MoveForce`
    (`$0400`) needs `off ≥ 48`; the route only ever reaches `off = 2`/`7` that way, and its own
    maximum write address is
-   `$0343` (buffer 1) / `$03d0` (buffer 2). The player's actual sub-pixel accumulators are
-   `Player_X_MoveForce $0705` and `Player_Y_MoveForce $0433` — 935 and 98 offset units out of
-   reach, and `$0705` is outside an 8-bit offset's range *by construction*.
+   `$0343` (buffer 1) / `$03d0` (buffer 2). **[Lead correction, B1/note 47 + note 42: `$0400` (slot x=0) IS
+   the player's horizontal sub-pixel — `MovePlayerHorizontally $BF09` does `tax` with A=0 and falls through
+   into `MoveObjectHorizontally $BF0F`; `$0705 Player_X_MoveForce` is a friction scratch value. The
+   reach result is unaffected: `$0400` needs `off ≥ 48` and the route never gets there.]** Y sub-pixel:
+   `Player_Y_MoveForce $0433` — 98 offset units out of reach.
 2. **Value.** Poking the bytes the hypothesis wants (`$0400`-`$0408`, `$0433`) into the route
    moves nothing: 0/24 endgame replays changed the objective frame, 0/160 milestone replays
    moved an area load, and 8,227 local-search evaluations (including all 256 pad bytes per
@@ -379,7 +381,9 @@ would wipe.
 
 ## 5. Why it helps even in principle: the bytes in range are scratch, the ones that matter are out of range
 
-* **The player's sub-pixel accumulators are not in `$0400`.** `decompiled.html`'s `.eq` block:
+* **[SUPERSEDED — wrong, see the correction in §0: `$0400` is the player's X sub-pixel (x=0 slot of
+  `SprObject_X_MoveForce`, reached via the `MovePlayerHorizontally` fall-through).]** Original text:
+  `decompiled.html`'s `.eq` block:
   `Player_X_MoveForce = $0705`, `Player_Y_MoveForce = $0433` (= `SprObject_Y_MoveForce`),
   `Player_YMF_Dummy = $0416`. `SprObject_X_MoveForce = $0400` / `Enemy_X_MoveForce = $0401` are
   the shared *object-slot* accumulators (enemies, platforms, block bounce) — the hypothesis'
