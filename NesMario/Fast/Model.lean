@@ -58,7 +58,9 @@ structure Nes where
   -- memories / bus
   ram : ByteArray := zeros 0x800
   oam : ByteArray := zeros 0x100
-  vram : ByteArray := zeros 0x800
+  vram : ByteArray := ntBoot
+  /-- `$6000-$7FFF` PRG RAM (8 KiB), starting from the wheel's power-on fill. -/
+  prgRam : ByteArray := prgRamBoot
   pal : ByteArray := palBoot
   prg : ByteArray
   chr : ByteArray
@@ -597,7 +599,7 @@ def readCpu (n : Nes) (a : UInt16) : Nes × UInt8 :=
   else if a == 0x4017 then ({ n with sh2 := n.sh2 <<< 1 }, ((n.openBus &&& (0xE0 : UInt8)) ||| (n.sh2 >>> 7) : UInt8))
   else if a == 0x4015 then (n.setFault "read $4015 (APU status not modelled)", n.openBus)
   else if a >= 0x8000 then (n, n.prg.get! (a - 0x8000).toNat)
-  else if a >= 0x6000 then (n.setFault s!"PRG-RAM read ${a} (random-initialised in cynes)", n.openBus)
+  else if a >= 0x6000 then (n, n.prgRam.get! (a - 0x6000).toNat)
   else (n, n.openBus)
 
 /-- `NES::write_cpu` (no timing). -/
@@ -608,6 +610,7 @@ def writeCpu (n : Nes) (a : UInt16) (v : UInt8) : Nes :=
   else if a == 0x4016 then (if v &&& 1 == 0 then { n with sh1 := n.pad1, sh2 := n.pad2 } else n)
   else if a == 0x4014 then { n with dmaPending := true, dmaPage := v }
   else if a == 0x4015 then (if v &&& 0x10 != 0 then n.setFault "DMC enabled (not modelled)" else n)
+  else if a >= 0x6000 && a < 0x8000 then { n with prgRam := n.prgRam.set! (a - 0x6000).toNat v }
   else n
 
 /-- Fast model: can dots be collapsed? On a skipped (`fastLine`) line, while no write/read delay
@@ -994,6 +997,9 @@ def power (rom : ByteArray) : Except String Nes := do
                     dx := 0xFF00, dy := 0xFF00, vblank := true, overflow := true }
   return dummies n 8
 
+/-- `NES::reset` (`src/nes.cpp:46-54`). `PPU::reset` (`src/ppu.cpp:202-244`) also clears the
+frame latch that decides whether the pre-render line drops dot 339 (`_latch_cycle = false`); see
+`NesMario/Nes.lean` — the odd-frame dot skip is otherwise one frame out of phase forever. -/
 def reset (n : Nes) : Nes :=
   let n := { n with frozen := false, nmiLine := false, s := n.s - 3, p := n.p ||| I,
                     pc := vecAt n 0xFFFC,
@@ -1002,7 +1008,7 @@ def reset (n : Nes) : Nes :=
                     fgLarge := false, nmiEnable := false, gray := false, bgLeft := false,
                     fgLeft := false, bgOn := false, fgOn := false, emph := 0, w := false,
                     t := 0, v := 0, fineX := 0, wrDelay := 0, rdDelay := 0, buf := 0,
-                    apuLatch := false }
+                    oddLatch := false, apuLatch := false }
   let n := rawWrite n 0x4015 0
   let n := rawWrite n 0x4017 0
   dummies n 8
