@@ -50,7 +50,7 @@ def run(rom_bytes, pads):
     os.makedirs(F.CACHE, exist_ok=True)
     open(rp, 'wb').write(rom_bytes)
     open(pp, 'wb').write(pads)
-    lean, _, crashed = F.lean_run(rp, pp, lp)
+    lean, _, crashed, _ = F.lean_run(rp, pp, lp)
     r = subprocess.run([F.EXE, 'cover', rp, pp, lp], capture_output=True, text=True)
     lstate = lean_state(r.stdout)
     if lean is None:
