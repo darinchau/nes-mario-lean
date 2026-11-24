@@ -35,7 +35,9 @@ structure GameState where
   /-- PPU sprite memory (256 B); only reachable by the CPU through `$2003`/`$2004`/OAM-DMA. -/
   oam : ByteArray := zeros 0x100
   /-- PPU name-table VRAM (2 KiB, vertical mirroring). -/
-  vram : ByteArray := zeros 0x800
+  vram : ByteArray := ntBoot
+  /-- `$6000-$7FFF` PRG RAM (8 KiB); cynes fills it with random bits at power-on. -/
+  prgRam : ByteArray := prgRamBoot
   /-- PPU palette RAM (32 B). -/
   pal : ByteArray := palBoot
   -- CPU register file (an inter-instruction boundary carries exactly these)
@@ -105,6 +107,7 @@ def abs (n : Nes) : GameState where
   ram := n.ram
   oam := n.oam
   vram := n.vram
+  prgRam := n.prgRam
   pal := n.pal
   a := n.a
   x := n.x
@@ -162,7 +165,7 @@ def concretize (rom : ByteArray) (g : GameState) : Except String Nes :=
   | .error e => .error e
   | .ok n => .ok {
     n with
-    ram := g.ram, oam := g.oam, vram := g.vram, pal := g.pal
+    ram := g.ram, oam := g.oam, vram := g.vram, prgRam := g.prgRam, pal := g.pal
     a := g.a, x := g.x, y := g.y, s := g.s, p := g.p, pc := g.pc
     nmiLine := g.nmiLine, nmiEdge := g.nmiEdge, nmiDelay := g.nmiDelay,
     nmiShould := g.nmiShould

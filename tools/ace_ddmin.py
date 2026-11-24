@@ -62,10 +62,10 @@ def diverges(rom, pads, frames=FRAMES, verbose=False):
     open(p, 'wb').write(rom)
     pp = os.path.join(F.CACHE, 'dd.pads')
     open(pp, 'wb').write(pads)
-    lean, _, err = F.lean_run(p, pp, os.path.join(F.CACHE, 'dd.ram'))
+    lean, _, err, _ = F.lean_run(p, pp, os.path.join(F.CACHE, 'dd.ram'))
     if lean is None:
         return True, None, {'lean_error': err}
-    ref, _ = F.cynes_run(rom, pads, p)
+    ref, _, _ = F.cynes_run(rom, pads, p)
     frame, idx = F.compare(lean, ref, frames)
     info = {}
     if verbose:

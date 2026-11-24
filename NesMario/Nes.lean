@@ -20,6 +20,10 @@ def power (rom : ByteArray) : Except String Nes := do
                     dx := 0xFF00, dy := 0xFF00, vblank := true, overflow := true }
   return dummies n 8
 
+/-- `NES::reset` (`src/nes.cpp:46-54`). `PPU::reset` (`src/ppu.cpp:202-244`) also clears the
+frame latch that decides whether the pre-render line drops dot 339 (`_latch_cycle = false`), so it
+must be reset here as well: leaving it set leaves the odd-frame dot skip one frame out of phase for
+the whole run (the boot frame always toggles it once). -/
 def reset (n : Nes) : Nes :=
   let n := { n with frozen := false, nmiLine := false, s := n.s - 3, p := n.p ||| I,
                     pc := vecAt n 0xFFFC,
@@ -28,7 +32,7 @@ def reset (n : Nes) : Nes :=
                     fgLarge := false, nmiEnable := false, gray := false, bgLeft := false,
                     fgLeft := false, bgOn := false, fgOn := false, emph := 0, w := false,
                     t := 0, v := 0, fineX := 0, wrDelay := 0, rdDelay := 0, buf := 0,
-                    apuLatch := false }
+                    oddLatch := false, apuLatch := false }
   let n := rawWrite n 0x4015 0
   let n := rawWrite n 0x4017 0
   dummies n 8

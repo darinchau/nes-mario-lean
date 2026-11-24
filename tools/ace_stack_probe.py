@@ -97,8 +97,8 @@ def main():
                     rom[off + 1] = sub >> 8
             rp = f'{CACHE}/st.nes'
             open(rp, 'wb').write(rom)
-            ref, _ = F.cynes_run(rom, pads, f'{CACHE}/st_cy.nes')
-            lean, _, err = F.lean_run(rp, f'{CACHE}/st.pads', f'{CACHE}/st.ram')
+            ref, _, _ = F.cynes_run(rom, pads, f'{CACHE}/st_cy.nes')
+            lean, _, err, _ = F.lean_run(rp, f'{CACHE}/st.pads', f'{CACHE}/st.ram')
             if lean is None:
                 print(f'{kind} seed{seed} sp={sp}: LEAN FAULT {err}')
                 bad += 1

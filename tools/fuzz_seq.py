@@ -96,10 +96,10 @@ def run_rom(name, rom, frames, cache):
     open(rp, 'wb').write(rom)
     pads = bytes(frames)
     open(pp, 'wb').write(pads)
-    lean, _, err = F.lean_run(rp, pp, lp)
+    lean, _, err, _ = F.lean_run(rp, pp, lp)
     if lean is None:
         return None, None, err
-    ref, _ = F.cynes_run(rom, pads, rp)
+    ref, _, _ = F.cynes_run(rom, pads, rp)
     return lean, ref, None
 
 
