@@ -387,3 +387,38 @@ Consequence for the deliverable: the honest route to an unconditional stage 3 is
 the washout above (dot-indexed invariants over the frame), or (b) add the 20 pipeline fields to
 `GameState`, which makes stage 3 unconditional but makes the "abstraction" nearly the whole machine.
 `Junky`-style congruence is the right tool for (b) and for every *other* field, but not for these 20.
+
+### 8.6 `Junky` vs `clean`: which formulation each primitive needs
+
+`Junky f` says `f (n.setJunk c d) = (f n).setJunk c d`, so it requires `f` **not to write** the junk
+fields either (`setJunk` overwrites them).  That is false for `apuTick` (`cyc := n.cyc + 1`) and for
+`setFault` (`fault := n.fault <|> some msg`), which are exactly the two writers.  For those, and for
+the *final* statement, the right form is the `clean`-formula
+
+  `CngF f := clean (f (clean n)) = clean (f n)`
+
+(`Nes.clean` from `Proofs/Cong.lean`), which both writers satisfy by `rfl` because `clean` erases the
+field afterwards.  The two forms compose with each other (`CongF.comp`/`Junky.comp`), so the recipe
+for the CPU chain is: `Junky`/`JunkyG` for `poll`, `vread`, `regRead`, `readCpu`, `writeCpu`,
+`rawRead`, `rawWrite`, `rawDummy`, `busRead`, `dmaLoop` (induction on fuel), and `CngF` only for
+`apuTick`, `setFault` and the two outermost wrappers (`stepAux` by induction on `fuel`, `step`).
+`readCpu`'s `$4015` branch and `writeCpu`'s `$4015` branch go through `setFault`, so they are
+`CngF`/`JunkyG`-mixed and need the `setJunk`-form of `setFault` (`fault := none` on the left).
+
+### 8.7 Gate evidence for S6 (commands and outputs)
+
+```
+$ lake build                                             # G1: 44 jobs, OK, no sorry
+$ lake env lean <(#print axioms …)>                      # G1: propext, Classical.choice, Quot.sound only
+  blend_j / evalFg_j / loadFg_j : [propext, Classical.choice, Quot.sound]
+  Junky.comp / Junky.dxComp     : no axioms
+$ PYTHONUTF8=1 python tools/difftest.py                  # G3a (Cpu.dma refactor)
+  17868 frames in 329971 ms, cycles 532143058
+  OK: 17868 frames identical (Lean frame k == cynes frame k+0)      exit 0
+$ PYTHONUTF8=1 python tools/ace_fuzz.py --seed 1234      # G3b
+  wild (RAM execution) corpus: 20/20 RAM-identical
+  PASS: 0 gate failures (200 ROMs), 0 opcodes uncovered
+```
+
+`dma`'s behaviour is only exercised with `dmaPending = true`, i.e. on every frame of the TAS — which
+is what makes G3a a real gate for it rather than a formality.
