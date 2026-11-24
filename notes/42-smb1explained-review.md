@@ -77,7 +77,7 @@ then `$0400` (and `$0401..$0408`) get written by whichever writer is appending.
 
 ## Ideas for the project (open)
 
-1. **Buffer-overflow write primitive as an any% shortcut?** The writable range `$0363-$0444` contains no
+1. **Buffer-overflow write primitive as an any% shortcut?** The writable range (`$0301+$FF…+8` = `$0400-$0408` on the buffer-1 path, see verification section) contains no
    OperMode/level/area variables (those are `$0770/$075F/$0760/$075C`), so a direct level skip via this bug looks
    impossible; but bytes there feed control flow (`VineFlagOffset/VineHeight $0398/$0399`, `Player_Rel_XPos $03AD`,
    `AttributeBuffer $03F9`, move-forces `$0400-$0444` = sub-pixel accumulators for player/enemies — **`Player_X_MoveForce
