@@ -166,10 +166,19 @@ consistent with §2: the TAS already moves at the cap.  A room-level improvement
 needing fewer y-band frames), which a `x24`-beam cannot see.  So this experiment is a *lower-bound
 witness* ("nobody got ahead"), not an optimality proof.
 
-Evidence: `.cache/endgame/search84_full128.json` (`depths`, 200 depth records) and
-`.cache/endgame/beam_full128.log`; the run was at depth 217/279 when this note was written, still
-with `ahead=0, tas_in_beam=True`.  The same held for widths 32 and 64 and for the 5- and 8-pad
-alphabets (`search84_small.json`).
+Evidence: `.cache/endgame/search84_full128.json` (`depths`: 279 records) and
+`.cache/endgame/beam_full128.log`.  The run **completed all 279 depths** and reached the goal exactly
+at the TAS's own depth:
+
+```
+depth 278/279: 33024 succ, 6240 distinct, x24max=1229456 (TAS 1229456, ahead=0, tas_in_beam=True)
+depth 279: GOAL in 279 frames (x24=1230096)
+BEATS THE TAS BY 0 FRAMES
+```
+
+(`saved_frames = 0`; the older printout's `objective 17393` line came from a bug in the message
+formula, fixed to `(root + d − 1) − 195`; the authoritative objective stays 17671.)  The same held
+for widths 32 and 64 and for the 5- and 8-pad alphabets (`search84_small.json`).
 
 **Goal-predicate cross-check (loose vs strict).**  Two independent ways agree that the loose
 predicate is enough for this movie: (a) `isAxeEnd_imp_isAxe` in Lean; (b) an exhaustive scan of the
@@ -316,3 +325,28 @@ Observations:
   each of the earlier control starts, using the *warp* event (`AreaData` change with the correct
   destination) as the goal and `x24` as the prune potential — but 'any area change' is unsound
   (wrong warps exist, note 43), so the goal must be a specific (area, WorldNumber, level) tuple.
+
+## 10. Reproduction commands (all gates)
+
+```bash
+lake build NesMario.Endgame.Axe endgametool                     # G1: builds (41 jobs)
+lake env lean /tmp/ax.lean                                      # G1: #print axioms probe
+PYTHONUTF8=1 python tools/endgame/bfs.py --m 3 --key full --jobs 14      # G2: exact-key, 8 s
+PYTHONUTF8=1 python tools/endgame/bfs.py --m 4 --key masked --jobs 14    # G2: masked, 415 s
+PYTHONUTF8=1 python tools/endgame/mask_test.py --jobs 8                  # G2: dedupe assumption, 544 runs
+./.lake/build/bin/endgametool.exe bfs super-mario.nes \
+    happylee_4m54_032_official.fm2 2                             # G2: Lean exact model, M=2
+./.lake/build/bin/endgametool.exe bfs-fast super-mario.nes \
+    happlee_4m54_032_official.fm2 3                              # G2: Lean fast model, M=3 (445 s)
+PYTHONUTF8=1 python tools/endgame/search84.py --jobs 8 --width 128 --alpha full --tag full128  # G3
+PYTHONUTF8=1 python tools/endgame/mutate84.py --jobs 12 --tag sweep84                          # G3
+PYTHONUTF8=1 python tools/endgame/rooms84.py                                                   # §8
+./.lake/build/bin/endgametool.exe room                                                         # §2
+```
+
+Axiom script (`/tmp/ax.lean`): `import NesMario.Endgame.Axe` followed by one `#print axioms …` line
+per declaration.  Result: `roomEntryX24_eq`, `axeTouchX24_eq`, `gap_eq`, `movie_room_frames`,
+`room_slack_eq`, `blockBufferBase_parity`, `ReachesAxeWithin_mono` depend on **no** axioms; every
+other lemma depends on `[propext, Quot.sound]` and `isAxeEnd_imp_isAxe`,
+`ReachesAxeEndWithin.toLoose`, `AxeOptimalFrom.strict` on `[propext]` only.  No `sorry`, no new
+`axiom`, no `native_decide`.

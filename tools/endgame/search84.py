@@ -186,7 +186,7 @@ def main():
                 print('depth %d: GOAL in %d frames (x24=%d)  path=%s' % (d, d, g[3], path.hex()),
                       flush=True)
                 print('BEATS THE TAS BY %d FRAMES -> objective %d'
-                      % ((A - root) - d, (A - d) - 195), flush=True)
+                      % ((A - root) - d, (root + d - 1) - 195), flush=True)
                 return
             yref = ref[min(d, len(ref) - 1)][1]
             best = {}
