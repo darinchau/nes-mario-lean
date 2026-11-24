@@ -18,7 +18,7 @@ point of the generated model (`notes/39-codegen-model.md`).
 
 The stores are proved from `BusAssumptions` (`GenBus.lean`); `BusAssumptions` also covers the bus
 bodies listed at the bottom (read-modify-write, stack, branches, interrupt), whose *addressing
-mode* half is what is still open — see `notes/46-gen-equivalence.md`.
+mode* half is what is still open — see `notes/50-gen-equivalence.md`.
 
 The counts at the end of the file are what the note quotes: 45 pure bodies and
 4 stores are proved here; the rest are open hypotheses.
@@ -354,7 +354,7 @@ theorem e_SAX_spec {s : St} {n : Nes} (A : BusAssumptions) (h : Rel s n)
 Read-modify-write (`ASL`/`LSR`/`ROL`/`ROR`/`INC`/`DEC` and the six illegals), the stack family,
 the branches and `BRK`/`JSR`/`RTS`/`RTI` each combine a bus access with control flow, so they need
 the same composition as the full-opcode lemmas; they are covered by `BusAssumptions` but not
-discharged here (see `notes/46-gen-equivalence.md` §1). -/
+discharged here (see `notes/50-gen-equivalence.md` §1). -/
 
 -- ASL LSR ROL ROR INC DEC SLO RLA SRE RRA DCP ISC SHA SHX SHY TAS PHA PHP PLA PLP JSR RTS RTI BRK BCC BCS BNE BEQ BPL BMI BVC BVS
 

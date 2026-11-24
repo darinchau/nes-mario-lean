@@ -17,7 +17,7 @@ evaluation, the analytic `v` replay) as an explicit `BusAssumptions` structure.
 `BusAssumptions` is a *hypothesis that the main theorems take as an argument*, not an axiom, so
 `#print axioms` on the theorems below shows `propext`/`Quot.sound` at most and never `sorryAx`.
 
-## Status (see `notes/46-gen-equivalence.md`)
+## Status (see `notes/50-gen-equivalence.md`)
 
 * `adv1/2/3` on a skipped span, `poll`, `apuTick`: **proved** (`rfl`-level).
 * `cyc3` fused = `poll ∘ adv3 ∘ apuTick`: **proved** under `quiet` (`cyc3_quiet`).
