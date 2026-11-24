@@ -91,3 +91,12 @@ bash vendor/lean4-skills/update.sh <sha|ref>  # pin
 ```
 Uninstall: delete `vendor/lean4-skills`, then drop the `skills` entry from
 `.pi/settings.json` (or `rm -rf .pi`). No global state to clean up.
+
+## Native toolchain for oracle debugging (added for R4b)
+
+* C++: `scoop install gcc` → g++ 15.2 (MinGW) at `~/scoop/apps/gcc/current/bin` (prefix PATH in bash).
+* cynes source v0.1.2 (= pip `cynes` 0.1.2) cloned at `/c/tmp/cynes-src`; `src/*.cpp` build with
+  `g++ -O2 -std=c++17 -c`. Used for per-instruction traces of the oracle.
+* Accuracy references: AccuracyCoin (100thCoin, NROM test ROM, 147 hardware tests) and TriCNES
+  (100thCoin, C# cycle-accurate emulator; `dotnet` available). We model cynes, not hardware: a cynes
+  hardware inaccuracy only matters if SMB/a route can reach it.
