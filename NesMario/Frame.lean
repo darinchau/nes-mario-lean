@@ -26,7 +26,7 @@ namespace NesMario
 /-- The state of the machine at a frame boundary (PPU dot (241,1), between two instructions).
 
 Everything that survives a frame boundary and can influence the future is here; `prg`/`chr` (the
-ROM), the `ta`/`rm` addressing temporaries, `frozen`/`fault`, `cyc`, `pad1`/`pad2` (the next
+ROM), `frozen`/`fault`, `cyc` (the APU parity counter, written but never read), `pad1` (the next
 frame's input is supplied to `step`) and `frameReady` (a one-shot latch consumed by `step`) are
 deliberately absent.  See the note for the ablation evidence for every field. -/
 structure GameState where
@@ -47,6 +47,12 @@ structure GameState where
   s : UInt8 := 0
   p : UInt8 := 0
   pc : UInt16 := 0
+  -- Addressing temporaries.  Dead in fact (`addr` writes `ta`/`rm` before every instruction body reads
+  -- them, so they are overwritten at every instruction), but the data-flow proof over all 256
+  -- opcodes is not done yet, so they are carried in the abstraction to keep `next_correct`
+  -- hypothesis-free: see `notes/45-abs-commutation-proof.md`.
+  ta : UInt16 := 0
+  rm : UInt8 := 0
   -- NMI latch chain (`CPU::poll`: `nmiLine` = PPU `nmi_line`, `nmiEdge` = last polled level,
   -- `nmiShould` = pending NMI, `nmiDelay` = pending NMI to be serviced at the next instruction)
   nmiLine : Bool := false
@@ -59,6 +65,8 @@ structure GameState where
   /-- Controller 1/2 shift registers latched by a write to `$4016`. -/
   sh1 : UInt8 := 0
   sh2 : UInt8 := 0
+  /-- Controller 2 input (`$4016` bit 0 latches it into `sh2`; the ROM cannot write it). -/
+  pad2 : UInt8 := 0
   /-- APU cycle-parity latch (aligns the OAM-DMA start cycle). -/
   apuLatch : Bool := false
   /-- A write to `$4014` whose 513-cycle DMA has not run yet. -/
@@ -115,6 +123,8 @@ def abs (n : Nes) : GameState where
   s := n.s
   p := n.p
   pc := n.pc
+  ta := n.ta
+  rm := n.rm
   nmiLine := n.nmiLine
   nmiEdge := n.nmiEdge
   nmiDelay := n.nmiDelay
@@ -122,6 +132,7 @@ def abs (n : Nes) : GameState where
   openBus := n.openBus
   sh1 := n.sh1
   sh2 := n.sh2
+  pad2 := n.pad2
   apuLatch := n.apuLatch
   dmaPending := n.dmaPending
   dmaPage := n.dmaPage
@@ -167,9 +178,10 @@ def concretize (rom : ByteArray) (g : GameState) : Except String Nes :=
     n with
     ram := g.ram, oam := g.oam, vram := g.vram, prgRam := g.prgRam, pal := g.pal
     a := g.a, x := g.x, y := g.y, s := g.s, p := g.p, pc := g.pc
+    ta := g.ta, rm := g.rm
     nmiLine := g.nmiLine, nmiEdge := g.nmiEdge, nmiDelay := g.nmiDelay,
     nmiShould := g.nmiShould
-    openBus := g.openBus, sh1 := g.sh1, sh2 := g.sh2
+    openBus := g.openBus, sh1 := g.sh1, sh2 := g.sh2, pad2 := g.pad2
     apuLatch := g.apuLatch, dmaPending := g.dmaPending, dmaPage := g.dmaPage
     dx := g.dx, dy := g.dy, vblank := g.vblank, zeroHit := g.zeroHit,
     overflow := g.overflow, preventVbl := g.preventVbl, nmiEnable := g.nmiEnable,

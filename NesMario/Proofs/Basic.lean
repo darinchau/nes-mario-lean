@@ -16,7 +16,7 @@ namespace NesMario
 
 /-! ## The field list of `abs` -/
 
-/-- `abs` identifies exactly the machines that agree on its 54 fields. -/
+/-- `abs` identifies exactly the machines that agree on its 57 fields. -/
 theorem abs_eq_iff (n n' : Nes) :
     abs n = abs n' ↔
     n.ram = n'.ram
@@ -30,6 +30,8 @@ theorem abs_eq_iff (n n' : Nes) :
     ∧ n.s = n'.s
     ∧ n.p = n'.p
     ∧ n.pc = n'.pc
+    ∧ n.ta = n'.ta
+    ∧ n.rm = n'.rm
     ∧ n.nmiLine = n'.nmiLine
     ∧ n.nmiEdge = n'.nmiEdge
     ∧ n.nmiDelay = n'.nmiDelay
@@ -37,6 +39,7 @@ theorem abs_eq_iff (n n' : Nes) :
     ∧ n.openBus = n'.openBus
     ∧ n.sh1 = n'.sh1
     ∧ n.sh2 = n'.sh2
+    ∧ n.pad2 = n'.pad2
     ∧ n.apuLatch = n'.apuLatch
     ∧ n.dmaPending = n'.dmaPending
     ∧ n.dmaPage = n'.dmaPage
