@@ -1,5 +1,7 @@
 # 37 — ACE groundwork: unofficial opcodes, open-bus execution, ACE movie replay
 
+> **Correction (R4, notes/41-model-fixes.md):** the cynes CPU savestate (`nosave()`) layout is `0 frozen, 1 a, 2 x, 3 y, 4 m, 5 sp, 6-7 pc, 8-9 ta, 10 status` (`_program_counter`/`_target_address` are uint16; verified against cynes `CPU::stream_state`). The "SP off by 2 / latch $B0" readings in §6 were mis-decoded. The 3 residual fuzz mismatches diverge already in the boot frame (chaos51, wild14: wild-RAM execution) or are NMI-timing only (chaos96, chaos150, wild0).
+
 Status: complete for this task; §8 is the gate table. Scope of this note: (a) unofficial/undocumented 6502 opcode semantics and their
 source, (b) the differential CPU fuzzer and its results, (c) the BizHawk `.bk2` format and what the ACE
 movie actually requires to sync, (d) where the ACE happens in that movie.
