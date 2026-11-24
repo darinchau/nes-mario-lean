@@ -114,3 +114,12 @@ Feasible statements, in increasing difficulty:
 2. Framerule / slack table for every HappyLee segment (cheap, tells us where to search).
 3. Lake project skeleton + 6502 core, with a cynes-diff harness.
 4. In parallel: Phase 3 static scan of `JumpEngine` call sites + indexed writes.
+
+## Round S (dispatched after R1-R4b merge)
+
+| id | task | note | status |
+|---|---|---|---|
+| S1 | 4-2 positive control: harness must find Maru370's 1-frame 4-2 improvement (full window 6584-7722, span 1/2, then beam) | 43 | running |
+| S2 | input-independent lower bound: distances from ROM level data (Lean decoder + Python cross-check), acceleration ramp, `routeLowerBound` | 44 | running |
+| S3 | formal T1: `step_factors_abs` (stage 0), non-interference `step_respects_abs` over an `AtFrameBoundary` invariant (1), invariant preserved (2), `next_correct_reachable` (3) | 45 | running |
+| S4 | fast model ≡ exact model proof (after R2's codegen fast model lands) | 46 | waiting for R2 |
