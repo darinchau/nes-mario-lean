@@ -31,3 +31,7 @@ root = "tools.ExactGate"
 [[lean_exe]]
 name = "gatefast"
 root = "tools.FastGate"
+
+[[lean_exe]]
+name = "boundstool"
+root = "tools.Bounds"
