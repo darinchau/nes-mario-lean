@@ -53,34 +53,38 @@ def incY (n : Nes) : Nes :=
 @[inline] def resetY (n : Nes) : Nes :=
   if maskOn n then { n with v := (n.v &&& 0x841F) ||| (n.t &&& 0x7BE0) } else n
 
-/-- `load_background_shifters` (including `update_background_shifters`). -/
+/-- `load_background_shifters` (including `update_background_shifters`).
+
+Restructured for provability only: the dot-phase match is on the *incoming* `n.dx` (the shift does
+not change `dx`), and the branches extend the shifted state `s`, which agrees with `n` on every field
+they read.  Identical semantics (pinned by `lake build` + `tools/difftest.py`). -/
 def loadBg (n : Nes) : Nes :=
-  let n := if maskOn n then
+  let s := if maskOn n then
       { n with bs0 := n.bs0 <<< 1, bs1 := n.bs1 <<< 1, bs2 := n.bs2 <<< 1, bs3 := n.bs3 <<< 1 }
     else n
-  if !n.rend then n else
-  match n.dx &&& 7 with
-  | 1 =>
-    { n with
-      bs0 := (n.bs0 &&& 0xFF00) ||| n.bd2.toUInt16
-      bs1 := (n.bs1 &&& 0xFF00) ||| n.bd3.toUInt16
-      bs2 := (n.bs2 &&& 0xFF00) ||| (if n.bd1 &&& 1 != 0 then 0xFF else 0)
-      bs3 := (n.bs3 &&& 0xFF00) ||| (if n.bd1 &&& 2 != 0 then 0xFF else 0)
-      bd0 := vread n (0x2000 ||| (n.v &&& 0x0FFF)) }
-  | 3 =>
-    let a : UInt16 := (0x23C0 : UInt16) ||| (n.v &&& (0x0C00 : UInt16)) ||| ((n.v >>> 4) &&& (0x38 : UInt16)) ||| ((n.v >>> 2) &&& (0x07 : UInt16))
-    let b := vread n a
-    let b := if n.v &&& 0x0040 != 0 then b >>> 4 else b
-    let b := if n.v &&& 0x0002 != 0 then b >>> 2 else b
-    { n with bd1 := b &&& 3 }
-  | 5 =>
-    let a := (if n.bgTable then (0x1000 : UInt16) else 0) ||| (n.bd0.toUInt16 <<< 4) ||| (n.v >>> 12)
-    { n with bd2 := vread n a }
-  | 7 =>
-    let a := (if n.bgTable then (0x1000 : UInt16) else 0) ||| (n.bd0.toUInt16 <<< 4) ||| (n.v >>> 12)
-    { n with bd3 := vread n (a + 8) }
-  | 0 => incX n
-  | _ => n
+  let k := n.dx &&& 7
+  if !n.rend then s
+  else if k == 1 then
+    { s with
+      bs0 := (s.bs0 &&& 0xFF00) ||| s.bd2.toUInt16
+      bs1 := (s.bs1 &&& 0xFF00) ||| s.bd3.toUInt16
+      bs2 := (s.bs2 &&& 0xFF00) ||| (if s.bd1 &&& 1 != 0 then 0xFF else 0)
+      bs3 := (s.bs3 &&& 0xFF00) ||| (if s.bd1 &&& 2 != 0 then 0xFF else 0)
+      bd0 := vread s (0x2000 ||| (s.v &&& 0x0FFF)) }
+  else if k == 3 then
+    let a : UInt16 := (0x23C0 : UInt16) ||| (s.v &&& (0x0C00 : UInt16)) ||| ((s.v >>> 4) &&& (0x38 : UInt16)) ||| ((s.v >>> 2) &&& (0x07 : UInt16))
+    let b := vread s a
+    let b := if s.v &&& 0x0040 != 0 then b >>> 4 else b
+    let b := if s.v &&& 0x0002 != 0 then b >>> 2 else b
+    { s with bd1 := b &&& 3 }
+  else if k == 5 then
+    let a := (if s.bgTable then (0x1000 : UInt16) else 0) ||| (s.bd0.toUInt16 <<< 4) ||| (s.v >>> 12)
+    { s with bd2 := vread s a }
+  else if k == 7 then
+    let a := (if s.bgTable then (0x1000 : UInt16) else 0) ||| (s.bd0.toUInt16 <<< 4) ||| (s.v >>> 12)
+    { s with bd3 := vread s (a + 8) }
+  else if k == 0 then incX s
+  else s
 
 /-- `reset_foreground_data` (start of every line). -/
 @[inline] def resetFg (n : Nes) : Nes :=
@@ -98,9 +102,8 @@ def loadBg (n : Nes) : Nes :=
 
 /-- `fetch_foreground_data` (secondary-OAM sprite evaluation, dots 65..256). -/
 def evalFg (n : Nes) : Nes :=
-  if n.dx % 2 != 0 || !n.rend then n else
-  match n.evalStep with
-  | 0 =>
+  if n.dx % 2 != 0 || !n.rend then n
+  else if n.evalStep == 0 then
     let p := n.oamPtr
     let sd := n.oam.get! p.toNat
     let n := { n with fgData := n.fgData.set! (n.fgCount.toNat * 4 + (p &&& 3).toNat) sd }
@@ -115,7 +118,7 @@ def evalFg (n : Nes) : Nes :=
       let p' := p + 1
       if p' &&& 3 == 0 then after { n with oamPtr := p', fgCount := n.fgCount + 1 }
       else { n with oamPtr := p' }
-  | 1 =>
+  else if n.evalStep == 1 then
     if n.fgRdDelay != 0 then { n with fgRdDelay := n.fgRdDelay - 1 } else
     if inRange n (n.oam.get! n.oamPtr.toNat) then
       { n with overflow := true, oamPtr := n.oamPtr + 1, fgRdDelay := 3 }
@@ -123,7 +126,7 @@ def evalFg (n : Nes) : Nes :=
       let low := (n.oamPtr + 1) &&& 3
       let p := (n.oamPtr + 4) &&& 0xFC
       { n with oamPtr := p ||| low, evalStep := if p == 0 then 2 else n.evalStep }
-  | _ => { n with oamPtr := 0 }
+  else { n with oamPtr := 0 }
 
 @[inline] def flip (b : UInt8) : UInt8 :=
   let b := ((b &&& 0xF0) >>> 4) ||| ((b &&& 0x0F) <<< 4)
@@ -135,8 +138,7 @@ def loadFg (n : Nes) : Nes :=
   if !n.rend then n else
   let n := { n with oamPtr := 0, fgDp := if n.dx == 257 then 0 else n.fgDp }
   let dp := n.fgDp.toNat
-  match (n.dx &&& 7 : UInt16) with
-  | 5 =>
+  if n.dx &&& 7 == 5 then
     let idx := n.fgData.get! (dp * 4 + 1)
     let attr := n.fgData.get! (dp * 4 + 2)
     let off : UInt8 := if n.fgDp < n.fgCount then n.dy.toUInt8 - n.fgData.get! (dp * 4) else 0
@@ -151,7 +153,7 @@ def loadFg (n : Nes) : Nes :=
     let lsb := vread n addr
     let lsb := if attr &&& 0x40 != 0 then flip lsb else lsb
     { n with fgAddr := addr, fgSh := n.fgSh.set! (dp * 2) lsb }
-  | 7 =>
+  else if n.dx &&& 7 == 7 then
     let msb := vread n (n.fgAddr + 8)
     let attr := n.fgData.get! (dp * 4 + 2)
     let msb := if attr &&& 0x40 != 0 then flip msb else msb
@@ -159,7 +161,7 @@ def loadFg (n : Nes) : Nes :=
              fgPos := n.fgPos.set! dp (n.fgData.get! (dp * 4 + 3)),
              fgAttr := n.fgAttr.set! dp attr,
              fgDp := n.fgDp + 1 }
-  | _ => n
+  else n
 
 /-- One iteration of `update_foreground_shifter`, for shifter window `i`. -/
 @[inline] def updFgOne (n : Nes) (i : Nat) : Nes :=
@@ -191,9 +193,7 @@ def blend (n : Nes) : Nes :=
   let m : UInt16 := 0x8000 >>> n.fineX.toUInt16
   let bgOpaque := (n.bs0 &&& m) != 0 || (n.bs1 &&& m) != 0
   if !bgOpaque then n else
-  match blendGo n 0 8 with
-  | some 0 => if x != 256 then { n with zeroHit := true } else n
-  | _ => n
+  if blendGo n 0 8 == some 0 then (if x != 256 then { n with zeroHit := true } else n) else n
 
 def decayStep (n : Nes) : Nes :=
   let n := if n.dc0 > 0 then
@@ -254,9 +254,9 @@ def tickNoWrap (n0 : Nes) : Nes :=
   let n := { n0 with dx := n0.dx + 1 }
   let n :=
     if n.dy < 240 then dotVisible n
-    else if n.dy == 240 && n.dx == 1 then n
+    else if n.dy == 240 && n0.dx == 0 then n
     else if n.dy == 261 then dotPrerender n
-    else if n.dx == 1 && n.dy == 241 then
+    else if n0.dx == 0 && n.dy == 241 then
       (let m := if !n.preventVbl then { n with vblank := true, nmiLine := n.nmiLine || n.nmiEnable } else n
        { m with preventVbl := false, frameReady := true })
     else n
