@@ -35,3 +35,7 @@ root = "tools.FastGate"
 [[lean_exe]]
 name = "boundstool"
 root = "tools.Bounds"
+
+[[lean_exe]]
+name = "gentool"
+root = "tools.Gen"
