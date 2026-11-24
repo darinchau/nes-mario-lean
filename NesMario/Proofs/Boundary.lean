@@ -34,6 +34,14 @@ theorem ite_proj_frameReady (c : Prop) [Decidable c] (A B : Nes) :
     (if c then A else B).frameReady = (if c then A.frameReady else B.frameReady) := by
   by_cases h : c <;> simp [h]
 
+theorem ite_proj_zeroHit (c : Prop) [Decidable c] (A B : Nes) :
+    (if c then A else B).zeroHit = (if c then A.zeroHit else B.zeroHit) := by
+  by_cases h : c <;> simp [h]
+
+theorem ite_proj_overflow (c : Prop) [Decidable c] (A B : Nes) :
+    (if c then A else B).overflow = (if c then A.overflow else B.overflow) := by
+  by_cases h : c <;> simp [h]
+
 /-! ## Frame rules for the PPU helpers -/
 
 @[simp] theorem vwrite_frameReady (n : Nes) (a : UInt16) (v : UInt8) :
