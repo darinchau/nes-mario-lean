@@ -18,7 +18,7 @@ concretize rom (abs n) = .ok n  →  abs (step pad n) = GameState.next rom pad (
 | G1 `lake build` | `lake build` | **PASS** (32 jobs; no `sorry`, no new `axiom`, no `native_decide`) |
 | G1 axioms | `lake env lean .cache/ax.lean` (`#print axioms` on all main theorems) | **PASS** — every theorem: `[propext, Classical.choice, Quot.sound]` |
 | G2 stage 0 | `NesMario/Proofs/Basic.lean` | **PROVEN** |
-| G2 stage 1 | `NesMario/Proofs/Boundary.lean` (frame rules) | **PARTIAL** — see §4 |
+| G2 stage 1 | `NesMario/Proofs/{Boundary,NonInterference}.lean` | **PARTIAL** — see §4 (leak localised, 7 lemmas PROVEN, trajectory induction open) |
 | G2 stage 2 | `NesMario/Proofs/Boundary.lean` | **PARTIAL** — see §3 |
 | G2 stage 3 | `NesMario/Proofs/Reach.lean` | **PROVEN** (conditional on §4) |
 | G3 difftest (full TAS) | `python tools/difftest.py` | **PASS** `17868 frames in 226276 ms, cycles 532143058` / `OK: 17868 frames identical (Lean frame k == cynes frame k+0)` |
@@ -193,7 +193,20 @@ line 1 before `blend` can touch `zeroHit`.  The table above is precisely the "dy
 task asked for; each `dead` row needs (and has, or can have) a lemma of the form
 `f_doesNotRead_X`, each `stale` row needs a washout lemma.
 
-### 4.3 What would still have to be proved (concretely)
+### 4.3 What *is* proved (stage 1, `NesMario/Proofs/NonInterference.lean`)
+
+| Theorem | Content |
+|---|---|
+| `blendGo_none_of_fgCountNext_zero` | a line with no sprite dumps finds no sprite at `fgPos = 0` |
+| `blend_eq_self_of_fgCountNext_zero` / `blend_zeroHit_of_fgCountNext_zero` | such a line is a `blend` fixed point ⇒ **the only pipeline→`abs` write channel is disabled on dump-less lines** (in particular on line 0, where `fgCountNext = 0` by `resetFg` from line 261, which dumps nothing) |
+| `tickWrap_zeroHit`, `tickWrap_overflow` | the wrap dot that opens line 261 clears `zeroHit` and `overflow` |
+| `evalFg_overflow` | `evalFg` never copies pipeline data into `overflow` (it only ever sets it) |
+| `resetFg_fgCount`, `resetFg_zeroShould`, `resetFg_evalStep`, `resetFg_fgDp`, `resetFg_fgCountNext`, `resetFg_zeroLine` | the per-line reset that makes the pipeline line-local, and `fgCountNext := fgCount` (why line 0 inherits `0`) |
+
+Proof technique that finally worked for the `if`-chains under a projection:
+`unfold f; dsimp only; simp only [<facts>]; repeat' (first | rfl | split); all_goals simp_all`.
+
+### 4.4 What would still have to be proved (concretely)
 
 1. `⟨helper⟩_absNZ` for the ~20 PPU helpers + `tick_absNZ` (§4.1) — same shape as §3's frame rules,
    but the projection is `absNZ` (57 fields) rather than a single field.
@@ -243,6 +256,7 @@ is a theorem, but its hypothesis is not yet known to hold on reachable states.
 |---|---|
 | `NesMario/Proofs/Basic.lean` | `abs_eq_iff`, `withPipe`, `abs_withPipe`, `concretize_fields`, stage-0 facts |
 | `NesMario/Proofs/Boundary.lean` | `ite_proj_*`, all PPU frame rules, `tick_frameReady`, `tickNoWrap_frameReady`, `tick_frameReady_new_dy`, `tickWrap_dy`, `AtFrameBoundary` |
+| `NesMario/Proofs/NonInterference.lean` | stage-1 leak localisation (§4.3): `blend` lockout, wrap clears, `evalFg`/`resetFg` facts |
 | `NesMario/Proofs/Reach.lean` | `SelfConcretised`, `next_correct_of_concretize`, `next_correct_reachable`, `next_commutes` |
 | `NesMario/{Nes,Ppu,Frame}.lean` | provability refactors of §2 (behaviour pinned by G3) |
 
