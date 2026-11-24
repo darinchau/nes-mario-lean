@@ -241,7 +241,8 @@ def fuzzMain (args : List String) : IO UInt32 := do
 /-- Snapshot whose ByteArrays are private (the model mutates them in place). -/
 def absGFresh (s : NesMario.Gen.St) : NesMario.GameState :=
   NesMario.Gen.absG { s with ram := NesMario.Gen.dup s.ram, oam := NesMario.Gen.dup s.oam,
-                             vram := NesMario.Gen.dup s.vram, pal := NesMario.Gen.dup s.pal }
+                             vram := NesMario.Gen.dup s.vram, prgRam := NesMario.Gen.dup s.prgRam,
+                             pal := NesMario.Gen.dup s.pal }
 
 /-- Reconstruct both models from a frame-boundary snapshot and run one fuzz segment. -/
 def fuzzCase (rom : ByteArray) (gs : NesMario.GameState) (pads : ByteArray) (off n : Nat) :
@@ -301,6 +302,36 @@ partial def fuzzGo (rom tas fuzz : ByteArray) (starts : Array Nat) (n : Nat)
     match g.fault with
     | some m => IO.eprintln s!"TAS replay fault at frame {i}: {m}"; return 2
     | none => fuzzGo rom tas fuzz starts n g (i + 1) idx nfail (fuel - 1)
+
+/-- `cover` — the generated model with `nesmario cover`'s output contract: 2 KiB of RAM per frame
+plus per-opcode execution counts and the freeze flags. Added for `tools/ace_fuzz.py --model gen`,
+which runs arbitrary (fuzz-generated) NROM programs against cynes. -/
+def coverMain (args : List String) : IO UInt32 := do
+  match args with
+  | romP :: padsP :: outP :: _ =>
+    let rom ← IO.FS.readBinFile romP
+    let pads ← IO.FS.readBinFile padsP
+    let (bootFrozen, m0) ← match NesMario.Gen.power rom with
+      | .error e => do IO.eprintln s!"boot failed: {e}"; return 1
+      | .ok s =>
+        let s := NesMario.Gen.step 0 s
+        pure (s.frozen, NesMario.Gen.reset s)
+    let h ← IO.FS.Handle.mk outP .write
+    let mut m := m0
+    let mut hits := Array.replicate 256 0
+    for i in [0:pads.size] do
+      let (m', h') := NesMario.Gen.stepTrace (pads.get! i) m hits
+      m := m'; hits := h'
+      if let some e := m.fault then
+        IO.eprintln s!"frame {i}: fault {e}"; return 2
+      h.write m.ram
+    for i in [0:256] do
+      IO.println s!"{i} {hits[i]!}"
+    IO.println s!"crashed {if m.frozen then 1 else 0}"
+    IO.println s!"bootcrashed {if bootFrozen then 1 else 0}"
+    IO.println s!"state {m.pc} {m.a} {m.x} {m.y} {m.s} {m.p}"
+    return 0
+  | _ => IO.eprintln "usage: gentool cover ROM PADS OUT"; return 1
 
 def fuzzMultiMain (args : List String) : IO UInt32 := do
   match args with
@@ -370,6 +401,7 @@ def main (args : List String) : IO UInt32 := do
   | "check" :: rest => GenTool.checkMain rest
   | "fuzz" :: rest => GenTool.fuzzMain rest
   | "fuzzmulti" :: rest => GenTool.fuzzMultiMain rest
+  | "cover" :: rest => GenTool.coverMain rest
   | ["bench"] => GenTool.benchMain
   | _ =>
     IO.eprintln "usage: gentool (replay|exactcycles|instr|check|bench) ..."

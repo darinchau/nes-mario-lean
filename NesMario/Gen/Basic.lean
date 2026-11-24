@@ -38,7 +38,10 @@ structure St where
   -- memories (ByteArray = pointer; mutated in place, see `notes/39`)
   ram : ByteArray := NesMario.zeros 0x800
   oam : ByteArray := NesMario.zeros 0x100
-  vram : ByteArray := NesMario.zeros 0x800
+  /-- PPU name-table VRAM (2 KiB, vertical mirroring); cynes fills it with random bits. -/
+  vram : ByteArray := NesMario.ntBoot
+  /-- `$6000-$7FFF` PRG RAM (8 KiB); cynes fills it with random bits. -/
+  prgRam : ByteArray := NesMario.prgRamBoot
   pal : ByteArray := NesMario.palBoot
   chr : ByteArray
   prg : ByteArray
@@ -606,6 +609,9 @@ def rdSlow (s : St) (a : UInt16) : St :=
     else if a == 0x4017 then
       ({ s with sh2 := s.sh2 <<< 1 }, ((s.openBus &&& (0xE0 : UInt8)) ||| (s.sh2 >>> 7) : UInt8))
     else if a == 0x4015 then (s.setFault "read $4015 (APU status not modelled)", s.openBus)
+    /- `rdSlow` is only entered with `0x2000 ≤ a < 0x8000`, so this is exactly cynes' `a >= 0x6000`
+    (`Mapper::read_cpu`). -/
+    else if a >= 0x6000 then (s, s.prgRam.get! (a - 0x6000).toNat)
     else (s, s.openBus)
   poll (adv1 { s with openBus := v, rm := v })
 
@@ -616,6 +622,7 @@ def wrSlow (s : St) (a : UInt16) (v : UInt8) : St :=
     else if a == 0x4016 then (if v &&& 1 == 0 then { s with sh1 := s.pad1, sh2 := s.pad2 } else s)
     else if a == 0x4014 then { s with dmaPending := true, dmaPage := v }
     else if a == 0x4015 then (if v &&& 0x10 != 0 then s.setFault "DMC enabled (not modelled)" else s)
+    else if a >= 0x6000 && a < 0x8000 then { s with prgRam := s.prgRam.set! (a - 0x6000).toNat v }
     else s
   poll (adv1 { s with openBus := v })
 
@@ -629,6 +636,10 @@ def rdNoDma (s0 : St) (a : UInt16) : St :=
     let s := cyc3 s0
     let v := s.prg.get! (a - 0x8000).toNat
     { s with rm := v, openBus := v }
+  else if a >= 0x6000 then
+    let s := cyc3 s0
+    let v := s.prgRam.get! (a - 0x6000).toNat
+    { s with rm := v, openBus := v }
   else rdSlow s0 a
 
 /-- A CPU bus write without the pending-DMA check (`NES::rawWrite`). -/
@@ -639,6 +650,9 @@ def wrNoDma (s0 : St) (a : UInt16) (v : UInt8) : St :=
   else if a >= 0x8000 then
     let s := cyc3 s0
     { s with openBus := v }
+  else if a >= 0x6000 then
+    let s := cyc3 s0
+    { s with openBus := v, prgRam := s.prgRam.set! (a - 0x6000).toNat v }
   else wrSlow s0 a v
 
 /-- `APU::perform_pending_dma`: 1-2 alignment cycles + 256 read/write pairs. -/
@@ -666,6 +680,10 @@ quiet line) is a single fused update; everything else goes through `rdASlow`. -/
                nmiEdge := s.nmiLine, nmiDelay := false, nmiShould := !s.nmiEdge && s.nmiLine }
     else if a >= 0x8000 then
       let v := s.prg.get! (a - 0x8000).toNat
+      { s with apuLatch := !s.apuLatch, cyc := s.cyc + 1, dx := s.dx + 3, rm := v, openBus := v,
+               nmiEdge := s.nmiLine, nmiDelay := false, nmiShould := !s.nmiEdge && s.nmiLine }
+    else if a >= 0x6000 then
+      let v := s.prgRam.get! (a - 0x6000).toNat
       { s with apuLatch := !s.apuLatch, cyc := s.cyc + 1, dx := s.dx + 3, rm := v, openBus := v,
                nmiEdge := s.nmiLine, nmiDelay := false, nmiShould := !s.nmiEdge && s.nmiLine }
     else rdASlow s a

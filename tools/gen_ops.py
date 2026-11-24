@@ -67,15 +67,17 @@ def body(mn, md):
         st = ["let s := fch s", "let lo := s.rm", "let s := fch s",
               f"let tr := lo.toUInt16 + s.{ix}.toUInt16",
               "let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)",
-              "let s := rdA s ta",
-              "if tr &&& 0xFF00 != 0 then",
-              "  let s := { s with ta := ta + 0x100 }"]
+              "let s := rdA s ta"]
+        if md.endswith("m"):
+            # `axm`/`aym`: `addr` ends with `rdM ta` *after* the page-crossing `setTa`, so the
+            # re-read happens at the adjusted effective address in **both** branches.
+            return st + ["let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }",
+                         "let s := rdA s s.ta", E]
+        st += ["if tr &&& 0xFF00 != 0 then",
+               "  let s := { s with ta := ta + 0x100 }"]
         if fix:
             st.append("  let s := rdA s (ta + 0x100)")
-        st += ["  " + E, "else", "  let s := { s with ta := ta }"]
-        if md.endswith("m"):          # axm/aym re-read the effective address after the update
-            st.append("  let s := rdA s s.ta")
-        st.append("  " + E)
+        st += ["  " + E, "else", "  let s := { s with ta := ta }", "  " + E]
         return st
     if md in ("ixw", "ixr"):
         st = ["let s := fch s", "let p := s.rm", "let s := rdA s p.toUInt16",
@@ -91,15 +93,16 @@ def body(mn, md):
               "let lo := s.rm", "let tr := lo.toUInt16 + s.y.toUInt16",
               "let s := rdA s (p + 1).toUInt16",
               "let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)",
-              "let s := rdA s ta",
-              "if tr &&& 0xFF00 != 0 then",
-              "  let s := { s with ta := ta + 0x100 }"]
+              "let s := rdA s ta"]
+        if md == "iym":
+            # `iym`: as `axm`, the trailing `rdM ta` is at the adjusted address in both branches.
+            return st + ["let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }",
+                         "let s := rdA s s.ta", E]
+        st += ["if tr &&& 0xFF00 != 0 then",
+               "  let s := { s with ta := ta + 0x100 }"]
         if fix:
             st.append("  let s := rdA s (ta + 0x100)")
-        st += ["  " + E, "else", "  let s := { s with ta := ta }"]
-        if md == "iym":
-            st.append("  let s := rdA s s.ta")
-        st.append("  " + E)
+        st += ["  " + E, "else", "  let s := { s with ta := ta }", "  " + E]
         return st
     if md in ("zpw", "zpr"):
         st = ["let s := fch s", "let s := { s with ta := s.rm.toUInt16 }"]

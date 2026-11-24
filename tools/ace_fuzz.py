@@ -27,6 +27,8 @@ Three ROM families are generated (all 32 KiB PRG / 8 KiB CHR, vertical mirroring
 Usage:
   python tools/ace_fuzz.py [--roms 200] [--frames 60] [--seed 1234]
   python tools/ace_fuzz.py --coverage-only      # just the designed-coverage corpus
+  python tools/ace_fuzz.py --model gen          # generated model (`gentool cover`) instead of
+                                                # the cycle-exact one (`nesmario cover`)
 Output: .cache/fuzz/report.txt (and a per-opcode coverage table on stdout).
 """
 import argparse
@@ -44,6 +46,10 @@ from ace_opcodes import cynes_table                       # noqa: E402
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 CACHE = os.path.join(ROOT, '.cache', 'fuzz')
 EXE = os.path.join(ROOT, '.lake', 'build', 'bin', 'nesmario')
+GEN_EXE = os.path.join(ROOT, '.lake', 'build', 'bin', 'gentool.exe')
+# `exact` = cycle-exact Lean model (`nesmario cover`), `gen` = code-generated model
+# (`gentool cover`, NesMario/Gen). Set from `--model` in `main()`.
+MODEL = 'exact'
 
 MODE_SIZE = {'imp': 1, 'acc': 1, 'imm': 2, 'zpr': 2, 'zpw': 2, 'zxr': 2, 'zxw': 2, 'zyr': 2,
              'zyw': 2, 'ixr': 2, 'ixw': 2, 'iyr': 2, 'iyw': 2, 'iym': 2, 'rel': 2, 'abr': 3,
@@ -391,9 +397,11 @@ def cynes_run(rom_bytes, pads, path):
     return out, boot_crashed, bool(bytes(nes.save())[0])
 
 
-def lean_run(rom_path, pads_path, out_path):
+def lean_run(rom_path, pads_path, out_path, model=None):
     pads = open(pads_path, 'rb').read()
-    r = subprocess.run([EXE, 'cover', rom_path, pads_path, out_path],
+    model = MODEL if model is None else model
+    exe = [EXE, 'cover'] if model == 'exact' else [GEN_EXE, 'cover']
+    r = subprocess.run(exe + [rom_path, pads_path, out_path],
                        capture_output=True, text=True)
     if r.returncode != 0:
         return None, None, (r.stdout + r.stderr).strip(), None
@@ -426,6 +434,7 @@ def last_marker(ram):
 
 
 def main():
+    global MODEL
     ap = argparse.ArgumentParser()
     ap.add_argument('--roms', type=int, default=200)
     ap.add_argument('--frames', type=int, default=60)
@@ -433,7 +442,11 @@ def main():
     ap.add_argument('--coverage-only', action='store_true')
     ap.add_argument('--valued', type=int, default=10, help='number of `valued` ROMs in the corpus')
     ap.add_argument('--wild', type=int, default=20, help='number of `wild` (RAM-execution) ROMs')
+    ap.add_argument('--model', choices=('exact', 'gen'), default='exact',
+                    help='which Lean model to compare against cynes: the cycle-exact one '
+                         '(`nesmario cover`) or the code-generated one (`gentool cover`)')
     a = ap.parse_args()
+    MODEL = a.model
     os.makedirs(CACHE, exist_ok=True)
     rng = np.random.default_rng(a.seed + 7)
 
@@ -466,13 +479,13 @@ def main():
     failures = []
     wild_failures = []
     markers = {}
-    print(f'corpus: {len(runs)} gate ROMs + {len(wild_runs)} wild ROMs x {a.frames} frames',
-          flush=True)
+    print(f'corpus: {len(runs)} gate ROMs + {len(wild_runs)} wild ROMs x {a.frames} frames '
+          f'(model={MODEL})', flush=True)
     for k, (name, rom) in enumerate(runs + wild_runs):
         is_wild = name.startswith('wild')
         rp = os.path.join(CACHE, f'{name}.nes')
         pp = os.path.join(CACHE, f'{name}.pads')
-        lp = os.path.join(CACHE, f'{name}.ram')
+        lp = os.path.join(CACHE, f'{name}.{MODEL}.ram')
         pads = rng.integers(0, 256, size=a.frames, dtype=np.uint8).tobytes()
         open(pp, 'wb').write(pads)
         open(rp, 'wb').write(rom)
@@ -522,7 +535,7 @@ def main():
         rom = gen_jam_rom(opc)
         rp = os.path.join(CACHE, f'{name}.nes')
         pp = os.path.join(CACHE, f'{name}.pads')
-        lp = os.path.join(CACHE, f'{name}.ram')
+        lp = os.path.join(CACHE, f'{name}.{MODEL}.ram')
         pads = bytes(10)
         open(pp, 'wb').write(pads)
         open(rp, 'wb').write(rom)
@@ -550,7 +563,8 @@ def main():
     for row in range(32):
         print(' '.join(f'{o:02X}:{total_hits[o]:>7d}' for o in range(row * 8, row * 8 + 8)))
 
-    with open(os.path.join(CACHE, 'report.txt'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(CACHE, f'report_{MODEL}.txt'), 'w', encoding='utf-8') as f:
+        f.write(f'model {MODEL}\n')
         f.write(f'gate corpus {len(runs)} ROMs x {a.frames} frames, seed {a.seed}\n')
         f.write(f'gate failures: {len(failures)}\n')
         for fl in failures:
@@ -568,7 +582,7 @@ def main():
           f'RAM-identical')
     print(f'{"PASS" if not failures and not missing else "FAIL"}: '
           f'{len(failures)} gate failures ({len(runs)} ROMs), {len(missing)} opcodes uncovered; '
-          f'report in {os.path.join(CACHE, "report.txt")}')
+          f'report in {os.path.join(CACHE, f"report_{MODEL}.txt")}')
     return 0 if not failures and not missing else 1
 
 

@@ -178,13 +178,9 @@ def op_13 (s : St) : St :=
   let s := rdA s (p + 1).toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_SLO s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_SLO s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_SLO s
 
 /-- opcode 0x14: NOP zxr -/
 def op_14 (s : St) : St :=
@@ -256,13 +252,9 @@ def op_1B (s : St) : St :=
   let tr := lo.toUInt16 + s.y.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_SLO s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_SLO s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_SLO s
 
 /-- opcode 0x1c: NOP axr -/
 def op_1C (s : St) : St :=
@@ -304,13 +296,9 @@ def op_1E (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_ASL s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_ASL s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_ASL s
 
 /-- opcode 0x1f: SLO axm -/
 def op_1F (s : St) : St :=
@@ -320,13 +308,9 @@ def op_1F (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_SLO s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_SLO s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_SLO s
 
 /-- opcode 0x20: JSR abw -/
 def op_20 (s : St) : St :=
@@ -491,13 +475,9 @@ def op_33 (s : St) : St :=
   let s := rdA s (p + 1).toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_RLA s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_RLA s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_RLA s
 
 /-- opcode 0x34: NOP zxr -/
 def op_34 (s : St) : St :=
@@ -569,13 +549,9 @@ def op_3B (s : St) : St :=
   let tr := lo.toUInt16 + s.y.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_RLA s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_RLA s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_RLA s
 
 /-- opcode 0x3c: NOP axr -/
 def op_3C (s : St) : St :=
@@ -617,13 +593,9 @@ def op_3E (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_ROL s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_ROL s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_ROL s
 
 /-- opcode 0x3f: RLA axm -/
 def op_3F (s : St) : St :=
@@ -633,13 +605,9 @@ def op_3F (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_RLA s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_RLA s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_RLA s
 
 /-- opcode 0x40: RTI imp -/
 def op_40 (s : St) : St :=
@@ -800,13 +768,9 @@ def op_53 (s : St) : St :=
   let s := rdA s (p + 1).toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_SRE s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_SRE s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_SRE s
 
 /-- opcode 0x54: NOP zxr -/
 def op_54 (s : St) : St :=
@@ -878,13 +842,9 @@ def op_5B (s : St) : St :=
   let tr := lo.toUInt16 + s.y.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_SRE s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_SRE s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_SRE s
 
 /-- opcode 0x5c: NOP axr -/
 def op_5C (s : St) : St :=
@@ -926,13 +886,9 @@ def op_5E (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_LSR s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_LSR s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_LSR s
 
 /-- opcode 0x5f: SRE axm -/
 def op_5F (s : St) : St :=
@@ -942,13 +898,9 @@ def op_5F (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_SRE s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_SRE s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_SRE s
 
 /-- opcode 0x60: RTS imp -/
 def op_60 (s : St) : St :=
@@ -1113,13 +1065,9 @@ def op_73 (s : St) : St :=
   let s := rdA s (p + 1).toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_RRA s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_RRA s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_RRA s
 
 /-- opcode 0x74: NOP zxr -/
 def op_74 (s : St) : St :=
@@ -1191,13 +1139,9 @@ def op_7B (s : St) : St :=
   let tr := lo.toUInt16 + s.y.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_RRA s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_RRA s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_RRA s
 
 /-- opcode 0x7c: NOP axr -/
 def op_7C (s : St) : St :=
@@ -1239,13 +1183,9 @@ def op_7E (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_ROR s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_ROR s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_ROR s
 
 /-- opcode 0x7f: RRA axm -/
 def op_7F (s : St) : St :=
@@ -1255,13 +1195,9 @@ def op_7F (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_RRA s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_RRA s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_RRA s
 
 /-- opcode 0x80: NOP imm -/
 def op_80 (s : St) : St :=
@@ -2021,13 +1957,9 @@ def op_D3 (s : St) : St :=
   let s := rdA s (p + 1).toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_DCP s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_DCP s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_DCP s
 
 /-- opcode 0xd4: NOP zxr -/
 def op_D4 (s : St) : St :=
@@ -2099,13 +2031,9 @@ def op_DB (s : St) : St :=
   let tr := lo.toUInt16 + s.y.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_DCP s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_DCP s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_DCP s
 
 /-- opcode 0xdc: NOP axr -/
 def op_DC (s : St) : St :=
@@ -2147,13 +2075,9 @@ def op_DE (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_DEC s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_DEC s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_DEC s
 
 /-- opcode 0xdf: DCP axm -/
 def op_DF (s : St) : St :=
@@ -2163,13 +2087,9 @@ def op_DF (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_DCP s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_DCP s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_DCP s
 
 /-- opcode 0xe0: CPX imm -/
 def op_E0 (s : St) : St :=
@@ -2331,13 +2251,9 @@ def op_F3 (s : St) : St :=
   let s := rdA s (p + 1).toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_ISC s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_ISC s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_ISC s
 
 /-- opcode 0xf4: NOP zxr -/
 def op_F4 (s : St) : St :=
@@ -2409,13 +2325,9 @@ def op_FB (s : St) : St :=
   let tr := lo.toUInt16 + s.y.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_ISC s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_ISC s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_ISC s
 
 /-- opcode 0xfc: NOP axr -/
 def op_FC (s : St) : St :=
@@ -2457,13 +2369,9 @@ def op_FE (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_INC s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_INC s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_INC s
 
 /-- opcode 0xff: ISC axm -/
 def op_FF (s : St) : St :=
@@ -2473,13 +2381,9 @@ def op_FF (s : St) : St :=
   let tr := lo.toUInt16 + s.x.toUInt16
   let ta := (tr &&& (0xFF : UInt16)) ||| (s.rm.toUInt16 <<< 8)
   let s := rdA s ta
-  if tr &&& 0xFF00 != 0 then
-    let s := { s with ta := ta + 0x100 }
-    e_ISC s
-  else
-    let s := { s with ta := ta }
-    let s := rdA s s.ta
-    e_ISC s
+  let s := if tr &&& 0xFF00 != 0 then { s with ta := ta + 0x100 } else { s with ta := ta }
+  let s := rdA s s.ta
+  e_ISC s
 
 /-- Decode + execute one opcode byte. -/
 def dispatch (opc : UInt8) (s : St) : St :=
