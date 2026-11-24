@@ -350,3 +350,25 @@ per declaration.  Result: `roomEntryX24_eq`, `axeTouchX24_eq`, `gap_eq`, `movie_
 other lemma depends on `[propext, Quot.sound]` and `isAxeEnd_imp_isAxe`,
 `ReachesAxeEndWithin.toLoose`, `AxeOptimalFrom.strict` on `[propext]` only.  No `sorry`, no new
 `axiom`, no `native_decide`.
+
+## 8. Correction + horizontal reduction of the final approach (lead, after B1)
+
+* **The touch frame is limited by x, not by the jump.** `tools/endstate/axe_poke.py` pokes the TAS state before
+  frame F and steps once with the TAS pad. X sweep: the first poke that touches the axe needs
+  `dx = 7, 4, 2, 0` at F = 17863, 17864, 17865, 17866, i.e. x after the step ≥ `$C4` (196) in page 18. Y sweep:
+  at F = 17864/17865 **no** y value in `$20..$BF` touches; at 17866 every y in `$5C..$6B` does. So the earlier
+  remark "Mario is past the axe column at 17863 and the jump height decides" was **wrong**: the binding
+  constraint is `x24 ≥ 18·65536 + 196·256 = 1229824` (with y in a wide window and `Y_Speed ≥ 0`).
+* Hence "fastest finish from the final-room entry" is (up to the y-window side condition) a **1-D horizontal
+  reachability problem**: entry `x24 = 1062912` (frame 17588, speed 0) → `1229824`, gap 166912.
+  | per-frame speed model | frames |
+  |---|---|
+  | cap 40 only (proven, `finalRoom_frames_ge`, older threshold 189) | 258 |
+  | capped ramp, ≤ 2 speed units/frame (proven `accel_step`) | 271 |
+  | ROM friction adders, unproven envelope: 304/256 while speed < 25, 456/256 above | 277 |
+  | TAS | 278 |
+  The envelope leads the TAS by at most 480 x24 (0.75 frame at top speed) on any frame. Closing the
+  271 → 278 gap is a precise Lean target: an acceleration lemma that depends on the state (`FrictionData`
+  `$B447 = e4 98 d0`, index from Player_State / RunningTimer / RunningSpeed / `XSpeedAbsolute ≥ $19/$21`,
+  doubling when `PlayerFacingDir ≠ Player_MovingDir` (`$B57F`), L+R gives facing 3), proven over a small
+  abstract state, then an exhaustive search over that abstract state with x24 dominance.
