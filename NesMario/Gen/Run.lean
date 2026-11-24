@@ -56,7 +56,7 @@ def reset (s : St) : St :=
                     fgLarge := false, nmiEnable := false, gray := false, bgLeft := false,
                     fgLeft := false, bgOn := false, fgOn := false, emph := 0, w := false,
                     t := 0, v := 0, fineX := 0, wrDelay := 0, rdDelay := 0, buf := 0,
-                    apuLatch := false }
+                    oddLatch := false, apuLatch := false }
   let s := wrRaw s 0x4015 0
   let s := wrRaw s 0x4017 0
   dummies s 8
@@ -74,6 +74,26 @@ def boot (rom : ByteArray) : Except String St := do
   let s ← power rom
   return reset (step 0 s)
 
+/-- The byte `pc` would fetch, without any timing side effect (`CPU::read_cpu`). Only used for
+opcode-coverage counting in `gentool cover` (`tools/ace_fuzz.py --model gen`). -/
+def peek (s : St) (a : UInt16) : UInt8 :=
+  if a < 0x2000 then s.ram.get! (a &&& 0x7FF).toNat
+  else if a >= 0x8000 then s.prg.get! (a - 0x8000).toNat
+  else if a >= 0x6000 then s.prgRam.get! (a - 0x6000).toNat
+  else 0
+
+/-- `NesMario.stepTrace`'s counterpart: one frame plus per-opcode-byte execution counts. -/
+def stepTrace (pad : UInt8) (s0 : St) (hits : Array Nat) : St × Array Nat := Id.run do
+  let mut s := { s0 with pad1 := pad }
+  let mut hits := hits
+  for _ in [0:200000] do
+    if s.frameReady then return ({ s with frameReady := false }, hits)
+    if s.frozen then return (s, hits)
+    let opc := peek s s.pc
+    hits := hits.set! opc.toNat (hits[opc.toNat]! + 1)
+    s := cpuTick s
+  return (s.setFault "stepTrace: out of fuel", hits)
+
 
 /-! ## Frame-boundary snapshots (for the fuzz harness)
 
@@ -86,7 +106,7 @@ buffer between the two models would alias their RAM.
 def dup (b : ByteArray) : ByteArray := ByteArray.mk (b.data.map id)
 
 def absG (s : St) : NesMario.GameState := {
-  ram := s.ram, oam := s.oam, vram := s.vram, pal := s.pal
+  ram := s.ram, oam := s.oam, vram := s.vram, prgRam := s.prgRam, pal := s.pal
   a := s.a, x := s.x, y := s.y, s := s.s, p := s.p, pc := s.pc
   nmiLine := s.nmiLine, nmiEdge := s.nmiEdge, nmiDelay := s.nmiDelay, nmiShould := s.nmiShould
   openBus := s.openBus, sh1 := s.sh1, sh2 := s.sh2, apuLatch := s.apuLatch
@@ -104,7 +124,7 @@ def concretizeG (rom : ByteArray) (g : NesMario.GameState) : Except String St :=
   let s ← power rom
   return {
     s with
-    ram := dup g.ram, oam := dup g.oam, vram := dup g.vram, pal := dup g.pal
+    ram := dup g.ram, oam := dup g.oam, vram := dup g.vram, prgRam := dup g.prgRam, pal := dup g.pal
     a := g.a, x := g.x, y := g.y, s := g.s, p := g.p, pc := g.pc
     nmiLine := g.nmiLine, nmiEdge := g.nmiEdge, nmiDelay := g.nmiDelay
     nmiShould := g.nmiShould, openBus := g.openBus, sh1 := g.sh1, sh2 := g.sh2
