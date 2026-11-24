@@ -10,6 +10,23 @@ User definitions (2026-11, m01156/m01177/m01227) plus measurements. This note fi
 | **SDA/speedrun.com RTA** | frame "400" appears top-right after selecting 1P (1-1) | frame all sprites become invisible after Mario touches the axe in 8-4 | L+R **banned** | Maru 4:54.265 = "RTA-rules TAS" limit (hidary note, https://note.com/hidary_peer/n/nefee70cd4a46) |
 | **This project's objective ("RTA timing + L+R, otherwise unrestricted")** | first frame `OperMode=1 ∧ OperMode_Task=3 ∧ GameEngineSubroutine=8` in 1-1 (movie frame 195) | first frame `OperMode=2` (axe touched; movie frame 17866) | any pad byte incl. L+R | 17671 frames = 4:54.032 (17671 / 60.0988 = 294.032 s). The user's framing: 4:54.032 is RTA-*timed* but not RTA-*legal* (L+R). |
 
+Input caveats (user, m01246): **U+D is allowed** (like L+R; no community knowledge of what it achieves), and
+**sub-frame input changes are allowed** (several controller states within one frame, as used by ACE setups that poll
+the pad every few CPU cycles). Both controllers may be used. So the input alphabet is: any (P1, P2) byte pair, as an
+arbitrary function of CPU cycle.
+
+What sub-frame inputs mean for the stock game (no ACE): SMB reads the pads once per NMI, `ReadJoypads $8E5C`
+(`sta JOY1` #1 then #0 at `$8E63`, then 8 × `lda JOY1,x` per pad at `$8E6D`). The shift register is loaded from the
+buttons when the strobe goes low (cynes `write_cpu $4016`: `if !(v&1)` copy status into the shifters; our
+`NesMario/Cpu.lean:42`), and the 8 reads only shift. Hence, as long as the code only strobes once per frame, the frame's
+behaviour depends on the controller only through its state at that one strobe cycle, and a per-frame pad byte is
+complete. (Formal version, TODO: the step function with a cycle-indexed input stream equals `step (input at strobe
+cycle)` whenever exactly one $4016 0-write occurs in the frame.) Sub-frame inputs matter only for code that strobes
+or reads `$4016` more than once — i.e. ACE payloads, or a wild jump into `ReadJoypads`. Modelling needed for ACE:
+`Nes.step` with a pad stream indexed by CPU cycle (`cyc`); note cynes itself only takes one pad per `step`.
+`SavedJoypad2Bits $06FD` is read only at `$824A` (title start) and `$848A` (world-8 B press for world select), so P2
+has no gameplay effect without ACE.
+
 Consequences:
 * **Title-screen waiting is free.** It is outside the timed window but changes the RNG (`PseudoRandomBitReg $07A7-$07AD`).
   Measured (cynes, prefix `k` zero frames before the movie): the control frame moves in steps of 21 (k=1..21 → ctl 216,
