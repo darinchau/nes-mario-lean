@@ -56,16 +56,24 @@ def writeCpu (n : Nes) (a : UInt16) (v : UInt8) : Nes :=
 
 @[inline] def rawDummy (n : Nes) : Nes := poll (Ppu.tick (ppu3pre (apuTick n)))
 
-/-- `APU::perform_pending_dma`: 1-2 alignment cycles + 256 read/write pairs. -/
-def dma (n : Nes) : Nes := Id.run do
-  let mut n := { n with dmaPending := false }
-  if !n.apuLatch then n := rawDummy n
-  n := rawDummy n
-  let base := n.dmaPage.toUInt16 <<< 8
-  for i in [0:256] do
+/-- The 256 OAM `read`/`write` pairs of a DMA, as an explicit recursion on a fuel argument.
+
+(`Id.run do … for i in [0:256]` has *no* equation lemmas, which blocks every proof about `dma`;
+see `NesMario/Proofs/Cong.lean`.  The fuel is always `256` at the call site, and `i` counts
+`0, 1, …, 255` exactly as the `for` loop did, so this is behaviour-identical — pinned by
+`python tools/difftest.py` on the full TAS, which performs an OAM DMA on every frame.) -/
+def dmaLoop (base : UInt16) (i : Nat) : Nat → Nes → Nes
+  | 0, n => n
+  | fuel + 1, n =>
     let (n', v) := rawRead n (base + i.toUInt16)
-    n := rawWrite n' 0x2004 v
-  return n
+    dmaLoop base (i + 1) fuel (rawWrite n' 0x2004 v)
+
+/-- `APU::perform_pending_dma`: 1-2 alignment cycles + 256 read/write pairs. -/
+def dma (n : Nes) : Nes :=
+  let n := { n with dmaPending := false }
+  let n := if !n.apuLatch then rawDummy n else n
+  let n := rawDummy n
+  dmaLoop (n.dmaPage.toUInt16 <<< 8) 0 256 n
 
 /-- `NES::read`. -/
 @[inline] def busRead (n : Nes) (a : UInt16) : Nes × UInt8 :=
