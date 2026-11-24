@@ -1,5 +1,6 @@
 import NesMario.Bounds.Physics
 import NesMario.Bounds.Level
+import NesMario.Bounds.Route
 
 /-!
   `NesMario/Bounds/Accel.lean` — the **acceleration lemma** and the resulting **ramp bound**
@@ -26,11 +27,14 @@ import NesMario.Bounds.Level
   * `ramp_weaker_than_flat` / `rampTotal_eq` — on the S2 route the ramp bound is **smaller** than
     the flat `⌈256·D/640⌉` bound for every leg, and `2287` against `routeBound = 11192`.
 
-  ## Why it does not replace the flat bounds
+  ## Why the *uncapped* ramp does not replace the flat bounds, and what does
 
-  `ramp_weaker_than_flat` is the point of the last section: replacing `legBound` by the ramp
-  bound would drop the composed bound from `11192` to `2287`.  The acceleration constraint is
-  *not* the binding constraint of a distance-only relaxation; see `notes/48-accel-bound.md` §4.
+  `ramp_weaker_than_flat` is the point of that section: the uncapped ramp grows quadratically
+  (it ignores the game's own `MaxRightXSpdData` cap), so replacing `legBound` by it would drop
+  the composed bound from `11192` to `2287`.  Capping the ramp at `40` — a *theorem*,
+  `spdR_le_40` — repairs this: `rampLegC_ge_flat` shows every leg's capped-ramp count is at
+  least the flat count, `routeBoundRamp_eq` gives `11333` (+141) and
+  `routeBoundRampFrozen_eq` `11717`.  See `notes/48-accel-bound.md` §3-§5.
 -/
 
 namespace NesMario.Bounds
@@ -349,5 +353,228 @@ theorem rampTotal_eq : (route.map rampLeg).sum = 2287 := by decide
 set_option maxRecDepth 1000000 in
 /-- The composed bound these lemmas *cannot* improve: `11192`, the flat-bound total. -/
 theorem flatTotal_eq : routeBound = 11192 := by decide
+
+/-! ## The *capped* ramp (the useful form of the acceleration lemma)
+
+`rampSpeed`/`rampSum` above ignore the game's own speed cap, so their sums grow quadratically
+and the resulting frame count is *smaller* than the flat one (`rampTotal_eq`: `2287 < 11192`).
+Capping the ramp at the `MaxRightXSpdData` walk cap `40` (which is exactly `spdR_le_40`, i.e. a
+theorem, not an assumption) makes the ramp grow linearly after `20` frames and the bound becomes
+strictly *stronger* than the flat one: the forced 20-frame spin-up is visible in the total. -/
+
+/-- Speed cap of the rightward projection, `MaxRightXSpdData[0] = $28 = 40`. -/
+def spdCap : Nat := 40
+
+theorem spd_le_cap (b : Nat) : spdR b ≤ spdCap := spdR_le_40 b
+
+/-- Ramp speed with the game's own cap. -/
+def rampSpeedC (v0 a i : Nat) : Nat := Nat.min (v0 + a * i) spdCap
+
+/-- Sum of the capped ramp speed over frames `1..n` (recursive, no division). -/
+def rampSumC (v0 a : Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => rampSumC v0 a n + rampSpeedC v0 a (n + 1)
+
+/-- Distance (subpixels) `n` frames can cover under the capped ramp. -/
+def rampDistC (v0 a n : Nat) : Nat := 16 * rampSumC v0 a n
+
+theorem rampSpeedC_succ (v0 a i : Nat) :
+    rampSpeedC v0 a (i + 1) = Nat.min (rampSpeedC v0 a i + a) spdCap := by
+  have hmul : v0 + a * (i + 1) = v0 + a * i + a := by
+    rw [Nat.mul_succ]; omega
+  unfold rampSpeedC
+  rw [hmul]
+  simp only [Nat.min_def]
+  split
+  all_goals (try split)
+  all_goals (try split)
+  all_goals omega
+
+theorem rampSpeedC_zero (v0 a : Nat) : rampSpeedC v0 a 0 = Nat.min v0 spdCap := by
+  unfold rampSpeedC; rw [Nat.mul_zero, Nat.add_zero]
+
+/-- **`speed_le_rampC`** — a per-frame speed increment of at most `a`, together with the game's
+own cap `40`, forces the speed to stay inside the capped ramp. -/
+theorem speed_le_rampC (spd : Nat → Nat) (v0 a : Nat) (h0 : spd 0 ≤ v0)
+    (hstep : ∀ i, spd (i + 1) ≤ spd i + a) (hcap : ∀ i, spd i ≤ spdCap) :
+    ∀ n, spd n ≤ rampSpeedC v0 a n := by
+  intro n
+  induction n with
+  | zero =>
+    rw [rampSpeedC_zero]
+    exact Nat.le_min.mpr ⟨h0, hcap 0⟩
+  | succ k ih =>
+    rw [rampSpeedC_succ]
+    refine Nat.le_min.mpr ⟨?_, hcap (k + 1)⟩
+    have h1 := hstep k
+    omega
+
+/-- **`dist_le_rampC`** — the same for the distance: `n` frames cover at most `rampDistC`. -/
+theorem dist_le_rampC (pos : Nat → Nat) (spd : Nat → Nat) (v0 a : Nat) (h0 : spd 0 ≤ v0)
+    (hstep : ∀ i, spd (i + 1) ≤ spd i + a) (hcap : ∀ i, spd i ≤ spdCap)
+    (hadv : ∀ i, pos (i + 1) ≤ pos i + 16 * spd (i + 1)) :
+    ∀ n, pos n ≤ pos 0 + rampDistC v0 a n := by
+  intro n
+  induction n with
+  | zero => simp [rampDistC]
+  | succ k ih =>
+    have hspd : spd (k + 1) ≤ rampSpeedC v0 a (k + 1) :=
+      speed_le_rampC spd v0 a h0 hstep hcap (k + 1)
+    have h1 := hadv k
+    have h2 : rampDistC v0 a (k + 1) = rampDistC v0 a k + 16 * rampSpeedC v0 a (k + 1) := by
+      show 16 * rampSumC v0 a (k + 1) = 16 * rampSumC v0 a k + 16 * rampSpeedC v0 a (k + 1)
+      rw [rampSumC, Nat.mul_add]
+    have h3 : 16 * spd (k + 1) ≤ 16 * rampSpeedC v0 a (k + 1) := Nat.mul_le_mul_left 16 hspd
+    omega
+
+/-- Least `m ≥ m₀` with `256 D ≤ rampDistC v0 a m`, by bounded search. -/
+def rampBoundCFuel : Nat → Nat → Nat → Nat → Nat → Nat
+  | 0, _, _, _, m => m
+  | fuel + 1, v0, a, D, m =>
+    if 256 * D ≤ rampDistC v0 a m then m else rampBoundCFuel fuel v0 a D (m + 1)
+
+/-- The capped-ramp frame count for distance `D` (px) from entrance speed `v0`. -/
+def rampBoundC (v0 a D : Nat) : Nat := rampBoundCFuel (D + 2) v0 a D 0
+
+theorem rampSumC_mono (v0 a : Nat) : ∀ m n, m ≤ n → rampSumC v0 a m ≤ rampSumC v0 a n := by
+  intro m n h
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+  clear h
+  induction k with
+  | zero => simp
+  | succ j ih =>
+    rw [Nat.add_succ]
+    refine Nat.le_trans ih ?_
+    show rampSumC v0 a (m + j) ≤ rampSumC v0 a (m + j) + rampSpeedC v0 a (m + j + 1)
+    omega
+
+theorem rampDistC_mono (v0 a : Nat) {m n : Nat} (h : m ≤ n) :
+    rampDistC v0 a m ≤ rampDistC v0 a n :=
+  Nat.mul_le_mul_left 16 (rampSumC_mono v0 a m n h)
+
+/-- The bounded search never returns more than `m + fuel`. -/
+theorem rampBoundCFuel_le (fuel v0 a D m : Nat) :
+    rampBoundCFuel fuel v0 a D m ≤ m + fuel := by
+  induction fuel generalizing m with
+  | zero => show m ≤ m + 0; omega
+  | succ f ih =>
+    show (if 256 * D ≤ rampDistC v0 a m then m else rampBoundCFuel f v0 a D (m + 1)) ≤ m + (f + 1)
+    split
+    · omega
+    · have := ih (m + 1); omega
+
+/-- `rampBoundC` never exceeds `D + 2`. -/
+theorem rampBoundC_le_fuel (v0 a D : Nat) : rampBoundC v0 a D ≤ D + 2 := by
+  have := rampBoundCFuel_le (D + 2) v0 a D 0
+  simpa [rampBoundC] using this
+
+theorem rampBoundCFuel_min (fuel v0 a D n : Nat) :
+    ∀ m, m ≤ n → 256 * D ≤ rampDistC v0 a n → n - m < fuel →
+      rampBoundCFuel fuel v0 a D m ≤ n := by
+  induction fuel with
+  | zero => intro m _ _ hf; omega
+  | succ f ih =>
+    intro m hmn hcov hf
+    show (if 256 * D ≤ rampDistC v0 a m then m else rampBoundCFuel f v0 a D (m + 1)) ≤ n
+    split
+    · omega
+    · rename_i hlt
+      have hmn' : m < n := by
+        rcases Nat.lt_or_ge m n with h | h
+        · exact h
+        · exfalso
+          have := rampDistC_mono v0 a h
+          omega
+      exact ih (m + 1) (by omega) hcov (by omega)
+
+/-- **`rampBoundC_le`** — the capped-ramp frame count is a lower bound on any run that covers
+`D` pixels while obeying the acceleration lemma and the speed cap.  No side condition: if the
+run is longer than `D + 1` frames the bound is trivial (the search never exceeds `D + 2`). -/
+theorem rampBoundC_le (v0 a D n : Nat) (hcov : 256 * D ≤ rampDistC v0 a n) :
+    rampBoundC v0 a D ≤ n := by
+  rcases Nat.lt_or_ge n (D + 2) with hn | hn
+  · exact rampBoundCFuel_min (D + 2) v0 a D n 0 (Nat.zero_le n) hcov (by omega)
+  · exact Nat.le_trans (rampBoundC_le_fuel v0 a D) (by omega)
+
+/-! ## The ramp bound on the route -/
+
+/-- Capped-ramp frame count of a route leg, from a standing start (`v0 = 0`, `a = 2`). -/
+def rampLegC (l : Leg) : Nat := rampBoundC 0 2 (legD l)
+
+/-- Per-leg bound taking the better of the flat and the capped-ramp bound. -/
+def legBoundRamp (l : Leg) : Nat := Nat.max (legBound l) (rampLegC l)
+
+/-- Per-leg bound with the pipe-timer rung. -/
+def legBoundRampFrozen (l : Leg) : Nat := legBoundRamp l + l.frozen
+
+/-- Composed bound: capped ramp on every leg. -/
+def routeBoundRamp : Nat := (route.map legBoundRamp).sum
+
+/-- Composed bound: capped ramp on every leg plus the pipe-timer rungs. -/
+def routeBoundRampFrozen : Nat := (route.map legBoundRampFrozen).sum
+
+set_option maxRecDepth 1000000 in
+/-- The capped ramp is never weaker than the flat bound on this route. -/
+theorem rampLegC_ge_flat :
+    (route.map fun l => decide (legBound l ≤ rampLegC l)).all id = true := by decide
+
+set_option maxRecDepth 1000000 in
+/-- The per-leg ramp counts: `D`, flat bound, capped-ramp bound. -/
+theorem rampLegC_table :
+    (route.map fun l => (legD l, legBound l, rampLegC l)) =
+      [(856, 343, 352), (168, 68, 77), (536, 215, 224), (104, 42, 52), (2792, 1117, 1127),
+       (3544, 1418, 1428), (104, 42, 52), (1288, 516, 525), (888, 356, 365), (5960, 2384, 2394),
+       (3400, 1360, 1370), (3368, 1348, 1357), (3336, 1335, 1344), (968, 388, 397),
+       (648, 260, 269)] := by decide
+
+set_option maxRecDepth 1000000 in
+theorem routeBoundRamp_eq : routeBoundRamp = 11333 := by decide
+
+set_option maxRecDepth 1000000 in
+theorem routeBoundRampFrozen_eq : routeBoundRampFrozen = 11717 := by decide
+
+/-- **`routeLowerBoundRamp`** — the composed route lower bound using the acceleration lemma on
+every leg.  `spd l k` is the rightward speed projection (`spdR` of `Player_X_Speed`) at frame
+`k` of leg `l`; `hstep` is `accel_step_pad`, `hcap` is `spdR_le_40`, and `hadv` is the exact
+24-bit position update (`movePos`).  `hadv` is stated for *all* `k` (the caller extends the
+trajectory past `n l` arbitrarily, e.g. constantly), so frozen pipe frames are simply frames on
+which the position happens not to advance. -/
+theorem routeLowerBoundRamp (K : Nat) (n : Leg → Nat) (p : Leg → Nat → Nat)
+    (spd : Leg → Nat → Nat)
+    (hspd0 : ∀ l, l ∈ route → spd l 0 ≤ 0)
+    (hstep : ∀ l, l ∈ route → ∀ k, spd l (k + 1) ≤ spd l k + 2)
+    (hcap : ∀ l, l ∈ route → ∀ k, spd l k ≤ spdCap)
+    (hadv : ∀ l, l ∈ route → ∀ k, p l (k + 1) ≤ p l k + 16 * spd l (k + 1))
+    (hcover : ∀ l, l ∈ route → p l 0 + legD l * 256 ≤ p l (n l))
+    (hK : K = (route.map n).sum) : routeBoundRamp ≤ K := by
+  have hleg : ∀ l, l ∈ route → legBoundRamp l ≤ n l := by
+    intro l hl
+    have hflat : legBound l ≤ n l := by
+      have := frames_ge_of_advance (p l) (n l) (legD l * 256)
+        (fun k _ => by
+          have h1 := hadv l hl k
+          have h2 : 16 * spd l (k + 1) ≤ 640 := by
+            have h := hcap l hl (k + 1)
+            unfold spdCap at h
+            omega
+          omega)
+        (hcover l hl)
+      simpa [legBound] using this
+    have hramp : rampLegC l ≤ n l := by
+      have hpos := dist_le_rampC (p l) (spd l) 0 2 (hspd0 l hl) (hstep l hl)
+        (hcap l hl) (hadv l hl) (n l)
+      have hcov : legD l * 256 ≤ rampDistC 0 2 (n l) := by
+        have := hcover l hl
+        omega
+      refine rampBoundC_le 0 2 (legD l) (n l) ?_
+      show 256 * legD l ≤ rampDistC 0 2 (n l)
+      omega
+    have hmax : legBoundRamp l = Nat.max (legBound l) (rampLegC l) := rfl
+    have hml : Nat.max (legBound l) (rampLegC l) ≤ n l := Nat.max_le.mpr ⟨hflat, hramp⟩
+    omega
+  have hsum := sum_bound_gen legBoundRamp route n hleg
+  have hb : (route.map legBoundRamp).sum = 11333 := routeBoundRamp_eq
+  have hb2 : routeBoundRamp = (route.map legBoundRamp).sum := rfl
+  omega
 
 end NesMario.Bounds
