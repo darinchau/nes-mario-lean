@@ -161,18 +161,26 @@ def loadFg (n : Nes) : Nes :=
              fgDp := n.fgDp + 1 }
   | _ => n
 
+/-- One iteration of `update_foreground_shifter`, for shifter window `i`. -/
+@[inline] def updFgOne (n : Nes) (i : Nat) : Nes :=
+  if n.fgPos.get! i > 0 then { n with fgPos := n.fgPos.set! i (n.fgPos.get! i - 1) }
+  else
+    let b0 := n.fgSh.get! (2 * i) <<< 1
+    let b1 := n.fgSh.get! (2 * i + 1) <<< 1
+    { n with fgSh := (n.fgSh.set! (2 * i) b0).set! (2 * i + 1) b1 }
+
 /-- `update_foreground_shifter` (dots 2..256). -/
-def updFg (n : Nes) : Nes := Id.run do
-  if !n.fgOn then return n
-  let mut n := n
-  for i in [0:n.fgCountNext.toNat] do
-    let pos := n.fgPos.get! i
-    if pos > 0 then
-      n := { n with fgPos := n.fgPos.set! i (pos - 1) }
-    else
-      n := { n with fgSh := (n.fgSh.set! (2 * i) (n.fgSh.get! (2 * i) <<< 1)).set! (2 * i + 1)
-                                (n.fgSh.get! (2 * i + 1) <<< 1) }
-  return n
+def updFg (n : Nes) : Nes :=
+  if !n.fgOn then n else (List.range n.fgCountNext.toNat).foldl updFgOne n
+
+/-- The sprite search of `blend_colors`: the first in-range sprite window with an opaque pixel. -/
+def blendGo (n : Nes) : Nat → Nat → Option Nat
+  | _, 0 => none
+  | i, fuel + 1 =>
+    if i >= n.fgCountNext.toNat then none
+    else if n.fgPos.get! i == 0 &&
+        ((n.fgSh.get! (2 * i) &&& 0x80) != 0 || (n.fgSh.get! (2 * i + 1) &&& 0x80) != 0) then some i
+    else blendGo n (i + 1) fuel
 
 /-- Side effect of `blend_colors` on `_status_sprite_zero_hit` (dots 1..256, visible lines). -/
 def blend (n : Nes) : Nes :=
@@ -183,16 +191,7 @@ def blend (n : Nes) : Nes :=
   let m : UInt16 := 0x8000 >>> n.fineX.toUInt16
   let bgOpaque := (n.bs0 &&& m) != 0 || (n.bs1 &&& m) != 0
   if !bgOpaque then n else
-  -- first sprite with position 0 and an opaque pixel
-  let rec go (i : Nat) (fuel : Nat) : Option Nat :=
-    match fuel with
-    | 0 => none
-    | fuel + 1 =>
-      if i >= n.fgCountNext.toNat then none
-      else if n.fgPos.get! i == 0 &&
-          ((n.fgSh.get! (2 * i) &&& 0x80) != 0 || (n.fgSh.get! (2 * i + 1) &&& 0x80) != 0) then some i
-      else go (i + 1) fuel
-  match go 0 8 with
+  match blendGo n 0 8 with
   | some 0 => if x != 256 then { n with zeroHit := true } else n
   | _ => n
 
@@ -204,56 +203,73 @@ def decayStep (n : Nes) : Nes :=
   if n.dc2 > 0 then
     let d := n.dc2 - 1; { n with dc2 := d, decay := if d == 0 then n.decay &&& 0xE0 else n.decay } else n
 
-/-- `PPU::tick`: advance one dot. -/
-def tick (n : Nes) : Nes := Id.run do
-  let mut n := n
-  if n.dx > 339 then
-    n := { n with dx := 0, dy := n.dy + 1 }
-    if n.dy > 261 then
-      n := decayStep { n with dy := 0, fgCount := 0, oddLatch := !n.oddLatch }
-    n := resetFg n
-    if n.dy == 261 then
-      n := { n with overflow := false, zeroHit := false, fgSh := zeros 0x10 }
-  else
-    n := { n with dx := n.dx + 1 }
-    let x := n.dx
-    let y := n.dy
-    if y < 240 then
-      if x < 257 || (x >= 321 && x < 337) then n := loadBg n
-      if x == 256 then n := incY n
-      else if x == 257 then n := resetX n
-      if x >= 2 && x < 257 then n := updFg n
-      if x < 65 then n := clearFg n
-      else if x < 257 then n := evalFg n
-      else if x < 321 then n := loadFg n
-      if x > 0 && x < 257 then n := blend n
-    else if y == 240 && x == 1 then
-      pure ()
-    else if y == 261 then
-      if x == 1 then n := { n with vblank := false, nmiLine := false }
-      if x < 257 || (x >= 321 && x < 337) then n := loadBg n
-      if x == 256 then n := incY n
-      else if x == 257 then n := resetX n
-      else if x >= 280 && x < 305 then n := resetY n
-      if x > 1 then
-        if x < 257 then n := updFg n
-        else if x < 321 then n := loadFg n
-      if n.rend && x == 339 && n.oddLatch then n := { n with dx := 340 }
-    else if x == 1 && y == 241 then
-      if !n.preventVbl then
-        n := { n with vblank := true, nmiLine := n.nmiLine || n.nmiEnable }
-      n := { n with preventVbl := false, frameReady := true }
-  if n.rendDelayed != n.rend then
-    n := { n with rendDelayed := n.rend }
-    if (n.dy < 240 || n.dy == 261) && !n.rendDelayed && n.dx >= 65 && n.dx <= 256 then
-      n := { n with oamPtr := n.oamPtr + 1 }
-  let r := maskOn n
-  if n.rend != r then n := { n with rend := r }
-  if n.wrDelay > 0 then
-    n := { n with wrDelay := n.wrDelay - 1 }
-    if n.wrDelay == 0 then n := { n with v := n.dv, t := n.dv }
-  if n.rdDelay > 0 then n := { n with rdDelay := n.rdDelay - 1 }
-  return n
+/-- The dot body of a visible line (`dy < 240`), in the order cynes applies it.  `x` is the dot
+number after the increment, i.e. `1 .. 256`. -/
+def dotVisible (n : Nes) : Nes :=
+  let x := n.dx
+  let n := if x < 257 || (x >= 321 && x < 337) then loadBg n else n
+  let n := if x == 256 then incY n else if x == 257 then resetX n else n
+  let n := if x >= 2 && x < 257 then updFg n else n
+  let n := if x < 65 then clearFg n else if x < 257 then evalFg n else if x < 321 then loadFg n else n
+  if x > 0 && x < 257 then blend n else n
+
+/-- The dot body of the pre-render line (`dy = 261`). -/
+def dotPrerender (n : Nes) : Nes :=
+  let x := n.dx
+  let n := if x == 1 then { n with vblank := false, nmiLine := false } else n
+  let n := if x < 257 || (x >= 321 && x < 337) then loadBg n else n
+  let n := if x == 256 then incY n
+           else if x == 257 then resetX n
+           else if x >= 280 && x < 305 then resetY n else n
+  let n := if x > 1 then (if x < 257 then updFg n else if x < 321 then loadFg n else n) else n
+  if n.rend && x == 339 && n.oddLatch then { n with dx := 340 } else n
+
+/-- The PPU tail that runs on every dot: the `rendDelayed`/`rend` edge logic (with its OAM-address
+increment side effect), the write delay (`t`→`v` copy) and the read delay countdown. -/
+def tickCommon (n0 : Nes) : Nes :=
+  let n := if n0.rendDelayed != n0.rend then
+      (let m := { n0 with rendDelayed := n0.rend }
+       if (m.dy < 240 || m.dy == 261) && !m.rendDelayed && m.dx >= 65 && m.dx <= 256 then
+         { m with oamPtr := m.oamPtr + 1 }
+       else m)
+    else n0
+  let n := if n.rend != (maskOn n) then { n with rend := maskOn n } else n
+  let n := if n.wrDelay > 0 then
+      (let m := { n with wrDelay := n.wrDelay - 1 }
+       if m.wrDelay == 0 then { m with v := m.dv, t := m.dv } else m)
+    else n
+  if n.rdDelay > 0 then { n with rdDelay := n.rdDelay - 1 } else n
+
+/-- The line-wrap dot (`dx > 339`): advance the line, run the frame counter / line-start resets. -/
+def tickWrap (n : Nes) : Nes :=
+  let n := { n with dx := 0, dy := n.dy + 1 }
+  let n := if n.dy > 261 then decayStep { n with dy := 0, fgCount := 0, oddLatch := !n.oddLatch } else n
+  let n := resetFg n
+  let n := if n.dy == 261 then { n with overflow := false, zeroHit := false, fgSh := zeros 0x10 } else n
+  tickCommon n
+
+/-- The non-wrap dot: advance `dx`, then dispatch on the line.  The `(241, 1)` branch is the only
+place the frame latch `frameReady` is ever set. -/
+def tickNoWrap (n0 : Nes) : Nes :=
+  let n := { n0 with dx := n0.dx + 1 }
+  let n :=
+    if n.dy < 240 then dotVisible n
+    else if n.dy == 240 && n.dx == 1 then n
+    else if n.dy == 261 then dotPrerender n
+    else if n.dx == 1 && n.dy == 241 then
+      (let m := if !n.preventVbl then { n with vblank := true, nmiLine := n.nmiLine || n.nmiEnable } else n
+       { m with preventVbl := false, frameReady := true })
+    else n
+  tickCommon n
+
+/-- `PPU::tick`: advance one dot.
+
+Split into named sub-functions (`tickWrap`/`tickNoWrap`, `dotVisible`/`dotPrerender`,
+`tickCommon`) purely for provability: the `Id.run do`/`let mut` form of the original has no
+equation lemmas, so nothing can be proved about it.  The step order is cynes' — see the comments on
+the sub-functions — and `lake build` + `python tools/difftest.py` pin the behaviour. -/
+def tick (n : Nes) : Nes :=
+  if n.dx > 339 then tickWrap n else tickNoWrap n
 
 /-- CPU read of PPU register `r` (0..7). -/
 def regRead (n : Nes) (r : UInt16) : Nes × UInt8 :=
