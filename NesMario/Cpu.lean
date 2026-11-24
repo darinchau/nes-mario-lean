@@ -29,8 +29,9 @@ def readCpu (n : Nes) (a : UInt16) : Nes × UInt8 :=
   else if a == 0x4017 then ({ n with sh2 := n.sh2 <<< 1 }, ((n.openBus &&& (0xE0 : UInt8)) ||| (n.sh2 >>> 7) : UInt8))
   else if a == 0x4015 then (n.setFault "read $4015 (APU status not modelled)", n.openBus)
   else if a >= 0x8000 then (n, n.prg.get! (a - 0x8000).toNat)
-  /- `$6000-$7FFF` (PRG-RAM): NROM in cynes has no PRG-RAM, so `Mapper::read_cpu` falls through to
-  `get_open_bus()`. No array is modelled (and nothing is randomised) because none exists. -/
+  else if a >= 0x6000 then (n, n.prgRam.get! (a - 0x6000).toNat)
+  /- `$4020-$5FFF` (expansion) is unmapped in cynes' NROM, so `Mapper::read_cpu` returns
+  `get_open_bus()`. -/
   else (n, n.openBus)
 
 /-- `NES::write_cpu` (no timing). -/
@@ -41,6 +42,7 @@ def writeCpu (n : Nes) (a : UInt16) (v : UInt8) : Nes :=
   else if a == 0x4016 then (if v &&& 1 == 0 then { n with sh1 := n.pad1, sh2 := n.pad2 } else n)
   else if a == 0x4014 then { n with dmaPending := true, dmaPage := v }
   else if a == 0x4015 then (if v &&& 0x10 != 0 then n.setFault "DMC enabled (not modelled)" else n)
+  else if a >= 0x6000 && a < 0x8000 then { n with prgRam := n.prgRam.set! (a - 0x6000).toNat v }
   else n
 
 @[inline] def ppu3pre (n : Nes) : Nes := Ppu.tick (Ppu.tick n)

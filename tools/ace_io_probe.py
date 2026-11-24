@@ -70,8 +70,8 @@ def main():
     for label, opc, addr in PROBES:
         rom = probe_rom(opc, addr, values * 6)
         open(rp, 'wb').write(rom)
-        ref, _ = F.cynes_run(rom, pads, os.path.join(F.CACHE, 'io_cy.nes'))
-        lean, _, _ = F.lean_run(rp, pp, os.path.join(F.CACHE, 'io.ram'))
+        ref, _, _ = F.cynes_run(rom, pads, os.path.join(F.CACHE, 'io_cy.nes'))
+        lean, _, _, _ = F.lean_run(rp, pp, os.path.join(F.CACHE, 'io.ram'))
         if lean is None:
             print(f'{label:28s} LEAN FAULT')
             continue

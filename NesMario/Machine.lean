@@ -1,3 +1,5 @@
+import NesMario.MapperFill
+
 /-!
 # NES machine state (cycle-exact port of the cynes emulator, NROM only)
 
@@ -6,7 +8,9 @@ The whole machine is one flat structure so that Lean's reset/reuse turns every
 see notes/31-cynes-timing-semantics.md. Not modelled (asserted unused by SMB, raise `fault`):
 IRQs/APU frame counter (SMB never clears I), DMC (`$4015` bit 4), `$4015` reads. Unofficial
 opcodes and JAM are modelled exactly as cynes implements them (notes/37-ace-groundwork.md), and
-`$6000-$7FFF` reads return open bus (cynes' NROM mapper has no PRG-RAM). Rendering is reduced to
+`$6000-$7FFF` is the 8 KiB of PRG RAM that cynes' NROM maps read/write there (`NROM::NROM`'s
+`map_bank_cpu_ram(0x18, 8, 0x0, false)`), starting from the wheel's random power-on fill
+(`NesMario/MapperFill.lean`). Rendering is reduced to
 what is observable by the CPU:
 background/sprite pipelines exist only to decide sprite-0 hit and sprite overflow.
 -/
@@ -50,7 +54,10 @@ structure Nes where
   -- memories / bus
   ram : ByteArray := zeros 0x800
   oam : ByteArray := zeros 0x100
-  vram : ByteArray := zeros 0x800
+  /-- PPU name-table VRAM (2 KiB, vertical mirroring), starting from the wheel's power-on fill. -/
+  vram : ByteArray := ntBoot
+  /-- `$6000-$7FFF` PRG RAM (8 KiB), starting from the wheel's power-on fill. -/
+  prgRam : ByteArray := prgRamBoot
   pal : ByteArray := palBoot
   prg : ByteArray
   chr : ByteArray

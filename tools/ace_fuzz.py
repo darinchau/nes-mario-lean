@@ -366,21 +366,29 @@ def gen_jam_rom(opc):
 # --- runners -----------------------------------------------------------------------------
 
 def cynes_run(rom_bytes, pads, path):
+    """-> (ram per frame, boot-frame frozen, frozen at end of the run).
+
+    `nes.has_crashed` is *not* used: the wrapper latches it (`_crashed |= _nes.step(...)`,
+    `src/wrapper.cpp:41`) from the very first `step`, so a ROM whose boot frame executes a JAM
+    (any ROM that runs from uninitialised RAM, e.g. the `wild` family) reports `has_crashed` for
+    the rest of the run even though `nes.reset()` unfroze the CPU. The CPU's `_frozen` flag is in
+    the save state (`0 frozen`, see tools/replay.py), so it is read from there instead: once for
+    the boot frame (before the reset) and once at the end of the run.
+    """
     open(path, 'wb').write(rom_bytes)
     nes = cynes.NES(path)
     st = nes.save()
     st[24] = 0                      # deterministic boot (see tools/replay.py::boot)
     nes.load(st)
     nes.step(1)
+    boot_crashed = bool(bytes(nes.save())[0])
     nes.reset()
     out = np.zeros((len(pads), 0x800), dtype=np.uint8)
-    crashed = False
     for i, p in enumerate(pads):
         nes.controller = int(p)
         nes.step()
-        crashed = crashed or nes.has_crashed
         out[i] = [nes[a] for a in range(0x800)]
-    return out, crashed
+    return out, boot_crashed, bool(bytes(nes.save())[0])
 
 
 def lean_run(rom_path, pads_path, out_path):
@@ -388,17 +396,20 @@ def lean_run(rom_path, pads_path, out_path):
     r = subprocess.run([EXE, 'cover', rom_path, pads_path, out_path],
                        capture_output=True, text=True)
     if r.returncode != 0:
-        return None, None, (r.stdout + r.stderr).strip()
+        return None, None, (r.stdout + r.stderr).strip(), None
     hits = np.zeros(256, dtype=np.int64)
     crashed = None
+    boot_crashed = None
     for line in r.stdout.splitlines():
         parts = line.split()
         if len(parts) == 2 and parts[0].isdigit():
             hits[int(parts[0])] = int(parts[1])
         elif parts[:1] == ['crashed']:
             crashed = parts[1] == '1'
+        elif parts[:1] == ['bootcrashed']:
+            boot_crashed = parts[1] == '1'
     ram = np.frombuffer(open(out_path, 'rb').read(), dtype=np.uint8).reshape(-1, 0x800)
-    return ram, hits, crashed
+    return ram, hits, crashed, boot_crashed
 
 
 def compare(lean, cynes_ram, nframes):
@@ -465,13 +476,13 @@ def main():
         pads = rng.integers(0, 256, size=a.frames, dtype=np.uint8).tobytes()
         open(pp, 'wb').write(pads)
         open(rp, 'wb').write(rom)
-        lean, hits, crashed = lean_run(rp, pp, lp)
+        lean, hits, crashed, boot_crashed = lean_run(rp, pp, lp)
         if lean is None:
             tgt = wild_failures if is_wild else failures
             tgt.append((name, 'lean', crashed))
             print(f'{name}: LEAN FAILURE {crashed}', flush=True)
             continue
-        ref, ref_crashed = cynes_run(rom, pads, rp)
+        ref, ref_boot_crashed, ref_crashed = cynes_run(rom, pads, rp)
         total_hits += hits
         if name.startswith('val'):
             # Marker in every frame on both sides: the unit that retired last, per frame.
@@ -482,6 +493,11 @@ def main():
                 failures.append((name, 'marker', [(i, lm[i], rm[i]) for i in range(len(lm))
                                                  if lm[i] != rm[i]][:4]))
                 print(f'{name}: MARKER MISMATCH {failures[-1][2]}', flush=True)
+        if boot_crashed != ref_boot_crashed:
+            tgt = wild_failures if is_wild else failures
+            tgt.append((name, 'boot freeze', f'lean={boot_crashed} cynes={ref_boot_crashed}'))
+            print(f'{name}: BOOT FREEZE MISMATCH lean={boot_crashed} '
+                  f'cynes={ref_boot_crashed}', flush=True)
         frame, diff = compare(lean, ref, a.frames)
         if frame is not None:
             det = [(hex(x), int(lean[frame][x]), int(ref[frame][x])) for x in diff[:8]]
@@ -510,8 +526,8 @@ def main():
         pads = bytes(10)
         open(pp, 'wb').write(pads)
         open(rp, 'wb').write(rom)
-        lean, hits, crashed = lean_run(rp, pp, lp)
-        ref, ref_crashed = cynes_run(rom, pads, rp)
+        lean, hits, crashed, _ = lean_run(rp, pp, lp)
+        ref, _, ref_crashed = cynes_run(rom, pads, rp)
         ok = lean is not None and crashed == ref_crashed == True            # noqa: E712
         frame, diff = compare(lean, ref, 10) if lean is not None else (None, None)
         jam_results.append((opc, crashed, ref_crashed, frame))
