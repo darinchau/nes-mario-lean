@@ -1,3 +1,5 @@
+import NesMario.Bounds.Accel
+import NesMario.Bounds.EightFour
 import NesMario.Bounds.Level
 import NesMario.Bounds.Physics
 import NesMario.Bounds.Timer
@@ -306,6 +308,39 @@ def levelCanonCmd : IO UInt32 := do
   IO.println s!"BOUND {routeBound} {routeBoundFrozen}"
   return 0
 
+open NesMario.Bounds in
+/-- `eightfour`: print the decoded 8-4 chain (`notes/48` §4) with its breakdown. -/
+def eightFourCmd : IO UInt32 := do
+  IO.println "== 8-4 decoded sections (S5) =="
+  IO.println "  name      spawn  trig    D(px)   D(sub)   cap   bound  tasMax"
+  for s in SEC84 do
+    IO.println s!"  {s.name}  {s.spawn}  {s.trig}  {s.trig - s.spawn}  {secSub s}  {s.cap}  {secBound s}  {s.tasMax}"
+  IO.println s!"  sections total              {secSum}"
+  IO.println s!"  hand-off rungs (measured)   {HANDRUNG} = {HANDRUNG.sum}"
+  IO.println s!"  hand-off rungs (proven)     {HANDRUNG_PROVEN} = {HANDRUNG_PROVEN.sum}"
+  IO.println s!"  eightFourBound              {eightFourBound}"
+  IO.println s!"  eightFourBoundProven        {eightFourBoundProven}"
+  IO.println "== composed bound (notes/48 §5) =="
+  IO.println s!"  notes/44 legs replaced      {legBoundFrozen leg84A} + {legBoundFrozen leg84B} + {legBoundFrozen leg84C}"
+  IO.println s!"  routeBoundFrozen            11576"
+  IO.println s!"  routeBound84 (measured)     {routeBound84}"
+  IO.println s!"  routeBound84Proven          {routeBound84Proven}"
+  IO.println s!"  TAS                         17671"
+  IO.println s!"  gap                          {17671 - routeBound84}"
+  IO.println "== with the capped acceleration ramp (notes/48 §3) =="
+  IO.println "  section   D(px)  flat  ramp"
+  for s in SEC84 do
+    IO.println s!"  {s.name}  {s.trig - s.spawn}  {secBound s}  {secBoundRamp s}"
+  IO.println s!"  secSumRamp                  {secSumRamp}"
+  IO.println s!"  eightFourBoundRamp          {eightFourBoundRamp}"
+  IO.println s!"  eightFourBoundRampProven    {eightFourBoundRampProven}"
+  IO.println s!"  routeBoundRamp              {routeBoundRamp}"
+  IO.println s!"  routeBoundRampFrozen        {routeBoundRampFrozen}"
+  IO.println s!"  routeBoundRamp84            {routeBoundRamp84}"
+  IO.println s!"  routeBoundRamp84Proven      {routeBoundRamp84Proven}"
+  IO.println s!"  gap                         {17671 - routeBoundRamp84}"
+  return 0
+
 end Tools.Bounds
 
 def main (args : List String) : IO UInt32 :=
@@ -315,6 +350,7 @@ def main (args : List String) : IO UInt32 :=
   | ["physgate", r] => Tools.Bounds.physCmd r 20000
   | ["physgate", r, n] => Tools.Bounds.physCmd r n.toNat!
   | ["levelcanon"] => Tools.Bounds.levelCanonCmd
+  | ["eightfour"] => Tools.Bounds.eightFourCmd
   | _ => do
-    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon"
+    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour"
     return 2
