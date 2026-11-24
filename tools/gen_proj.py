@@ -12,7 +12,7 @@ is load-bearing for Part B: the per-opcode proofs (`GenExec.lean`) are one `simp
 a conjunction lets `simp` discharge the goal field by field. With the literal form, `simp`
 rewrites a field of the state literal before pushing the projection inside and the resulting
 *mixed* literal is no longer matched by the structure-literal congruence lemma, so the proof gets
-stuck. See `notes/46-gen-equivalence.md`.
+stuck. See `notes/50-gen-equivalence.md`.
 
 Deliberately **not** related:
   * `cyc`     — the generated model fuses bus-cycle counting (`GenBus.lean`, `cyc3_quiet`);
@@ -23,7 +23,7 @@ Deliberately **not** related:
   * `skip`, `vRep`, `oamStale`, `pz`, `nSkipLine`, `nExactLine`, `nMat`, `oamDirty`, `hznNext`,
     `hznLarge` — counters and caches that exist only in the fast model. `hznNext`/`hznLarge` are
     a *cache of PPU state*, so equivalence also needs them to be consistent: that is one of the
-    line-skip assumptions (`notes/46-gen-equivalence.md` §3).
+    line-skip assumptions (`notes/50-gen-equivalence.md` §3).
 
 Usage:  python tools/gen_proj.py [--check]
 """
@@ -63,7 +63,7 @@ cycle-exact machine state `n` (`NesMario/Nes.lean`) agree on the %d components t
 CPU-visible APU frame counter and DMC, and the whole PPU dot state.
 
 `cyc`, `rm`, `frozen`, `fault` and the fast model's own counters are **not** related — see the
-module doc of `tools/gen_proj.py` and `notes/46-gen-equivalence.md`.
+module doc of `tools/gen_proj.py` and `notes/50-gen-equivalence.md`.
 -/
 
 set_option linter.unusedSimpArgs false

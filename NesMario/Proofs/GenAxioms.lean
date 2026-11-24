@@ -1,6 +1,6 @@
 import NesMario.Proofs.GenExec
 
-/-! Axiom audit for the Part B results (`notes/46-gen-equivalence.md`). -/
+/-! Axiom audit for the Part B results (`notes/50-gen-equivalence.md`). -/
 
 namespace NesMario.Gen
 

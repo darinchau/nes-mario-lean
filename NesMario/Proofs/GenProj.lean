@@ -11,7 +11,7 @@ cycle-exact machine state `n` (`NesMario/Nes.lean`) agree on the 80 components t
 CPU-visible APU frame counter and DMC, and the whole PPU dot state.
 
 `cyc`, `rm`, `frozen`, `fault` and the fast model's own counters are **not** related — see the
-module doc of `tools/gen_proj.py` and `notes/46-gen-equivalence.md`.
+module doc of `tools/gen_proj.py` and `notes/50-gen-equivalence.md`.
 -/
 
 set_option linter.unusedSimpArgs false
