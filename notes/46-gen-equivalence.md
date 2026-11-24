@@ -151,7 +151,15 @@ Empirical evidence that H_skip holds for the workloads exercised:
 | `gentool replay` RAM vs cynes `cynes_ram_17868.npy` | identical (Part A gate G2) |
 | `gentool fuzzmulti … 300` (30 start points × 300 fuzz frames) | 30/30 identical |
 | `python tools/fuzz_gen.py 5` vs cynes | 5/5 identical |
-| `python tools/ace_fuzz.py --model gen --seed 1234 --programs 200` (wild code paths, ACE ROMs) | (see note 39 §G3 and the Part A log) |
+| `python tools/ace_fuzz.py --model gen --seed 1234 --roms 200` (wild code paths, ACE ROMs) | **199/200 gate ROMs identical, 20/20 wild identical, 256/256 opcodes covered**; the one failure `chaos99` diverges at *frame 2* in the stack area (`$0100` 0xA0 vs 0xB0, `$0101` 0xAC vs 0xAA) — a frozen/fault-path divergence (see below) |
+| `tools/bench_gen.sh .cache/pads2200.bin 3` (interleaved min-of-3) | gen 3.294 ms/frame vs exact 14.656 ms/frame = **4.45x** (110.6 ns/cycle) |
+
+The `chaos99` case is the one place where `Gen` and the exact model still disagree, and `Rel`
+explicitly ignores both `frozen` and `fault`: the ROM reaches an emulator-level fault (an IRQ/DMC
+sequence the model cannot represent) and the two models then disagree about *how* they stop
+(`Gen.setFault` sets the CPU fault latch; the exact model also freezes `cpuTick`), leaving one
+stack word different. This is a diagnostics-path difference, not an instruction-semantics one —
+but it is open, and it is the first thing to fix if `Rel` is extended to the fault fields.
 
 ## 5. Reproducing
 
