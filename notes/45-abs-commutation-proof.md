@@ -272,3 +272,118 @@ is a theorem, but its hypothesis is not yet known to hold on reachable states.
   bus/instruction primitives, over `match`es on opcodes and addresses.
 * `UInt16`/`UInt8` arithmetic is a tax: state dot/line facts in `toNat` form or as `if`-equalities
   (`tickWrap_dy`), because `omega` cannot use them and the standard lemmas are not all present.
+
+---
+
+## 8. S6 — the `cyc`/`fault` layer of stage 1 (PARTIAL, with the obstacle characterised)
+
+S6 attacked stage 1 bottom-up: first the *cheapest possible* erasure (`cyc`, `fault` — the two `Nes`
+fields that nothing reads), to get the `M`-level battery machinery working, then the PPU pipeline.
+
+### 8.1 What is proved (`NesMario/Proofs/StepCong.lean`, builds, no `sorry`)
+
+| Item | Status |
+|---|---|
+| `Nes.setJunk n c d` + 82 `@[simp] Nes.setJunk_<field>` projection lemmas | PROVEN |
+| `Junky f := ∀ n c d, f (n.setJunk c d) = (f n).setJunk c d` (plus `JunkyG` for `Nes × α`, `JunkyM` for `StateM Nes`) | definition |
+| `Junky.id`, `Junky.comp`, `Junky.dxPipe` (pipeline reading the incoming `dx`), `Junky.dxComp` (`f n.dx (g n)`) | PROVEN |
+| `junky` tactic: closes `Junky f` for a *single-`if* layer of the model, mechanically | PROVEN to work on 10 definitions |
+| `initX`/`incY`/`resetX`/`resetY`/`clearFg`/`resetFg`/`updFgOne`/`evalFg`/`loadFg`/`blend` (`_j`) | 10 PROVEN |
+| `Ppu.loadBg`, `Ppu.decayStep`, `Ppu.tickCommon`, `Ppu.dotVisible`, `Ppu.dotPrerender`, `Ppu.tickWrap`, `Ppu.tickNoWrap`, `Ppu.tick` | **hypothesis** `PpuDotBodyJunkFree` |
+| the CPU/bus (`rawRead` … `cpuTick`, `stepAux`) `JunkyM` chain | **not started** |
+
+### 8.2 Obstacle 1 — `if`-conditions and `Decidable` instances (solved)
+
+The two sides of a `Junky` goal are `f (n.setJunk c d)` and `(f n).setJunk c d`.  For every `if` the
+first has condition `C (n.setJunk c d)`, the second `C n` — *propositionally* equal, syntactically
+different.  An `ite` carries its `Decidable` instance as an explicit argument, and normalising
+*inside* a condition with `dsimp` leaves the instance behind:
+
+```
+Application type mismatch: The argument
+  instDecidableEqBool (!(n.setJunk c d).rend) true
+has type Decidable ((!(n.setJunk c d).rend) = true)
+but is expected to have type Decidable ((!n.rend) = true)
+```
+and after that `rfl`, `simp` and `split`+`simp_all` all fail (errors `simp made no progress` /
+`not type-correct under the implicit transparency level`).  This is why the S3 recipe
+(`dsimp` + `split`) only ever worked for the shallowest definitions.
+
+**Fix (in the committed `junky` tactic):** never `dsimp` inside a condition.  Normalise with the 82
+`Nes.setJunk_<field>` `simp` lemmas (a `simp only` rewrite *does* fix the instance up), then `split`
+and discharge each branch with `if_pos`/`if_neg`, which are `Decidable`-instance-polymorphic.
+Minimal reproducer that now works but did not before:
+
+```lean
+example (n : Nes) (c : Nat) (d : Option String) (A B : Nes) :
+    (if n.rend then A else B) = (if (n.setJunk c d).rend then A else B) := by
+  simp only [Nes.setJunk_rend]
+  split <;> simp_all only [if_pos, if_neg]
+```
+
+### 8.3 Obstacle 2 — `let`-chains over the whole record (open)
+
+`Ppu.loadBg`/`decayStep`/`tickCommon`/`dotVisible`/`dotPrerender`/`tickWrap`/`tickNoWrap`/`tick` are
+chains of `let n := …; let n := …; …`.  Unfolding substitutes each intermediate 84-field record into
+the *guards* of the next `if`, and the goal then exceeds even `maxHeartbeats 2000000`
+(`timeout at whnf`).  `dsimp` (zeta) makes it worse; not zeta-expanding leaves the `if`s under a
+`let`, where `split` cannot reach them.
+
+**Committed plan:** re-express each chain as a composition of single-`if` layers *in the proof file*
+(private copies of one `let` each, so the model is untouched), with a small proof that the
+composition is the original.  This is validated: for `decayStep` the bridge is literally `rfl`,
+
+```lean
+theorem decayStep_eq : Ppu.decayStep = ds3 ∘ ds2 ∘ ds1 := rfl
+```
+
+and the three layers are single-`if`s.  `dotVisible`/`dotPrerender`/`tickNoWrap` need the guards'
+`x = n.dx` passed as an explicit parameter (their `if`s test the *incoming* `dx`), which is what
+`Junky.dxPipe`/`Junky.dxComp` are for; `loadBg` needs its `k = n.dx &&& 7` chain as `lbB…lbF`
+layers plus a 6-way case bash for the bridge.  S6 wrote all the layer definitions and bridges but
+ran out of budget before the layer `Junky` proofs went through, so they are *not* committed.
+
+### 8.4 Obstacle 3 — `Id.run do … for` (fixed, model change, gated)
+
+`Cpu.dma` was `Id.run do … for i in [0:256]`, which has no equation lemmas, so nothing can be proved
+about a DMA.  It is now `dmaLoop base i fuel n` (explicit recursion, `rfl`-equal to the old loop
+body, fuel `256`, `i = 0 … 255`).  Behaviour is pinned by G3 (`tools/difftest.py` on the full TAS —
+an OAM DMA runs on every frame — and `tools/ace_fuzz.py`).
+
+Smaller trap: `unfold f` fails when the occurrence is `f k` (partially applied); use
+`simp only [f]` or state the goal as `fun n => f k n`.
+
+### 8.5 The 57-field `abs` question (analysis, for the next pass)
+
+`Junky`-style reasoning only removes *dead* fields.  The 20 forgotten PPU pipeline fields are **not**
+dead in that sense: `blend` reads `bs0`/`bs1`, `fgPos`, `fgSh`, `fgCountNext`, `zeroLine`; `evalFg`
+reads `evalStep`, `fgCount` and `fgRdDelay`; the shifters `bs*`/`bd*` are read by `loadBg`.  So stage
+1 for the 57-field `abs` needs a *washout* argument, not a congruence.  Facts established while
+working on it (worth keeping — they are most of the washout proof):
+
+* `blend` is inert unless `zeroLine`, and `zeroLine` is `zeroShould` of the previous line
+  (`resetFg`).  `zeroShould` is only set by `evalFg`, and `evalFg` is **never called on the pre-render
+  line** (`dotPrerender` only runs `updFg`/`loadFg`).  Hence `zeroLine` is **false on every dot of
+  line 0**, so stale shifters cannot set `zeroHit` in the line-0 window.  (This is a strictly
+  stronger statement than `nonInterference.blend_zeroHit_of_fgCountNext_zero`.)
+* For `zeroLine` to be true on line L ≥ 1, `evalFg` must have run on line L-1, i.e. `rend` was true
+  at an even dot in `[65, 256)`.  `rend` is `maskOn` delayed one dot, `maskOn ⇒ loadBg shifts`, so a
+  window with `rend` on is also a window with shifting.
+* Freshness accounting: injections into `bs0`/`bs1` happen at dots ≡ 1 (mod 8) and carry `bd2`/`bd3`,
+  which are set at dots ≡ 5 from `bd0` (set at dots ≡ 1 from `v`); a byte injected at dot `j` is
+  shifted out of bits 15..8 by dot `j+8` and out of the register by `j+16`.  So the 8 bits `blend`
+  masks (`0x8000 >>> fineX`, `fineX ≤ 7`) at dot `d` are a function of `v`, `bgTable`, `chr`, `vram`
+  at dots `d-24 … d-8` — provided `rend` was continuously true; that is the lemma to prove.
+* `evalStep` and `fgCount` are reset at every `resetFg` (line start), so they are `abs`-determined
+  within a line.  **`fgRdDelay` is not reset**, and it gates the 9th-sprite detection in
+  `evalFg`'s `evalStep == 1` branch for up to 3 dots — the one place where a stale pipeline field can
+  change an `abs` field (`overflow`) on a *reachable* state.  If a counterexample to 57-field `abs`
+  exists, that is where to look (sprite-9 exactly at the end of the `evalFg` window).
+* `fgData` is refreshed on every visible line *regardless of `rend`*: `clearFg` writes `0xFF` into
+  all 32 bytes at the 32 odd dots `1 … 63`, unguarded.  So `loadFg`'s reads at dots 257..320 are
+  never stale, which removes the whole `fgData`/`fgSh`/`fgPos`/`fgAttr` half of the washout.
+
+Consequence for the deliverable: the honest route to an unconditional stage 3 is either (a) finish
+the washout above (dot-indexed invariants over the frame), or (b) add the 20 pipeline fields to
+`GameState`, which makes stage 3 unconditional but makes the "abstraction" nearly the whole machine.
+`Junky`-style congruence is the right tool for (b) and for every *other* field, but not for these 20.
