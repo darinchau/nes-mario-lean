@@ -41,7 +41,7 @@ Consequences:
 
 ## Formal end state
 
-Static facts (`.cache/smb.asm`): `OperMode` (`$0770`) is written by exactly 7 `sta OperMode` sites:
+Static facts (`.cache/smb.asm`): **[CORRECTED, see "Correction: OperMode writers" at the end: there is an 8th direct writer, `inc OperMode` at `$82F2`, and one indirect store does reach `$0770`.]** `OperMode` (`$0770`) is written by 7 `sta OperMode` sites:
 `$8031` (cold/warm boot, 0), `$82CB` (ResetTitle, 0), `$8483` (next world, 1), `$91E5` (game over, 3),
 `$9260` (title, 0), `$927E` (continue, 1), **`$DE15` (axe, 2)**. Only `$DE15` stores 2. Hence, for any execution that
 only runs ROM code at instruction boundaries of the disassembly (no ACE / wild jump), `OperMode=2` ⇔ the axe was touched.
@@ -98,7 +98,7 @@ condition is therefore "OperMode=2 ∧ Task valid ∧ World=8 ∧ walk can finis
 their own payload (e.g. jumping straight into the ending), so that is a separate end predicate from the axe.
 
 ### Necessity (does anything other than the axe ever produce OperMode=2?)
-* **Static:** the ROM has 7 direct `sta OperMode` sites; only `$DE15` stores 2 (A loaded by `lda #$02` at `$DE13`).
+* **Static [PARTLY WRONG, see the correction at the end]:** the ROM has 7 direct `sta OperMode` sites; only `$DE15` stores 2 (A loaded by `lda #$02` at `$DE13`).
   The other 6 store 0/1/3 from immediates (`$8031` is A after InitializeMemory = 0). No indexed or indirect store in
   the ROM has an effective-address range that can reach $0770: a scan of all `sta/stx/sty/inc/dec/asl/lsr/rol/ror
   abs,X/Y` whose base lies within 255 bytes below $0770 finds 39 sites, all with small bounded indices (joypad x∈{0,1},
@@ -116,3 +116,20 @@ their own payload (e.g. jumping straight into the ending), so that is a separate
   event; the TAS hits it at 17866.
 * `gameEnds` (trace property, for the ACE/no-axe variant): eventually `ram[$7FC] = 1` (world select unlocked), with the
   `PlayerEndWorld` path as the canonical witness.
+
+## Correction: OperMode writers
+
+The scans above looked for `sta OperMode` plus abs,X/Y stores, and missed two things:
+
+1. **`$82F2 inc OperMode`** (title screen, `StartWorld1`) is an 8th direct writer. This is the 0 -> 1 transition at movie
+   frame 41. It could produce 2 if executed with OperMode=1. By reading the code: `$82F2` is reached from
+   `GameMenuRoutine` (`$8245`, via `$8255 jmp ChkContinue`), which is only dispatched from `TitleScreenMode`, i.e. with
+   OperMode=0. That argument needs control-flow integrity, so it is an obligation, not a fact about the instruction.
+2. **`$90DC sta ($06),y`** (`InitializeMemory`) does reach `$0770` on cold boot (it clears pages 7..0 from Y down). It
+   writes 0. So "no indexed or indirect store can reach `$0770`" and "no `(zp),y` store to page 7" are false as stated.
+
+The 39 abs,X/Y stores/RMWs whose 256-byte window covers `$0770` (or a mirror) were judged safe by eye from expected
+index ranges. That is not proved. "OperMode=2 only via `$DE15`" is therefore a conjecture under two hypotheses:
+control-flow integrity AND index bounds on those stores. PC-only no-ACE does not imply it, because an out-of-bounds
+data write can corrupt `$0770` while the PC stays on legal code. The empirical results (TAS: one entry; fuzz: 0 entries
+in 180,000 frames) are unaffected.

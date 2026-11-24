@@ -27,7 +27,7 @@ in this worktree; the commands are quoted so they can be re-run.
 
 ## 1. `axeReached` — when exactly the axe counts (`NesMario/Endgame/Axe.lean`, `tools/endgame/`)
 
-Only `$DE15` (`HandleAxeMetatile`) writes `OperMode = 2`, reached from the foot probe:
+Only `$DE15` (`HandleAxeMetatile`) writes `OperMode = 2` (unproved; see the correction in note 46), reached from the foot probe:
 
 ```
 $dcef DoFootCheck:  lda Player_Y_Position / cmp #$cf / bcs DoPlayerSideCheck   ; y < $cf only
