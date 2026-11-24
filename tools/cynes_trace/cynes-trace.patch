@@ -1,0 +1,281 @@
+diff -ruN a/src/cpu.cpp b/src/cpu.cpp
+--- a/src/cpu.cpp	2026-11-24 10:46:38.539382600 +0800
++++ b/src/cpu.cpp	2026-11-24 10:46:38.545384000 +0800
+@@ -213,6 +213,15 @@
+     save_state.stream(_should_issue_non_maskable_interrupt);
+ }
+ 
++CPU::TraceState CPU::trace_state() const {
++    return TraceState{_frozen, _register_a, _register_x, _register_y, _register_m,
++                      _stack_pointer, _status, _program_counter, _target_address,
++                      _delay_interrupt, _should_issue_interrupt,
++                      _line_mapper_interrupt, _line_frame_interrupt, _line_delta_interrupt,
++                      _line_non_maskable_interrupt, _edge_detector_non_maskable_interrupt,
++                      _delay_non_maskable_interrupt, _should_issue_non_maskable_interrupt};
++}
++
+ uint8_t CPU::fetch_next() {
+     return _nes.read(_program_counter++);
+ }
+diff -ruN a/src/cpu.hpp b/src/cpu.hpp
+--- a/src/cpu.hpp	2026-11-24 10:46:38.540382700 +0800
++++ b/src/cpu.hpp	2026-11-24 10:46:38.545384000 +0800
+@@ -54,6 +54,18 @@
+     /// @param save_state Current save state.
+     void stream_state(SaveState& save_state);
+ 
++    /// --- trace hook (added by tools/cynes_trace) ---
++    struct TraceState {
++        bool frozen;
++        uint8_t a, x, y, m, sp, status;
++        uint16_t pc, target;
++        bool delay_interrupt, should_issue_interrupt;
++        bool line_mapper_interrupt, line_frame_interrupt, line_delta_interrupt;
++        bool line_nmi, edge_nmi, delay_nmi, should_issue_nmi;
++    };
++
++    TraceState trace_state() const;
++
+ private:
+     NES& _nes;
+ 
+diff -ruN a/src/mapper.cpp b/src/mapper.cpp
+--- a/src/mapper.cpp	2026-11-24 10:46:38.540382700 +0800
++++ b/src/mapper.cpp	2026-11-24 10:46:38.545384000 +0800
+@@ -220,6 +220,30 @@
+     return _memory[bank.offset + (address & 0x3FF)];
+ }
+ 
++// --- trace hook (added by tools/cynes_trace) ---
++void Mapper::trace_set_memory(
++    const uint8_t* cpu_ram,
++    size_t size_cpu,
++    const uint8_t* ppu_ram,
++    size_t size_ppu
++) {
++    if (_size_cpu_ram > 0 && cpu_ram != nullptr && size_cpu >= _size_cpu_ram) {
++        std::memcpy(
++            _memory.get() + _size_prg + _size_chr,
++            cpu_ram,
++            _size_cpu_ram
++        );
++    }
++
++    if (_size_ppu_ram > 0 && ppu_ram != nullptr && size_ppu >= _size_ppu_ram) {
++        std::memcpy(
++            _memory.get() + _size_prg + _size_chr + _size_cpu_ram,
++            ppu_ram,
++            _size_ppu_ram
++        );
++    }
++}
++
+ void Mapper::map_bank_prg(uint8_t page, uint16_t address) {
+     _banks_cpu[page] = {
+         static_cast<size_t>(address << 10),
+diff -ruN a/src/mapper.hpp b/src/mapper.hpp
+--- a/src/mapper.hpp	2026-11-24 10:46:38.541383800 +0800
++++ b/src/mapper.hpp	2026-11-24 10:46:38.546385200 +0800
+@@ -95,6 +95,21 @@
+     /// @param save_state Current save state.
+     virtual void stream_state(SaveState& save_state);
+ 
++    /// --- trace hook (added by tools/cynes_trace) ---
++    /// Overwrite the mapper memory that `Mapper::Mapper` filled with random bytes (the CPU RAM
++    /// banks, i.e. PRG RAM, followed by the PPU RAM banks, i.e. nametables). Used to feed the
++    /// reference wheel's deterministic power-on fill into this build so the two can be compared.
++    /// @param cpu_ram Bytes for the CPU RAM banks, in bank order.
++    /// @param size_cpu Number of bytes available in `cpu_ram`.
++    /// @param ppu_ram Bytes for the PPU RAM banks, in bank order.
++    /// @param size_ppu Number of bytes available in `ppu_ram`.
++    void trace_set_memory(
++        const uint8_t* cpu_ram,
++        size_t size_cpu,
++        const uint8_t* ppu_ram,
++        size_t size_ppu
++    );
++
+ protected:
+     /// A memory bank provides a view within the mapper memory.
+     // Each bank is exactly 0x400 bytes large.
+diff -ruN a/src/nes.cpp b/src/nes.cpp
+--- a/src/nes.cpp	2026-11-24 10:46:38.541383800 +0800
++++ b/src/nes.cpp	2026-11-24 10:46:38.546385200 +0800
+@@ -1,5 +1,7 @@
+ #include "nes.hpp"
+ 
++#include <vector>
++
+ #include "apu.hpp"
+ #include "cpu.hpp"
+ #include "ppu.hpp"
+@@ -25,6 +27,7 @@
+     , _memory_oam{std::make_unique<uint8_t[]>(0x100)}
+     , _memory_palette{std::make_unique<uint8_t[]>(0x20)}
+ {
++    _open_bus = 0x00;
+     cpu.power();
+     ppu.power();
+     apu.power();
+@@ -51,6 +54,7 @@
+ }
+ 
+ void NES::dummy_read() {
++    ++_trace_cycles;
+     apu.tick(true);
+     ppu.tick();
+     ppu.tick();
+@@ -59,6 +63,7 @@
+ }
+ 
+ void NES::write(uint16_t address, uint8_t value) {
++    ++_trace_cycles;
+     apu.tick(false);
+     ppu.tick();
+     ppu.tick();
+@@ -112,6 +117,7 @@
+ }
+ 
+ uint8_t NES::read(uint16_t address) {
++    ++_trace_cycles;
+     apu.tick(true);
+     ppu.tick();
+     ppu.tick();
+@@ -187,6 +193,28 @@
+     return false;
+ }
+ 
++uint64_t NES::trace_ram_hash() const {
++    uint64_t hash = 0xCBF29CE484222325ULL;
++
++    for (size_t k = 0; k < 0x800; k++) {
++        hash ^= _memory_cpu[k];
++        hash *= 0x100000001B3ULL;
++    }
++
++    return hash;
++}
++
++std::vector<uint8_t> NES::trace_save_state() {
++    SaveState counter{SaveState::Mode::Size};
++    stream_state(counter);
++
++    std::vector<uint8_t> buffer(counter.size());
++    SaveState writer{SaveState::Mode::Save, buffer.data()};
++    stream_state(writer);
++
++    return buffer;
++}
++
+ void NES::stream_state(SaveState& save_state) {
+     cpu.stream_state(save_state);
+     ppu.stream_state(save_state);
+diff -ruN a/src/nes.hpp b/src/nes.hpp
+--- a/src/nes.hpp	2026-11-24 10:46:38.541383800 +0800
++++ b/src/nes.hpp	2026-11-24 10:46:38.547384600 +0800
+@@ -4,6 +4,7 @@
+ #include <cstdint>
+ #include <filesystem>
+ #include <memory>
++#include <vector>
+ 
+ #include "apu.hpp"
+ #include "cpu.hpp"
+@@ -101,6 +102,44 @@
+     /// @param save_state Current save state.
+     void stream_state(SaveState& save_state);
+ 
++    /// --- trace hook (added by tools/cynes_trace) ---
++    /// --- trace hook (added by tools/cynes_trace) ---
++    /// Overwrite the mapper power-on random fill (PRG RAM banks then PPU RAM banks).
++    /// @param cpu_ram Bytes for the CPU RAM banks.
++    /// @param ppu_ram Bytes for the PPU RAM banks.
++    void trace_set_fill(
++        const std::vector<uint8_t>& cpu_ram,
++        const std::vector<uint8_t>& ppu_ram
++    ) {
++        _mapper->trace_set_memory(
++            cpu_ram.data(),
++            cpu_ram.size(),
++            ppu_ram.data(),
++            ppu_ram.size()
++        );
++    }
++
++    /// Number of CPU bus accesses performed since construction (one per `NES::read`,
++    /// `NES::write` and `NES::dummy_read`, i.e. `NesMario.Nes.cyc`).
++    uint64_t trace_cycles() const { return _trace_cycles; }
++
++    /// Set the controller status without stepping a frame (mirrors the assignment at the top
++    /// of `NES::step`).
++    void trace_set_controllers(uint16_t controllers) {
++        _controller_status[0x0] = controllers & 0xFF;
++        _controller_status[0x1] = controllers >> 8;
++    }
++
++    /// Pointer to the 2 KiB CPU RAM (for per-frame dumps).
++    const uint8_t* trace_ram() const { return _memory_cpu.get(); }
++
++    /// Full `nes.save()` byte image (same layout as the Python binding's `save()`).
++    std::vector<uint8_t> trace_save_state();
++
++    /// FNV-1a hash of the 2 KiB CPU RAM (`nes.save()` RAM section as `tools/difftest.py`
++    /// compares it).
++    uint64_t trace_ram_hash() const;
++
+     /// Get a pointer to the internal frame buffer.
+     /// @return Frame buffer pointer.
+     const uint8_t* get_frame_buffer() const;
+@@ -127,6 +166,8 @@
+     uint8_t _controller_status[0x2];
+     uint8_t _controller_shifters[0x2];
+ 
++    uint64_t _trace_cycles{0};
++
+ private:
+     void load_controller_shifter(bool polling);
+ 
+diff -ruN a/src/ppu.cpp b/src/ppu.cpp
+--- a/src/ppu.cpp	2026-11-24 10:46:38.542384200 +0800
++++ b/src/ppu.cpp	2026-11-24 10:46:38.547384600 +0800
+@@ -504,6 +504,15 @@
+     }
+ }
+ 
++PPU::TraceState PPU::trace_state() const {
++    return TraceState{_current_x, _current_y, _frame_ready, _register_v, _register_t,
++                      _delayed_register_v, _buffer_data, _delay_data_read_counter,
++                      _delay_data_write_counter, _scroll_x,
++                      static_cast<uint8_t>((_status_vertical_blank ? 0x80 : 0x00) |
++                                           (_status_sprite_zero_hit ? 0x40 : 0x00) |
++                                           (_status_sprite_overflow ? 0x20 : 0x00))};
++}
++
+ uint8_t PPU::read(uint8_t address) {
+     switch (static_cast<Register>(address)) {
+     case Register::PPU_STATUS: {
+diff -ruN a/src/ppu.hpp b/src/ppu.hpp
+--- a/src/ppu.hpp	2026-11-24 10:46:38.542384200 +0800
++++ b/src/ppu.hpp	2026-11-24 10:46:38.547384600 +0800
+@@ -56,6 +56,21 @@
+     /// @param save_state Current save state.
+     void stream_state(SaveState& save_state);
+ 
++    /// --- trace hook (added by tools/cynes_trace) ---
++    struct TraceState {
++        uint16_t dot, scanline;
++        bool frame_ready;
++        uint16_t v, t, dv;
++        uint8_t buf, rd_delay, wr_delay, fine_x;
++        uint8_t status_flags;
++    };
++
++    TraceState trace_state() const;
++
++    /// Force `_frame_ready` to false (cynes never initialises it; tools/replay.py patches
++    /// savestate byte 24 for the same effect).
++    void trace_clear_frame_ready() { _frame_ready = false; }
++
+ private:
+     NES& _nes;
+ 
