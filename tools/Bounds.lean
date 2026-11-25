@@ -382,7 +382,7 @@ open NesMario.Bounds in
 /-- `endlevel`: print rung A1, the `DelayToAreaEnd` constants (`notes/58`, `EndLevel.lean`). -/
 def endLevelCmd : IO UInt32 := do
   IO.println "== end-of-level constants (A1) =="
-  IO.println s!"  DelayToAreaEnd ticks       {delayTicks}   (`$d3a9`, one tick per firing frame)"
+  IO.println s!"  DelayToAreaEnd ticks       {delayTicks}   (`$d399`, one tick per firing frame)"
   IO.println s!"  interval period           {period}"
   IO.println s!"  wait (phase p, arrival a) {flagTaskDelayFrames 20 100} for p=20 a=100   (range 106..126)"
   IO.println s!"  flagpoles                 {flagpoles}"

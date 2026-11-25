@@ -4,7 +4,7 @@
 Every flagpole level ends with `StarFlagTaskControl = 4`, which runs `DelayToAreaEnd` (`$d3a2`):
 
 ```
-d3a2  lda EnemyIntervalTimer,x   ; timer armed at $d3a9 with #$06
+d3a2  lda EnemyIntervalTimer,x   ; timer armed at $d399 with #$06
 d3a5  bne ExitNA                 ; not expired yet
 d3a7  lda EventMusicBuffer       ; ... and the star music must have stopped
 d3aa  bne ExitNA
@@ -41,7 +41,7 @@ import NesMario.Bounds.Timer
 
 namespace NesMario.Bounds
 
-/-- `EnemyIntervalTimer,x` is armed with `#$06` by `DelayToAreaEnd` (`$d3a9`). -/
+/-- `EnemyIntervalTimer,x` is armed with `#$06` by `DelayToAreaEnd` (`$d399`). -/
 def delayTicks : Nat := 6
 
 /-- Frames from the arming frame `arrival` to the firing frame on which the sixth tick expires:
