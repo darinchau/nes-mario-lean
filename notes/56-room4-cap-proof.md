@@ -87,6 +87,21 @@ facing `= 3` while moving right, which is exactly why the TAS's ramp frames are 
 TAS = 696. So the horizontal rules give a **sound floor of 690 frames**, and 696 is inside the 6-frame
 window that the relaxation leaves open. Anything at `F ≤ 0.727` would already prove 696 optimal.
 
+### What 690 is conditional on (and what it is not)
+
+The *physics* in §3 (`|s| ≤ 24`, `Δx24 = 16·s`, `Δs ≤ 1.1875`) is unconditional: it holds for every
+input sequence from every entry state with `|s| ≤ 24`. Only the *arithmetic* has inputs:
+
+| input to the 690 | value used | where it comes from | sensitivity |
+|---|---|---|---|
+| entry speed `s_0` | 0 | measured at 16719; *forced* by the 96-frame GES-7 entrance (no direction held ⇒ `ImposeFriction` decelerates to 0) | `s_0 = 8 → 685`, `s_0 = 12 → 683`, `s_0 = 24 → 681` |
+| entry `x24` | 14336 (56 px) | scripted by the entrance (pipe exit position) | ±16 px ⇒ ∓1 frame |
+| target `x24` | 275536 (1076.3125 px) | pipe latch `$DDC6` is a *tile* test (`$6C`/`$1F`), so the latch happens on the first frame with `x ≥ 1076` px, i.e. `x24 ∈ [275456, 275840)` | floor is 690 over that whole range |
+
+So: **690 is unconditional over inputs inside the room, given the TAS's entry state** (which is exactly
+the scope of L2). The handoff's old `681` is the `s_0 = 24` row — the bound you get if the room could be
+entered already at cap speed, which it cannot: `EnterSidePipe` forces 8 or 0 and row 3 caps 12.
+
 ## 5. Chasing the 6 frames (measured, cynes)
 
 `tools/endgame/ramp84.py` (A-timing and direction sweeps, all from the frame-16719 savestate, all
