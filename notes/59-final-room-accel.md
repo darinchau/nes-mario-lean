@@ -439,3 +439,33 @@ question.
 
 That is the honest state of the room: **277 proved**, **279 = TAS and DP-optimal for the TAS's
 schedule**, **278 horizontally feasible (legal modes only) and unrealised in the game**.
+
+## 11. Where 277 and 278 differ, and the split for closing 278
+
+Freedom is monotone in *where* it starts, and the three numbers fall out of that alone:
+
+| free from | crossing |
+|---|---|
+| entry (index 0) | 277 |
+| index 21 (movie 17609, the last drop frame) | 278 |
+| nowhere (TAS schedule) | 279 |
+
+**So 277 and 278 differ only in the prefix, and the prefix is not a search space**: frames
+17588-17610 are the scripted pipe descent, where pads do not reach `Player_X_Speed` at all
+(`ImposeFriction` runs with the auto-control pad while `JoycepadOverride`/`DisableCollisionDet`
+hold, `notes/46`).  A single forced trajectory, not an input choice.
+
+That fixes the decomposition the right way round:
+
+1. **Prefix `0..20` is forced** -> it contributes one state `(V, facing, md) = (6384, 3, 1)` at
+   `x24 = 1067584` and nothing else.  No search needed.
+2. **Suffix `21..` is where the frame is**, and the DP already says 278 there *unconditionally
+   over modes*.  The question is only whether a mode pattern exists that a body can perform.
+3. The missing constraint is the **jump arc**: an air streak cannot be one frame.  A ground jump
+   sets `Player_State = 1` and `VerticalForce = 4`/`$0500` for ~18-30 frames, so "air at frame k"
+   implies "air on a whole window, ending on a floor at the same `x` range".  Encode that as a
+   mode-sequence automaton (`air_run : Nat` counter with min/max arc lengths) inside the DP and
+   the 278 collapses to 279 or survives to be replayed.
+
+That is the closure plan for 278: no new physics, one automaton on the mode sequence, then replay
+the witness if it survives.
