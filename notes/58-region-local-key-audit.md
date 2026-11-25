@@ -145,16 +145,18 @@ idle, so the wall-clock is machine-bound, not key-bound).
 
 ### Measured ladder so far
 
-| key | `M` | `|R_2|` | `|R_3|` | `|R_4|` | terminal | verdict |
-|---|---|---|---|---|---|---|
-| `pad2` | 5 | 8512 | 58 944 | 189 632 | 15.1 M | PROVED, 1740 s |
-| `pad2` | 6 | 8416 | 59 840 | 189 184 | 48.4 M | running (`m6_pad2_night.log`) |
-| `dir` | 4 | 5280 | 20 032 | — | 1.35 M | PROVED, 799 s |
-| `dir` | 5 | 4928 | 20 032 | **59 328** | 5.13 M | **PROVED, 2558 s** |
+| key | `M` | `|R_2|` | `|R_3|` | `|R_4|` | `|R_5|` | terminal | verdict |
+|---|---|---|---|---|---|---|---|
+| `pad2` | 5 | 8512 | 58 944 | 189 632 | — | 15.1 M | PROVED, 1740 s |
+| `pad2` | 6 | 8416 | 59 840 | 189 184 | **503 680** | 48.4 M | **PROVED, 3148 s** |
+| `dir` | 4 | 5280 | 20 032 | — | — | 1.35 M | PROVED, 799 s |
+| `dir` | 5 | 4928 | 20 032 | **59 328** | — | 5.13 M | **PROVED, 2558 s** |
+| `dir` | 6 | 4576 | 19 904 | 58 880 | **149 888** | 15.07 M | **PROVED, 3003 s** |
 
-The `dir`/`pad2` frontier ratio is 0.34 at depth 3 and **0.31 at depth 4**, i.e. the advantage
-grows with depth rather than saturating. That is the whole argument for using it: the extra frames
-cost `256·|R_{m-2}|`, and the coarser-but-sound key multiplies that term by ~0.3.
+The `dir`/`pad2` frontier ratio is 0.34 at depth 3, 0.31 at depth 4 and **0.30 at depth 5**
+(149 888 vs 503 680). The advantage grows with depth rather than saturating, which is the whole
+argument for using it: the extra frames cost `256·|R_{m-2}|`, and the coarser-but-sound key
+multiplies that term by ~0.30.
 
 ### Projection
 
@@ -165,9 +167,11 @@ ratios (`|R_4|(dir) = 0.31·|R_4|(pad2)`, `|R_3| ≈ 20 k`) and ~7.4 k expansion
 | `M` | key | one more frame costs | wall clock | status |
 |---|---|---|---|---|
 | 5 | `dir` | — | 43 min | **PROVED** |
-| 6 | `dir` | 15.0 M (terminal) + 6.3 M | ~50 min | running |
-| 7 | `dir` | ~0.31·256·`|R_5|(pad2)` ~ 45 M | ~2 h | queued |
-| 8 | `dir` | ~0.31·256·`|R_6|(pad2)` ~ 100 M | ~5 h | overnight, if 6 and 7 hold |
+| 6 | `dir` | 15.1 M (terminal) + 6.4 M | 50 min | **PROVED** |
+| 6 | `pad2` | 48.4 M (terminal) + 17.8 M | 53 min + 2 h lost parts | **PROVED** |
+| 7 | `dir` | ~37 M (terminal) + 21.6 M | ~2.5 h | running (`m7_dir_night.log`) |
+| 8 | `dir` | ~0.31·256·`|R_6|(pad2)` ~ 100 M | ~4-5 h | overnight, if 7 holds |
+| 7 | `pad2` | 129 M (terminal) + 66 M | ~8 h | the certificate, queued after 7 |
 
 Every one of those numbers is a floor set by the emulator, not by the search: the BFS visits each
 frontier state once per pad, so 10 k expansions/s is `24` cores × `~430` emulated frames/s/core.
@@ -198,3 +202,14 @@ frontier state once per pad, so 10 k expansions/s is `24` cores × `~430` emulat
    not viable tonight — the state is 13 574 bytes and the search is 256-way branching with
    divergent control flow per lane, so a 5090 would be doing a Python-equivalent interpreter with
    random gathers; the honest speedup path is more cores or a lower-level emulator, not SIMD.
+7. **Supervise long runs, and fingerprint caches by behaviour.** The first `pad2 --m 6` attempt died
+   silently at 4450/5912 terminal parts (`Process SpawnPoolWorker-14:` and nothing else) after
+   ~2 h; `sup.sh` now retries and resumes from the `.part` cache. Related trap: a *spec* hash of the
+   key (offset lists) invalidated every cache when `dir` was added, so `key_fingerprint` hashes the
+   key's outputs on the 33 window states instead — behaviour-compatible refactors keep their
+   caches, real changes do not. Both `key.json` rewrites were gated on a fresh level-1
+   recomputation matching the 256 cached prefixes byte-for-byte.
+8. **`bfs2` keeps the frontier as pad prefixes, not states** (3 bytes/state at depth 3, 5 at depth 5),
+   so levels are tiny on disk (20 032 × 3 B) and the trust boundary is the key: a level resumed from
+   disk is only as sound as the mask that deduped it. That is why `key.json` sits next to the `.part`
+   caches and why `keycheck --mode frontier` exists.
