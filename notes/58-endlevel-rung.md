@@ -53,11 +53,12 @@ Every column checks out against the code:
 
 ## Two different kinds of rung
 
-**A1 — constants (claimable now).** Per flagpole: task 4 `>= 106` (6 × 21 − 20 worst phase), task 3
-`>= 31`, task 5 `>= 1`. That is **138/flagpole, 690 over the run** — provable from
-`Bounds/Timer.lean`'s interval machinery plus the `StarFlagTaskControl` ladder, with no positional
-data. Task 0 is a positional walk (`AutoControlPlayer`, cap `$18`, from the pole x to the castle
-door x) and belongs to the ramp legs, not here.
+**A1 — constants (claimable now).** Per flagpole: task 4 `>= 106` (6 × 21 − 20 worst phase). That
+is **530 over the run** (see Status below). Two neighbouring pieces are documented but *not*
+claimed: task 3 (`>= 31`, ROM source of y0 = `$91` unidentified) and task 5, whose transition frame
+is the `ChgAreaMode` frame that `Handoff.lean` already counts — counting it here would double count.
+Task 0 is a positional walk (`AutoControlPlayer`, cap `$18`, from the pole x to the castle door x)
+and belongs to the ramp legs, not here.
 
 **A2 — the refund coupling (the big one, needs new machinery).** Let `L` be the level's time limit
 (header `GameTimerSetting` 1/2/3 -> display starts `401`/`301`/`201`, `GameTimerData` `$912d` =
@@ -93,9 +94,21 @@ player is then left in the climbing state and `AutoControlPlayer` moves him righ
 Consequence for A1: the 127-frame task 0 of 1-1 is *not* a ROM constant — it is hang + climb + fall +
 walk, level-specific, and its lower bound needs the climb-speed argument, not the flagpole ladder.
 
+## Status (A1 shipped)
+
+* A1 is `NesMario/Bounds/EndLevel.lean` (tool: `boundstool endlevel`):
+  `flagTaskDelay_ge : arrival + 106 ≤ flagTaskDelayFrames phase arrival` (and `_le`, `≤ arrival + 126`),
+  `endLevelBound = flagpoles * 106 = 530`, composed bound
+  `routeBoundRamp84Proven + endLevelBound = 12265`, gap `5406`.
+  Axioms: `flagTaskDelay_ge/_le` `[propext, Quot.sound]` (from `Bounds.Timer`), the composed
+  theorems `[propext]` only.
+* Still open in A: task 3 flag raise (32 = `$92 - $72` on all five flagpoles, but the ROM path that
+  leaves the flag object at y = $91 is unidentified), the task 0 walk-to-castle positional bound,
+  and A2's coupling (+~1,310, 4 lemmas listed above).
+
 ## Revised expectation for A
 
-* A1: **+690** (138 × 5), same style as rung B.
+* A1: **+530 shipped** (106 × 5, `DelayToAreaEnd` only).
 * A2: **+~1,310** but needs 4 new lemmas and a `max`-shaped route bound.
 * The original "+2,300..2,700" is not reachable: 1,497 of the 2,802 frames are the timer refund,
   which is a function of how fast the level was completed, not an independent cost.
