@@ -152,11 +152,15 @@ idle, so the wall-clock is machine-bound, not key-bound).
 | `dir` | 4 | 5280 | 20 032 | — | — | 1.35 M | PROVED, 799 s |
 | `dir` | 5 | 4928 | 20 032 | **59 328** | — | 5.13 M | **PROVED, 2558 s** |
 | `dir` | 6 | 4576 | 19 904 | 58 880 | **149 888** | 15.07 M | **PROVED, 3003 s** |
+| `dir` | 7 | 4928 | 20 032 | 57 728 | 144 768 | 37.06 M | **PROVED, 5177 s** |
 
 The `dir`/`pad2` frontier ratio is 0.34 at depth 3, 0.31 at depth 4 and **0.30 at depth 5**
-(149 888 vs 503 680). The advantage grows with depth rather than saturating, which is the whole
-argument for using it: the extra frames cost `256·|R_{m-2}|`, and the coarser-but-sound key
-multiplies that term by ~0.30.
+(149 888 vs 503 680) and `|R_6|(dir) = 338 080` at `M=7`. The advantage grows with depth rather
+than saturating, which is the whole argument for using it: the extra frames cost
+`256·|R_{m-2}|`, and the coarser-but-sound key multiplies that term by ~0.30.
+
+`dir` is now 3.5x cheaper in terminal level than `pad2` at the same horizon (`M=7`: 37.1 M vs
+~129 M projected), while keeping the frontier 3.3x smaller.
 
 ### Projection
 
@@ -171,7 +175,7 @@ ratios (`|R_4|(dir) = 0.31·|R_4|(pad2)`, `|R_3| ≈ 20 k`) and ~7.4 k expansion
 | 6 | `pad2` | 48.4 M (terminal) + 17.8 M | 53 min + 2 h lost parts | **PROVED** |
 | 7 | `dir` | ~37 M (terminal) + 21.6 M | ~2.5 h | running (`m7_dir_night.log`) |
 | 8 | `dir` | ~0.31·256·`|R_6|(pad2)` ~ 100 M | ~4-5 h | overnight, if 7 holds |
-| 7 | `pad2` | 129 M (terminal) + 66 M | ~8 h | the certificate, queued after 7 |
+| 7 | `pad2` | 129 M (terminal) + 66 M | ~7.5 h | **running** (`m7_pad2_cert.log`) |
 
 Every one of those numbers is a floor set by the emulator, not by the search: the BFS visits each
 frontier state once per pad, so 10 k expansions/s is `24` cores × `~430` emulated frames/s/core.
@@ -213,3 +217,28 @@ frontier state once per pad, so 10 k expansions/s is `24` cores × `~430` emulat
    so levels are tiny on disk (20 032 × 3 B) and the trust boundary is the key: a level resumed from
    disk is only as sound as the mask that deduped it. That is why `key.json` sits next to the `.part`
    caches and why `keycheck --mode frontier` exists.
+
+## 7. Night status (2026-11-25)
+
+Both BFS campaigns were restarted once after a silent worker death (`Process SpawnPoolWorker-14:`,
+nothing else in the log, at 4450/5912 terminal parts). `sup.sh` retries and resumes; the only real
+cost was an hour, because a key-fingerprint change invalidated the `.part` tags (see §6.7). Results
+after the restart:
+
+| run | horizon | terminal | distinct | goal | wall | log |
+|---|---|---|---|---|---|---|
+| `dir` | 7 frames | 37 060 608 | 338 080 | 0 | 5 177 s | `m7_dir_night.log` |
+| `dir` | 6 frames | 15 073 280 | 149 888 | 0 | 3 003 s | `m7_dir_night.log` |
+| `pad2` | 6 frames | 48 431 104 | 503 680 | 0 | 3 148 s | `m6_pad2_night.log` |
+| `pad2` | 7 frames | 129 M projected | — | — | ~7.5 h | `m7_pad2_cert.log` (running) |
+
+The pad2 M=7 certificate was chained behind dir M=7 (`chain.sh`): it resumed M=2..M=6 from
+checkpoints, so only the new levels cost anything. Estimated finish ~07:30 local.
+
+Interpretation for "beyond 5 frames": the wall is no longer the key. `|R_d|` grows by ~2.3-3.0x per
+frame (dir: 20 032 -> 59 328 -> 149 888 -> 338 080), so each extra frame costs roughly the sum of
+all previous levels, which is ~2x the previous frame's cost. 8 frames is ~4-5 h with `dir`,
+9 frames ~12-15 h, 10 frames ~2 days; a `pad2` certificate costs 2.5-3x that. A further refinement
+that halves the frontier would buy about one extra frame; a sound *prune* would buy more than any
+key, but notes/55 measured 96 pruning candidates at 0 goal hits, so the loose prune is not where the
+next frame will come from.
