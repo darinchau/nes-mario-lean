@@ -21,7 +21,7 @@ import accel_abs as A
 import ramp_y as R
 import vertical as V
 
-CAP = 40000
+CAP = 400000
 BAND = (96, 111)
 XSTOP = 18 * 65536 + 192 * 256       # page 18, x = 192
 
@@ -51,6 +51,7 @@ def run(rows, alpha=R.ALPHA, verbose=True):
            V.jump_index(0))
     cur = {st0: (None, None)}
     parents, capped = [], False
+    maxes = []
     for i, r in enumerate(rows):
         al = [r['pad']] if i == 0 else alpha
         nxt = {}
@@ -70,15 +71,19 @@ def run(rows, alpha=R.ALPHA, verbose=True):
                 if st[3] > bestx:
                     bestx = st[3]
                     keep.append(st)
+        left = len(rows) - i
+        need = XSTOP - 640 * left
+        keep = [st for st in keep if st[3] >= need]
         if len(keep) > CAP:
             capped = True
             keep.sort(key=lambda s: -s[3])
             keep = keep[:CAP]
         parents.append(nxt)
         cur = {st: nxt[st] for st in keep}
+        maxes.append(max(s2[3] for s2 in cur))
         if verbose and (i % 20 == 0 or i > len(rows) - 6):
             print(f'  t={i + 1:3d} states={len(cur):6d} best_x24={max(s[3] for s in cur):8d}')
-    return cur, parents, capped
+    return cur, parents, capped, maxes
 
 
 def crossing(cur):
@@ -103,7 +108,8 @@ def trail(parents, st):
 
 def main():
     rows = A.load_csv()
-    cur, parents, capped = run(rows)
+    cur, parents, capped, maxes = run(rows)
+    json.dump(maxes, open(os.path.join('.cache','endgame','frontier_max.json'),'w'))
     print(f'cap bound: {capped}   final states: {len(cur)}')
     best = crossing(cur)
     print('best crossing state:', best)
