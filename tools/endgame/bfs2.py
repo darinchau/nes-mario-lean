@@ -76,6 +76,7 @@ from search.nes import Emu, RAM_OFF   # noqa: E402
 
 A = 17867                            # first state with OperMode == 2
 ALPHABET = bytes(range(256))         # every pad byte; U+D and L+R are legal (notes/46)
+DROP_FROZEN = False                   # skip successors that only paused (notes/59)
 LO, HI = A - 32, A
 OUT_BASE = os.path.join(C.CACHE, 'endgame', 'bfs2')
 OUT = OUT_BASE                       # set by `run` to a (key, prune)-specific directory
@@ -95,7 +96,7 @@ XMOVE = RAM_OFF + C.PROBE['xsub']
 # The masks live in `common.py` so that `keycheck.py` perturbs exactly what the key
 # ignores; `bfs2` only names them.
 JBM_KEEP = C.EDGE_KEEP
-KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2, 'hist': 1, 'dir': 1}  # bump when a mask changes
+KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2, 'hist': 1, 'dir': 1, 'pause': 1}  # bump when a mask changes
 _DIGEST = 16
 
 
@@ -133,8 +134,18 @@ def key_dir(st):
     return C.masked_key_dir(st)
 
 
+def key_pause(st):
+    """EXPERIMENTAL: `dir` + the 18 NMI-drift bytes a paused frame can touch.
+
+    Collapses the 192 Start/Select pads into their parent state instead of
+    dropping them (compare `--alphabet 64`), so Claim(M) still quantifies over
+    every pad.  See `common.masked_key_pause` and notes/59.
+    """
+    return C.masked_key_pause(st)
+
+
 KEYS = {'full': key_full, 'pad1': key_pad1, 'pad2': key_pad2, 'hist': key_hist,
-        'dir': key_dir}
+        'dir': key_dir, 'pause': key_pause}
 
 
 # =============================== worker side ===============================
@@ -143,8 +154,11 @@ EMU = None
 CP = {}
 
 
-def init(lo, hi):
-    global PADS, EMU
+def init(lo, hi, alpha=None, drop_frozen=False):
+    global PADS, EMU, ALPHABET, DROP_FROZEN
+    if alpha:
+        ALPHABET = bytes(alpha)
+    DROP_FROZEN = drop_frozen
     PADS = C.pads()
     EMU = Emu()
     CP.clear()
@@ -201,6 +215,8 @@ def expand(task):
             emu.step(a)
             st = emu.save()
             u = _x24(st)
+            if DROP_FROZEN and not _goal(st) and C.frozen_copy(base, st):
+                continue              # pause-only pad: dominated by the parent
             if _goal(st):
                 digs.append(kf(st))
                 padss.append(a)
@@ -249,6 +265,8 @@ def expand_leaf(task):
             u = _x24(st)
             if u > xmax:
                 xmax = u
+            if DROP_FROZEN and not _goal(st) and C.frozen_copy(base, st):
+                continue              # pause-only pad: dominated by the parent
             if _goal(st):
                 ngoal += 1
                 if not wit:
@@ -411,15 +429,19 @@ def run_leaf_depth(pool, frame0, prefixes, key, remaining, jobs, tag):
     return ndist, ngoal, xmax, wit
 
 
-def run(m_max, jobs, key, prune, force):
+def run(m_max, jobs, key, prune, force, alphabet=256, drop_frozen=False):
     global OUT
-    OUT = os.path.join(OUT_BASE, '%s_v%d%s'
-                       % (key, KEY_VER[key], '_prune' if prune else ''))
+    OUT = os.path.join(OUT_BASE, '%s_v%d%s%s%s'
+                       % (key, KEY_VER[key], '_prune' if prune else '',
+                          '' if alphabet == 256 else '_a%d' % alphabet,
+                          '_f' if drop_frozen else ''))
+    alpha = bytes(range(256)) if alphabet == 256 else bytes(
+        p for p in range(256) if not (p & 0x30))
     os.makedirs(OUT, exist_ok=True)
     # A resumed level (and a leaf `.part` cache) is trusted byte-for-byte, so a
     # directory written under a different mask must never be reused silently.
     meta = dict(key=key, ver=KEY_VER[key], fingerprint=C.key_fingerprint(key, KEYS[key]),
-                A=A, window=[LO, HI])
+                A=A, window=[LO, HI], alphabet=alphabet, drop_frozen=bool(drop_frozen))
     mpath = os.path.join(OUT, 'key.json')
     if os.path.exists(mpath):
         with open(mpath) as fh:
@@ -438,9 +460,10 @@ def run(m_max, jobs, key, prune, force):
     t0 = time.time()
     C.window(LO, HI)
     report = dict(key=key, prune=bool(prune), A=A, alphabet=256, runs=[])
-    with mp.Pool(jobs, initializer=init, initargs=(LO, HI)) as pool:
-        print('workers ready: 256 pads, key=%s, prune=%s, window %d..%d'
-              % (key, prune, LO, HI), flush=True)
+    with mp.Pool(jobs, initializer=init,
+                 initargs=(LO, HI, None if alphabet == 256 else alpha, drop_frozen)) as pool:
+        print('workers ready: %d pads, key=%s, prune=%s, drop_frozen=%s, window %d..%d'
+              % (len(alpha), key, prune, drop_frozen, LO, HI), flush=True)
         for M in range(2, m_max + 1):
             root = A - M
             if root < LO:
@@ -465,9 +488,9 @@ def run(m_max, jobs, key, prune, force):
                         pool, root, level, key, remaining, jobs, tag)
                     print('  M=%d depth=%d/%d (terminal): %d successors, %d distinct, '
                           '%d goal, x24max=%d  [%.0fs]'
-                          % (M, depth, M - 1, len(level) * 256, ndist, ngoal, xmax,
+                          % (M, depth, M - 1, len(level) * len(alpha), ndist, ngoal, xmax,
                              time.time() - t1), flush=True)
-                    entry['depths'].append(dict(depth=depth, expansions=len(level) * 256,
+                    entry['depths'].append(dict(depth=depth, expansions=len(level) * len(alpha),
                                                 distinct=ndist, goals=ngoal, x24max=xmax))
                     if ngoal:
                         entry['verdict'] = 'FAIL'
@@ -508,7 +531,7 @@ def probe(jobs, key):
     for M in range(2, 7):
         st = w[A - M]
         print('state_at(%d) x24=%d oper=%d world=%d' % (A - M, _x24(st), int(st[OPER]), int(st[WORLD])))
-    with mp.Pool(jobs, initializer=init, initargs=(LO, HI)) as pool:
+    with mp.Pool(jobs, initializer=init, initargs=(LO, HI, None if alphabet == 256 else alpha)) as pool:
         prefixes = [b'', b'\x00', b'\x80']
         blob, stride = blob_of(prefixes)
         task = (A - 6, blob, stride, key, 0)
@@ -529,15 +552,20 @@ def main():
     ap.add_argument('--m', type=int, default=3, help='largest M (trailing frames) to try')
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 8) - 1))
     ap.add_argument('--key', choices=sorted(KEYS), default='pad2')
+    ap.add_argument('--drop-frozen', action='store_true',
+                    help='skip successors equal to their parent modulo pause drift')
     ap.add_argument('--prune', dest='prune', action='store_true',
                     help='enable the (hypothesis-dependent) x24 prune; OFF by default')
     ap.add_argument('--force', action='store_true', help='ignore level checkpoints')
+    ap.add_argument('--alphabet', type=int, default=256, choices=[256, 64],
+                    help='256 = every pad byte; 64 = A/B/L/R only (Start/Select pause, '
+                         'which freezes the whole game, so it can only waste a frame)')
     ap.add_argument('--probe', action='store_true')
     a = ap.parse_args()
     if a.probe:
         probe(a.jobs, a.key)
     else:
-        run(a.m, a.jobs, a.key, a.prune, a.force)
+        run(a.m, a.jobs, a.key, a.prune, a.force, a.alphabet, a.drop_frozen)
 
 
 if __name__ == '__main__':
