@@ -1,8 +1,8 @@
 # 45 — Does `step` commute with `abs`? (T1 validation, stages 0–3)
 
 Status: **stage 0 PROVEN, stage 3 PROVEN (conditional), stage 2 PARTIAL (PPU level proven, loop level
-not), stage 1 PARTIAL** — obstruction localised and one leak channel analysed in detail, but the
-frame-trajectory induction is not proved.  This note is the honest map: what is proved, how, and
+not), stage 1 CLOSED modulo `CongF (step pad)`** — see §9 / note 61 for the close (the hypothesis
+reduces to the 8 `PpuDotBodyJunkFree` fields).  This note is the honest map: what is proved, how, and
 exactly which lemma each remaining piece needs.
 
 Task: validate the frame abstraction `NesMario/Frame.lean` (T1, note 33) for the requested claim
@@ -18,7 +18,7 @@ concretize rom (abs n) = .ok n  →  abs (step pad n) = GameState.next rom pad (
 | G1 `lake build` | `lake build` | **PASS** (32 jobs; no `sorry`, no new `axiom`, no `native_decide`) |
 | G1 axioms | `lake env lean .cache/ax.lean` (`#print axioms` on all main theorems) | **PASS** — every theorem: `[propext, Classical.choice, Quot.sound]` |
 | G2 stage 0 | `NesMario/Proofs/Basic.lean` | **PROVEN** |
-| G2 stage 1 | `NesMario/Proofs/{Boundary,NonInterference}.lean` | **PARTIAL** — see §4 (leak localised, 7 lemmas PROVEN, trajectory induction open) |
+| G2 stage 1 | `NesMario/Proofs/{Stage1,Reach}.lean` | **CLOSED modulo `CongF (step pad)`** — §9 / note 55 (was PARTIAL in §4; the §4 lemmas remain the pipeline side) |
 | G2 stage 2 | `NesMario/Proofs/Boundary.lean` | **PARTIAL** — see §3 |
 | G2 stage 3 | `NesMario/Proofs/Reach.lean` | **PROVEN** (conditional on §4) |
 | G3 difftest (full TAS) | `python tools/difftest.py` | **PASS** `17868 frames in 226276 ms, cycles 532143058` / `OK: 17868 frames identical (Lean frame k == cynes frame k+0)` |
@@ -422,3 +422,23 @@ $ PYTHONUTF8=1 python tools/ace_fuzz.py --seed 1234      # G3b
 
 `dma`'s behaviour is only exercised with `dmaPending = true`, i.e. on every frame of the TAS — which
 is what makes G3a a real gate for it rather than a formality.
+
+## 9. L5 — stage 1 closed (see note 61)
+
+`NesMario/Proofs/{Stage1,Reach}.lean` now carry the closing of stage 1, after `GameState` grew the
+20 PPU pipeline fields (57 → 77).  Summary:
+
+* the round trip forgets exactly the seven fields `prg chr cyc pad1 frozen fault frameReady`
+  (`concretize_abs_eq_iff`), and its result is `Nes.clean n` (`concretize_abs_clean`);
+* **stage 1 is `next_eq_abs_step`**: `frameBoundary` fields + `CongF (step pad)` imply
+  `GameState.next rom pad (abs n) = .ok (abs (step pad n))` — proved, axioms
+  `[propext, Classical.choice, Quot.sound]`;
+* `CongF` (erase `cyc`/`fault`) replaces `Junky` (preserve them); `CongF_ofJunky` bridges the
+  `Junky` lemmas already proved here, and `CongF` is the hypothesis that is actually satisfiable
+  (`apuTick` writes `cyc`, `setFault` writes `fault`);
+* the old stage-3 hypothesis `SelfConcretised` is **vacuous** (it forces `cyc = 0`, which no
+  post-boot state has), so `Reach.lean` no longer uses it: `next_correct_reachable` is stated from
+  `frameBoundary` + `CongF`.
+
+Still open in this note's terms: `CongF (step pad)` reduces to `PpuDotBodyJunkFree`'s 8 fields
+(§4.3/S6), and stage 2 = preservation of `frameBoundary`.

@@ -25,10 +25,20 @@ namespace NesMario
 
 /-- The state of the machine at a frame boundary (PPU dot (241,1), between two instructions).
 
-Everything that survives a frame boundary and can influence the future is here; `prg`/`chr` (the
-ROM), `frozen`/`fault`, `cyc` (the APU parity counter, written but never read), `pad1` (the next
-frame's input is supplied to `step`) and `frameReady` (a one-shot latch consumed by `step`) are
-deliberately absent.  See the note for the ablation evidence for every field. -/
+Every field that `step` can read is here, including the 20 PPU pixel-pipeline fields (they decide
+sprite-0 hit and sprite overflow, both of which survive the boundary).  What is deliberately absent
+is only:
+
+* `prg`/`chr` — the ROM, a parameter of every run (`step_respects_abs` takes their equality as a
+  hypothesis);
+* `cyc` and `fault` — written but never read (`Nes.clean`, `NesMario/Proofs/StepCong.lean`);
+* `pad1` — overwritten by `step` before any read;
+* `frameReady` — the one-shot latch `step` consumes, false at every frame boundary (stage 2);
+* `frozen` — the fault latch, false whenever `fault = none`.
+
+So `concretize rom (abs n) = .ok n` holds for a reachable `n` exactly when those five residual
+fields are at their defaults, which is the sharp form of stage 1 (`concretize_abs_eq_iff` in
+`NesMario/Proofs/Stage1.lean`).  See the note for the ablation evidence for every field. -/
 structure GameState where
   /-- `$0000-$07FF` work + stack + OAM page RAM. -/
   ram : ByteArray := zeros 0x800
@@ -106,8 +116,34 @@ structure GameState where
   dc0 : UInt8 := 0
   dc1 : UInt8 := 0
   dc2 : UInt8 := 0
+  -- PPU pixel pipeline.  Nothing here is architectural, but all of it is read by `Ppu.tick` and
+  -- two of its latches (`zeroHit`, `overflow`) are architectural, so the pipeline cannot be
+  -- dropped from the frame-boundary state (`notes/45` §8.5, `notes/33` ablations).
+  /-- Background pattern latches (dots 1/3/5/7) and shifters. -/
+  bd0 : UInt8 := 0
+  bd1 : UInt8 := 0
+  bd2 : UInt8 := 0
+  bd3 : UInt8 := 0
+  bs0 : UInt16 := 0
+  bs1 : UInt16 := 0
+  bs2 : UInt16 := 0
+  bs3 : UInt16 := 0
+  /-- Foreground (sprite) scan buffers. -/
+  fgData : ByteArray := zeros 0x20
+  fgSh : ByteArray := zeros 0x10
+  fgAttr : ByteArray := zeros 8
+  fgPos : ByteArray := zeros 8
+  fgDp : UInt8 := 0
+  fgCount : UInt8 := 0
+  fgCountNext : UInt8 := 0
   /-- OAM address pointer (`$2003`). -/
   oamPtr : UInt8 := 0
+  fgRdDelay : UInt8 := 0
+  fgAddr : UInt16 := 0
+  zeroLine : Bool := false
+  zeroShould : Bool := false
+  /-- `0` = LOAD_SECONDARY_OAM, `1` = INCREMENT_POINTER, `2` = IDLE. -/
+  evalStep : UInt8 := 0
   deriving BEq, Inhabited
 
 /-- Projection of the machine onto the frame-boundary state. -/
@@ -168,7 +204,27 @@ def abs (n : Nes) : GameState where
   dc0 := n.dc0
   dc1 := n.dc1
   dc2 := n.dc2
+  bd0 := n.bd0
+  bd1 := n.bd1
+  bd2 := n.bd2
+  bd3 := n.bd3
+  bs0 := n.bs0
+  bs1 := n.bs1
+  bs2 := n.bs2
+  bs3 := n.bs3
+  fgData := n.fgData
+  fgSh := n.fgSh
+  fgAttr := n.fgAttr
+  fgPos := n.fgPos
+  fgDp := n.fgDp
+  fgCount := n.fgCount
+  fgCountNext := n.fgCountNext
   oamPtr := n.oamPtr
+  fgRdDelay := n.fgRdDelay
+  fgAddr := n.fgAddr
+  zeroLine := n.zeroLine
+  zeroShould := n.zeroShould
+  evalStep := n.evalStep
 
 /-- Rebuild a full machine from a frame-boundary state plus the ROM image. -/
 def concretize (rom : ByteArray) (g : GameState) : Except String Nes :=
@@ -191,7 +247,12 @@ def concretize (rom : ByteArray) (g : GameState) : Except String Nes :=
     bgOn := g.bgOn, fgOn := g.fgOn, emph := g.emph, w := g.w, t := g.t, v := g.v,
     dv := g.dv, fineX := g.fineX, wrDelay := g.wrDelay, rdDelay := g.rdDelay,
     buf := g.buf, decay := g.decay, dc0 := g.dc0, dc1 := g.dc1, dc2 := g.dc2,
-    oamPtr := g.oamPtr }
+    bd0 := g.bd0, bd1 := g.bd1, bd2 := g.bd2, bd3 := g.bd3
+    bs0 := g.bs0, bs1 := g.bs1, bs2 := g.bs2, bs3 := g.bs3
+    fgData := g.fgData, fgSh := g.fgSh, fgAttr := g.fgAttr, fgPos := g.fgPos
+    fgDp := g.fgDp, fgCount := g.fgCount, fgCountNext := g.fgCountNext
+    oamPtr := g.oamPtr, fgRdDelay := g.fgRdDelay, fgAddr := g.fgAddr
+    zeroLine := g.zeroLine, zeroShould := g.zeroShould, evalStep := g.evalStep }
 
 /-- `abs` is a section of `concretize`: reconstruction then projection is the identity. -/
 theorem abs_concretize (rom : ByteArray) (g : GameState) :

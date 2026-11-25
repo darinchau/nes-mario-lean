@@ -79,6 +79,28 @@ def ablate1 (name : String) (n : Nes) : Nes :=
   | "dc1" => { n with dc1 := 0 }
   | "dc2" => { n with dc2 := 0 }
   | "oamPtr" => { n with oamPtr := 0 }
+  -- PPU pixel pipeline (carried by `GameState` since the L5 stage-1 close: the ablation here is
+  -- "what would happen if the pipeline were *not* carried", i.e. canonicalised at the boundary).
+  | "bd0" => { n with bd0 := 0 }
+  | "bd1" => { n with bd1 := 0 }
+  | "bd2" => { n with bd2 := 0 }
+  | "bd3" => { n with bd3 := 0 }
+  | "bs0" => { n with bs0 := 0 }
+  | "bs1" => { n with bs1 := 0 }
+  | "bs2" => { n with bs2 := 0 }
+  | "bs3" => { n with bs3 := 0 }
+  | "fgData" => { n with fgData := zeros 0x20 }
+  | "fgSh" => { n with fgSh := zeros 0x10 }
+  | "fgAttr" => { n with fgAttr := zeros 8 }
+  | "fgPos" => { n with fgPos := zeros 8 }
+  | "fgDp" => { n with fgDp := 0 }
+  | "fgCount" => { n with fgCount := 0 }
+  | "fgCountNext" => { n with fgCountNext := 0 }
+  | "fgRdDelay" => { n with fgRdDelay := 0 }
+  | "fgAddr" => { n with fgAddr := 0 }
+  | "zeroLine" => { n with zeroLine := false }
+  | "zeroShould" => { n with zeroShould := false }
+  | "evalStep" => { n with evalStep := 0 }
   | _ => n
 
 /-- Every field name `ablate` understands, i.e. every non-RAM field of `GameState`. -/
@@ -88,7 +110,9 @@ def allAblations : List String :=
    "vblank", "zeroHit", "overflow", "preventVbl", "nmiEnable", "rend", "rendDelayed", "oddLatch",
    "incMode", "fgTable", "bgTable", "fgLarge", "gray", "bgLeft", "fgLeft", "bgOn", "fgOn", "emph",
    "w", "t", "v", "dv", "fineX", "wrDelay", "rdDelay", "buf", "decay", "dc0", "dc1", "dc2",
-   "oamPtr"]
+   "oamPtr", "bd0", "bd1", "bd2", "bd3", "bs0", "bs1", "bs2", "bs3", "fgData", "fgSh",
+   "fgAttr", "fgPos", "fgDp", "fgCount", "fgCountNext", "fgRdDelay", "fgAddr", "zeroLine",
+   "zeroShould", "evalStep"]
 
 /-- Ablate one or several fields at once.  A comma-separated name is folded left-to-right, so
 `drop:a,x,y` builds a *single* candidate in which all of those fields are canonicalised. -/
