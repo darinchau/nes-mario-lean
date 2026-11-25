@@ -740,3 +740,44 @@ Neither gap moves the DP: its best line holds `B`, which sets `RunningTimer` and
 (adder 228, cap 40) -- and index 0 dominates both index 1 and index 2 in adder *and* cap, while
 `RunningSpeed` only ever selects index 2.  So the 276 / 279 figures are unchanged, and the model is
 exact on the finite ground domain that this room uses.
+
+## 16. The horizontal premise, discharged in Lean
+
+`NesMario/Endgame/Horizontal.lean` is the transcription the 279 statement was waiting for.  It
+writes the three routines the bound depends on as Lean functions, on 8-bit values with explicit
+carry:
+
+* `latchRom` -- `X_Physics` (`$b51c`): the cap index `y` and the adder index `$00`, including
+  `ChkRFast`, the `RunningTimer` path, and the `GES = 7` override that swaps in `$b446`'s `$0c`;
+* `impose` -- `ImposeFriction` (`$b5cc`): `speed * 256 + moveforce` plus or minus the adder, the
+  carry/borrow landing in the integer part, then the clamp that leaves the fraction untouched;
+* `stepRom` -- one frame, with `MoveObjectHorizontally`'s `16 * speed` as the displacement.
+
+Two theorems matter:
+
+| theorem | statement | how |
+| --- | --- | --- |
+| `rom_within_ceiling` | no frame in the room's domain has cap > 40 or adder > 456 | `native_decide`, 32,400 states |
+| `rom_le_profile` | the transcription never exceeds the DP's `(cap, adder)` ceiling | `native_decide`, same domain |
+
+`rom_within_ceiling` is exactly the `hprof` premise of `finalRoom_frames_ge_279`: the Lean proof
+no longer assumes that a frame cannot accelerate harder than 456 toward a 40 cap, it takes it from
+the transcription.  `rom_le_profile` is the same statement against the finer profile, and is the
+premise `maxDistY_278_lt` / `maxDistY_279_ge` are used for.
+
+**The chain of custody for the numbers is now closed at three links:**
+
+1. the running game: `hcheck.py` patches RAM inside a savestate and compares `step_map` against
+   the actual post-frame RAM -- **6,888 / 6,888** (all speeds, all fractions on a 16-value grid,
+   both facings);
+2. the DP: `ramp_y.py` rebuilds the TAS line frame for frame from the model alone (279/279
+   positions) and its 279/278/276 figures come from that model;
+3. the Lean transcription: `xcheck_horizontal.py` walks the same 32,400-state domain through
+   `accel_abs.latch` + `accel_abs.apply` and through `stepRom`, and both print checksum
+   **791582306** -- so the DP's step function and the Lean function are the same function on
+   every state the room can be in.
+
+What is still a hypothesis is the *geometry* half of `hprof`: which frames are ground frames and
+which are airborne, and therefore which rows of `maxDistY` apply.  §15's ladder (276 in the DP,
+277 in Lean) exists for that reason and does not move: the arithmetic is now discharged, the
+schedule is not.

@@ -20,8 +20,14 @@ import NesMario.Endgame.Vertical
     optimum -- `ramp_y.py` reproduces the TAS line frame for frame.
 
   `finalRoom_frames_ge_279` takes the profile as a hypothesis (`hprof`: every run's position
-  at `t <= 278` is inside the DP's envelope).  Discharging `hprof` from a formal transition
-  relation is the remaining step; the table facts themselves are machine-checked here.
+  at `t <= 278` is inside the DP's envelope).  The per-frame ceiling that `hprof` rests on is
+  discharged in `NesMario/Endgame/Horizontal.lean`: `stepRom` transcribes `X_Physics`,
+  `ImposeFriction` and `MoveObjectHorizontally`, `rom_within_ceiling` proves no frame's cap
+  exceeds 40 nor its adder 456, and the transcription is cross-checked against the DP's own
+  step function on all 32,400 states of the room's domain (`tools/endgame/xcheck_horizontal.py`,
+  checksum 791582306 on both sides) and against the running game (`tools/endgame/hcheck.py`,
+  6,888/6,888 frames).  What remains open is the geometric half of `hprof`: which frames are
+  ground frames and which are airborne.
 -/
 
 set_option maxRecDepth 100000

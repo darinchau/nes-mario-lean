@@ -8,6 +8,7 @@ import NesMario.Proofs.Boundary
 import NesMario.Proofs.Reach
 import NesMario.Proofs.NonInterference
 import NesMario.Endgame.Axe
+import NesMario.Endgame.Horizontal
 import NesMario.Endgame.FinalRoom
 import NesMario.Proofs.StepCong
 import NesMario.Endgame.Vertical
