@@ -133,7 +133,7 @@ def masked_key(st):
     *before* it is conditionally rewritten at `$8E8E`, i.e. it holds the previous
     frame's Start/Select buttons for edge detection.  Only bits 4-5 can be seen,
     so the key keeps exactly those two bits and drops the (unobservable) dpad/A/B
-    bits of the old pad.  Zeroing `$074A` entirely (the pre-notes/55 mask)
+    bits of the old pad.  Zeroing `$074A` entirely (the pre-notes/56 mask)
     merges states that pause differently.
     """
     b = _tb(st)
