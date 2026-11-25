@@ -946,3 +946,21 @@ Once both hold, the statement `x24(t) < 1228800` for `t <= 278` is a finite exha
 check the way it checks `maxDistY`, and the 279 becomes unconditional up to the entry state and the
 buffer contents.  The 277 rung stays as the weak floor: it is true, it is proved, and it is 2 frames
 of slack that no invariant can recover.
+
+### 20.1 The terrain rule is not yet exact either
+
+The other input to (1) is the floors.  Scoring every `(BlockBuffer_X_Adder, BlockBuffer_Y_Adder)`
+pair against the one independent ground signal the trace carries (`Player_State = 0` at the end of
+the frame) gives, over the room's 279 frames:
+
+| rule | frames agreeing |
+|---|---|
+| best single cell (`x + $03`, `y + $20`) | 229 / 279 |
+| best union of two cells (`x + $08`, `y + $04` or `x + $03`, `y + $20`) | 229 / 279 |
+
+Adding a second cell buys nothing, so the 50 disagreements are not about *which* corner of the
+box is read; they are frame-boundary effects (the state flips during the frame that lands or
+takes off, so the foot is solid one frame before `state = 0` appears).  That is consistent with
+`DoFootCheck` writing `Player_State = 0` only on landing (`$dd5c`), but it means the ground signal
+must be compared with a one-frame tolerance and not used as the terrain oracle.  The terrain
+oracle has to be the room loader, which is why the port stays on the critical path for (1).
