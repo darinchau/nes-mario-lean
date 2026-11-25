@@ -34,6 +34,13 @@ What this tool does
     `$000A-$000C`) testable outside the final room: those bytes are live *during*
     every frame, so the question is whether anything reads them on any path.
 
+``--mode frontier --states NPZ``  Samples the states of an actual `bfs2` level
+    checkpoint (e.g. `bfs2/dir_v1/m5_d3.npz`, 20 032 states) instead of the movie.
+    This is the relevant distribution for a merge key: the BFS merges *frontier*
+    states, not random gameplay states, and the frontier is reachable by
+    construction.  Results name the row index, so a divergence is reproducible
+    with `bfs2 --dump`.
+
 Usage
     python tools/endgame/keycheck.py --mode both --k 3 --samples 200 --jobs 4
     python tools/endgame/keycheck.py --mode full --k 6 --samples 2000 --seed 3 \
@@ -47,6 +54,7 @@ import json
 import multiprocessing as mp
 import os
 import random
+import re
 import sys
 
 import numpy as np
@@ -305,6 +313,48 @@ def state_at(grid_, frame, ps):
     return emu.save()
 
 
+def init_states(path):
+    """Workers get `{index: state}` for the sampled frontier rows."""
+    return init_full(path)
+
+
+def frontier(jobs, samples, k, npads, seed0, states_path, frame0=None, names=None):
+    """Sample rows of a `bfs2` level checkpoint (which stores pad prefixes only)."""
+    names = names or CHECK
+    m = re.search(r'm(\d+)_d', os.path.basename(states_path))
+    M = int(m.group(1)) if m else 4
+    frame0 = A - M if frame0 is None else frame0
+    with np.load(states_path) as z:
+        prefixes = z['prefixes']
+    n = len(prefixes)
+    ps = C.pads()
+    base = C.window(frame0, frame0)[frame0]
+    emu = Emu()
+
+    def state_of(row):
+        emu.load(_np(base))
+        for p in prefixes[row]:
+            emu.step(int(p))
+        return emu.save()
+
+    rng = random.Random(seed0)
+    rows = sorted({rng.randrange(n) for _ in range(samples)})
+    states = {r: state_of(r) for r in rows}
+    os.makedirs(OUT, exist_ok=True)
+    spath = os.path.join(OUT, 'frontier_%s_k%d_s%d.npz'
+                         % (os.path.basename(states_path).replace('.npz', ''), k, seed0))
+    np.savez_compressed(spath, **{str(r): st for r, st in states.items()})
+    todo = []
+    for name in names:
+        for _ in range(samples):
+            todo.append((name, rng.randrange(1 << 30), rng.choice(rows), k, npads))
+    with mp.Pool(jobs, initializer=init_states, initargs=(spath,)) as pool:
+        res = pool.map(fuzz_task, todo, chunksize=4)
+    print('frontier %s: %d/%d states (frame0=%d), k=%d'
+          % (os.path.basename(states_path), len(rows), n, frame0, k))
+    return _summarize(res, names)
+
+
 def full(jobs, samples, k, npads, seed0, lo, hi, names=None):
     names = names or CHECK
     ps = C.pads()
@@ -328,7 +378,7 @@ def full(jobs, samples, k, npads, seed0, lo, hi, names=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', choices=['control', 'fuzz', 'full', 'both'], default='both')
+    ap.add_argument('--mode', choices=['control', 'fuzz', 'full', 'frontier', 'both'], default='both')
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 8) // 2))
     ap.add_argument('--samples', type=int, default=200)
     ap.add_argument('--k', type=int, default=3)
@@ -340,6 +390,10 @@ def main():
     ap.add_argument('--keys', default='',
                     help='comma list of key names (default: %s); "all" adds the '
                          'per-byte attribution plans' % ','.join(CHECK))
+    ap.add_argument('--states', default='',
+                    help='frontier mode: bfs2 level checkpoint (.npz) to sample from')
+    ap.add_argument('--frame0', type=int, default=None,
+                    help='frontier mode: root frame (default: A - M from the file name)')
     a = ap.parse_args()
     names = [n for n in (a.keys or '').split(',') if n]
     if not names:
@@ -356,8 +410,14 @@ def main():
         report['fuzz'] = fuzz(a.jobs, a.samples, a.k, a.npads, a.seed, names)
     if a.mode == 'full':
         report['full'] = full(a.jobs, a.samples, a.k, a.npads, a.seed, a.lo, a.hi, names)
+    if a.mode == 'frontier':
+        assert a.states, '--mode frontier needs --states PATH'
+        report['frontier'] = frontier(a.jobs, a.samples, a.k, a.npads, a.seed, a.states,
+                                      a.frame0, names)
     if a.mode == 'full':
         tag = '%d_%d_k%d_s%d' % (a.lo, a.hi, a.k, a.seed)
+    elif a.mode == 'frontier':
+        tag = '%s_k%d_s%d' % (os.path.basename(a.states).replace('.npz', ''), a.k, a.seed)
     else:
         tag = 'k%d_s%d' % (a.k, a.seed)
     path = os.path.join(OUT, 'keycheck_%s_%s.json' % (a.mode, tag))
