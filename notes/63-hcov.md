@@ -114,3 +114,32 @@ a `jsr` word, `none` = a `pha` byte), `bytesOf` (2 or 1 bytes), `isReturnWord`,
 `rts_target_in_rom` (a ROM word stays ROM after the `rts` increment), and the depth bound
 `sp_window_of_depth`: with `sp + depth = $FF` and the measured max depth 25, `sp ≥ $E6`, so the
 live stack is `$01E7-$01FF` and `pushed_byte_high` bounds the topmost pushed byte by `$01FF`.
+
+## 9. The page-0 residue after the guard census (52 addresses, 21 distinct)
+
+Intersecting the guard census (`notes/60` §4b: 3 of 18 sites are code-bounded) with the RAM index
+sets leaves 52 page-0 addresses in `allRamPcsReach`, which are 21 distinct zero-page values plus
+their mirrors:
+
+```
+$00 $01 $13 $16 $24 $45 $60 $69 $85 $8D $93 $9D $A0 $A2 $A6 $A9 $AE $C6 $D0 $E6 $F8
+```
+
+(each appears as `$00XX`, `$08XX`, `$10XX` and/or `$18XX`; `$00A9` and `$0086`/`$0090` etc. carry
+several mirrors because the tables' `lo/hi` bytes happen to be `$2x`/`$8x`-strong.)
+
+Twenty-one candidates is small enough to reason about one at a time, and each has a known
+provenance: it is `ROM[base + (2A+1) & $FF]` for a specific site `base` and index `A <= maxA`.
+Two facts that narrow them further, both already machine-checked:
+
+* every one of them is a **variable slot**, not code (`inPage0` in `NesMario/Bounds/StackDiscipline.lean`);
+* a dispatch value only has to be *reachable* for the address to matter, and at the three
+  code-bounded sites (`$92C8`, `$C27F`, `$D2E5`) the guards keep `A` inside the table, so those
+  sites contribute **zero** RAM targets (`sXXXX_ramPcsReach_len = 0`, note 60 §4b).
+
+So the page-0 residue comes entirely from the four computed sites and the eleven data-driven ones,
+i.e. from sites whose index is a variable or a preloaded register rather than an immediate. That
+is exactly where a page-0 liveness question is well-posed: "can `A` at site `$BBBB` take the value
+that indexes a `$00XX` table byte?" — the next step (obligation 3 of §5).
+
+Nothing in this section is a proof; it is the reduced target the remaining proof has to cover.
