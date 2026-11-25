@@ -1150,6 +1150,11 @@ theorem allRamPcs_p0_len : allRamPcs_p0.length = 68 := by decide
 
 theorem allRamPcs_p0_lt : allLt allRamPcs_p0 0x2000 = true := by decide
 
+/-- Page 0 band: every member sits in `$000-$0FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p0_band :
+    allRamPcs_p0.all (fun x => 0x000 ≤ x % 0x800 && x % 0x800 ≤ 0x0FF) = true :=
+  by decide
+
 /-- The forbidden successors on effective page 1 (37 addresses). -/
 def allRamPcs_p1 : List Nat :=
   [
@@ -1166,6 +1171,11 @@ theorem allRamPcs_p1_len : allRamPcs_p1.length = 37 := by decide
 
 theorem allRamPcs_p1_lt : allLt allRamPcs_p1 0x2000 = true := by decide
 
+/-- Page 1 band: every member sits in `$100-$1FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p1_band :
+    allRamPcs_p1.all (fun x => 0x100 ≤ x % 0x800 && x % 0x800 ≤ 0x1FF) = true :=
+  by decide
+
 /-- The forbidden successors on effective page 2 (30 addresses). -/
 def allRamPcs_p2 : List Nat :=
   [
@@ -1181,6 +1191,11 @@ theorem allRamPcs_p2_len : allRamPcs_p2.length = 30 := by decide
 
 theorem allRamPcs_p2_lt : allLt allRamPcs_p2 0x2000 = true := by decide
 
+/-- Page 2 band: every member sits in `$200-$2FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p2_band :
+    allRamPcs_p2.all (fun x => 0x200 ≤ x % 0x800 && x % 0x800 ≤ 0x2FF) = true :=
+  by decide
+
 /-- The forbidden successors on effective page 3 (31 addresses). -/
 def allRamPcs_p3 : List Nat :=
   [
@@ -1195,6 +1210,11 @@ theorem allRamPcs_p3_eq : pagePcs allRamPcs 3 = allRamPcs_p3 := by decide
 theorem allRamPcs_p3_len : allRamPcs_p3.length = 31 := by decide
 
 theorem allRamPcs_p3_lt : allLt allRamPcs_p3 0x2000 = true := by decide
+
+/-- Page 3 band: every member sits in `$300-$3FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p3_band :
+    allRamPcs_p3.all (fun x => 0x300 ≤ x % 0x800 && x % 0x800 ≤ 0x3FF) = true :=
+  by decide
 
 /-- The forbidden successors on effective page 4 (38 addresses). -/
 def allRamPcs_p4 : List Nat :=
@@ -1212,6 +1232,11 @@ theorem allRamPcs_p4_len : allRamPcs_p4.length = 38 := by decide
 
 theorem allRamPcs_p4_lt : allLt allRamPcs_p4 0x2000 = true := by decide
 
+/-- Page 4 band: every member sits in `$400-$4FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p4_band :
+    allRamPcs_p4.all (fun x => 0x400 ≤ x % 0x800 && x % 0x800 ≤ 0x4FF) = true :=
+  by decide
+
 /-- The forbidden successors on effective page 5 (14 addresses). -/
 def allRamPcs_p5 : List Nat :=
   [
@@ -1224,6 +1249,11 @@ theorem allRamPcs_p5_eq : pagePcs allRamPcs 5 = allRamPcs_p5 := by decide
 theorem allRamPcs_p5_len : allRamPcs_p5.length = 14 := by decide
 
 theorem allRamPcs_p5_lt : allLt allRamPcs_p5 0x2000 = true := by decide
+
+/-- Page 5 band: every member sits in `$500-$5FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p5_band :
+    allRamPcs_p5.all (fun x => 0x500 ≤ x % 0x800 && x % 0x800 ≤ 0x5FF) = true :=
+  by decide
 
 /-- The forbidden successors on effective page 6 (40 addresses). -/
 def allRamPcs_p6 : List Nat :=
@@ -1240,6 +1270,11 @@ theorem allRamPcs_p6_eq : pagePcs allRamPcs 6 = allRamPcs_p6 := by decide
 theorem allRamPcs_p6_len : allRamPcs_p6.length = 40 := by decide
 
 theorem allRamPcs_p6_lt : allLt allRamPcs_p6 0x2000 = true := by decide
+
+/-- Page 6 band: every member sits in `$600-$6FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p6_band :
+    allRamPcs_p6.all (fun x => 0x600 ≤ x % 0x800 && x % 0x800 ≤ 0x6FF) = true :=
+  by decide
 
 /-- The forbidden successors on effective page 7 (75 addresses). -/
 def allRamPcs_p7 : List Nat :=
@@ -1262,11 +1297,19 @@ theorem allRamPcs_p7_len : allRamPcs_p7.length = 75 := by decide
 
 theorem allRamPcs_p7_lt : allLt allRamPcs_p7 0x2000 = true := by decide
 
-/-- The eight page lists re-assemble `allRamPcs` exactly. -/
-theorem allRamPcs_parts : subset allRamPcs (allRamPcs_p0 ++ allRamPcs_p1 ++ allRamPcs_p2 ++ allRamPcs_p3 ++ allRamPcs_p4 ++ allRamPcs_p5 ++ allRamPcs_p6 ++ allRamPcs_p7) = true := by decide
+/-- Page 7 band: every member sits in `$700-$7FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p7_band :
+    allRamPcs_p7.all (fun x => 0x700 ≤ x % 0x800 && x % 0x800 ≤ 0x7FF) = true :=
+  by decide
 
-/-- Effective (mirror-collapsed) form of the forbidden set: 280 addresses in `$0000-$07FF`.
-/-/
+/-- The eight page lists re-assemble `allRamPcs` exactly (membership form, so proofs can
+    peel it with `List.mem_append` one page at a time). -/
+theorem allRamPcs_parts_mem :
+    ∀ pc ∈ allRamPcs, pc ∈ allRamPcs_p0 ∨ pc ∈ allRamPcs_p1 ∨ pc ∈ allRamPcs_p2 ∨ pc ∈ allRamPcs_p3 ∨ pc ∈ allRamPcs_p4 ∨ pc ∈ allRamPcs_p5 ∨ pc ∈ allRamPcs_p6 ∨ pc ∈ allRamPcs_p7 := by
+  decide
+
+/-- Effective (mirror-collapsed) form of the forbidden set: 280 addresses, all `<$800`.
+    Every member of `allRamPcs` collapses into this list (`allRamPcs_eff_complete`). -/
 def allRamPcs_eff : List Nat :=
   [
     0x0000, 0x0001, 0x0002, 0x0003, 0x0004, 0x000A, 0x0013, 0x0016,
@@ -1316,7 +1359,7 @@ theorem allRamPcs_eff_complete :
   by decide
 
 /-- `$FFFE/$FFFF` in `super-mario.nes`: `$F0 $FF`, i.e. `$FFF0`.  That is where `BRK`
-/-  (opcode `$00`) sends control, and `$FFF0` holds *data* (`19 19 1a 1a 1c 1d ...`), not an
+    (opcode `$00`) sends control, and `$FFF0` holds *data* (`19 19 1a 1a 1c 1d ...`), not an
     instruction start: a page-7 wild pc that executes a cleared byte leaves RAM into ROM
     garbage, so it cannot execute a byte the game wrote. -/
 def romVecFFFE : Nat := 0xFFF0
