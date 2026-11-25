@@ -100,14 +100,16 @@ Shape of the argument (`D` = distance the box must cover, 1288 px = 1348 − 40 
   and expensive if not. So the bound's tightness is decided by the **vertical arc**, not by the
   horizontal piece.
 
-**The crux, stated exactly.** For 4-2 the TAS stalls 58 frames against an obstruction at `x ≈ 480`
-(§5), and the whole 63-frame slack of the leg is that stall plus rounding. Whether those frames are
-*forced* is exactly the question "can the box be above the obstruction when it crosses `x = 480`?" —
-which is a finite question about the jump arc and the free cells above `x = 448..512`, and therefore
-provable (or refutable, by exhibiting an input) with the vertical model alone. Until that lemma exists,
-the bound cannot be tightened past 525, and — more importantly for the research goal — **if the jump
-branch is available, the TAS is ~45 frames slow on this leg**, which is far more than the 13 needed and
-would flip the sign of the whole 4-2 question.
+**The crux, stated exactly.** For 4-2 the TAS stalls 58 frames against a terrain band that starts at
+`x = 480` (§5), and the whole 63-frame slack of the leg is that stall plus rounding. Whether those
+frames are *forced* is the question "can the box be above the band when it crosses `x = 480`?" — a
+finite question about the jump arc and the free rows `r04..r06` (`y 96..143`) above `x 480..767`.
+It has since been answered empirically (`notes/57` §4): the window *is* crossable (`Y ∈ [92,135]` at
+the crossing frame, 42 of 893 jump timings manage it) but **every crossing is ≥17 frames slower** than
+the wall clip the TAS performs, because it lands on top of the band and must drop 64 px at `x = 767`.
+So the jump branch is not available, the TAS is not ~45 frames slow on this leg, and the bound can be
+tightened to 570; the lemma that would make it a proof still has to be written from
+`NesMario/Bounds/Block.lean` plus the vertical arc.
 
 ## 4. Order of work (recommended)
 
@@ -116,44 +118,57 @@ would flip the sign of the whole 4-2 question.
 2. **Collision extraction** (`NesMario/Bounds/Block.lean`): `BlockBufferCollision` coordinates,
    `PlayerBGCollision`'s head/side tests, `ImpedePlayerMove` (v := 0, `SideCollisionTimer := $10`,
    x += 1 with carry into `PageLoc`).
-3. **Terrain from ROM, not RAM**: `decode_area` per page gives the solid cells for the area
-   (`tools/route/rommap.py`), and that is the only legitimate premise (see §5).
+3. **Terrain from ROM**: two layers, both in `tools/route/rommap.py` — `decode_area` (objects: bricks,
+   pipes, lifts) and `--terrain` (`TerrainControl`/`TerrainRenderBits`: the ground/ceiling template,
+   see §5). The RAM buffers corroborate a cell but cannot explain it.
 4. **Obstruction list + case split** per obstruction on the leg, then the composition, in the style of
    `Route.lean`'s `routeLowerBound` but per-obstruction.
 5. Only then re-attack the *search* question (jump-over) with the arc model in hand — as a witness
    search, not a proof.
 
-## 5. Correction: the stall's obstruction is not static terrain
+## 5. Correction (2nd): the obstruction *is* static terrain — rendered, not placed
 
-`notes/55` described the stall as a solid column at `x 480..511`, `y 112..191`, free above at
-`y 96..143`, read out of the RAM block buffer. **That geometry is not ROM-supported and is withdrawn.**
+> Supersedes the first correction in this section, which withdrew the geometry after finding no
+> object at `x 480..511` and a sprite nearby. Evidence: `notes/57-obstruction.md`; every number below
+> is asserted by `python tools/route/recheck57.py`.
 
-* The decoded object stream for area `0x41` (`area_data_addr = 0xacd8`, `area_type = 2`, 79 objects,
-  enemy data at `0xa105`) has, near the stall: `Hole_Empty` at `x = 288`; `ColumnOfBricks` (5) at
-  `x = 320` `row = 1`; `RowOfBricks` (2) at `x = 352` on `rows 7, 8, 9`; `RowOfCoins` (4) at `x = 432`
-  `row = 10`; `BrickWithItem` (4) at `x = 448` `row = 7`; two `Row14_AlterAreaAttributes` at `x = 320`
-  and `x = 464`. **Nothing solid at `x 480..511`**, and **zero objects with `kind ≥ 0x10`** (no
-  platform/lift object anywhere in the underground).
-* The RAM buffer cannot supply proof premises: at movie frame 6860 (`Player_PageLoc = 2`, so
-  `$0500`) the dump shows `r07..r12` solid across all sixteen columns, yet the player is walking there
-  at `v = 40`, `state = 0`, no collision. The buffer is a *prefetch* window that runs ahead of the
-  camera, so a cell read out of it is not necessarily the cell the player is colliding with. At frame
-  6790 (`page = 1`, `$05d0`) the buffer happened to agree with the collision (`CollisionBits = $fd`),
-  which is what made the earlier reading look consistent.
-* What the trace *does* show at the stall is a sprite: `Enemy_ID = 0x2e`, `x = 448.000 → 463.000`
-  (frames 6789 → 6860), `y = 133 → 129`, `state = 4 → 192`, `PlatformCollisionFlag = 0`. And
-  `ImpedePlayerMove` (`$df4b`) is reachable from `$dc11` `SideC`, which sits inside
-  `PlatformSideCollisions` — i.e. the same push routine serves *sprite platform* side collisions.
+* **The object decode was right.** Area `0x41` (`area_data_addr = 0xacd8`, `area_type = 2`, 79
+  objects, enemy data at `0xa105`) has near the stall: `Hole_Empty` at `x = 288`; `ColumnOfBricks` at
+  `x = 320` row 1; `RowOfBricks` at `x = 352` rows 7, 8, 9; `RowOfCoins` at `x = 432` row 10;
+  `BrickWithItem` at `x = 448` row 7; `Row14_AlterAreaAttributes` at `x = 320` and `x = 464`. There is
+  indeed no object at `x 480..511` and no object with `kind >= 0x10` anywhere in the underground.
+  None of that is the obstruction, because the obstruction is not an object.
+* **It is the terrain template.** `TerrainControl $0727` is `$0b` from `x = 464` to `x = 767`, set by
+  the `Row14_AlterAreaAttributes` object at `x = 464` (`AlterAreaAttributes $96c5`: low nibble → TC,
+  bits 4–5 → `BackgroundScenery`), effective one column after the object. `TerrainRenderBits[$0b] =
+  $1f8f` fills buffer rows `{0,1,2,3,7,8,9,10,11,12}` with `TerrainMetatiles[area_type 2] = $52`
+  (rows 11/12 are the `$54` ground override at `AreaParserCore`'s `EndUChk`). Hence a **rock band at
+  `x 480..767`, rows `r07..r12` = `y 144..223`, walkable surface `y = 144`**, with free rows
+  `r04..r06` = `y 96..143` above it and `TC = $02` (rows 0, 11, 12 only) after `x = 767`. The
+  `y 96..143` window the first version of `notes/55` described is therefore **real** — withdrawing it
+  was the error. `python tools/route/rommap.py --ptr 0x41 --terrain` prints the band from ROM alone.
+* **The RAM buffer is not a prefetch window.** `RendBBuf $94d3` writes `MetatileBuffer $06a1` rows
+  0..12 to `BlockBufferColumnPos` in the buffer `GetBlockBufferAddr` picks, and `BlockBufferCollision
+  $e3f0` reads `buffer[page&1] + ((x+X_Adder)>>4) + ((y+Y_Adder)&$f0)-$20` — the same bytes, same
+  arithmetic. At frame 6860 (`page = 2` → `$0500`) rows `r07..r10` are `$52` in all sixteen columns
+  and the player *is* there at `v = 40`, but not because the buffer is wrong: the probe that could
+  stop him (`sideC`, `x+13`) is skipped once his box already overlaps a solid column
+  (`ImpedePlayerMove`'s anti-stuck branch clears the bit and returns), and the feet probe is
+  short-circuited while `(y+$20) & $0f == 0`. So `6785` is a single real stop, `6786–6803` a
+  `+1 px/frame` depenetration, and the remaining 287 px of band are a **wall clip** at `v = 40`
+  (`CollisionBits = $fd` every frame 6806–6935, `$ff` from 6936 at `x = 767`).
+* **The sprite is the reward, not the wall.** Slot 5, `Enemy_ID = 0x2e`, is the power-up released by
+  bumping the `BrickWithItem` at `x = 448` row 7 on frames 6775–6777 (the buffer cell becomes `$c4`);
+  it rises `x 448 → 463`, `y 133 → 129`, i.e. it stays 17+ px left of the face. And
+  `PlatformCollisionFlag $03a2+s` is zero on every frame 6566–6932 (first non-zero after that:
+  slot 3 = `$ff` at 6933, when the TAS rides a lift at `x ≈ 752`), so `SideC`'s `jsr ImpedePlayerMove`
+  at `$dc11` is never reached in the stall.
 
-So the working hypothesis for the 58 frames is a **sprite/platform interaction**, not a brick wall. That
-matters for the proof in two ways. It does **not** weaken the 525-frame bound: `ImpedePlayerMove` pushes
-`+1 px` in a frame where it also zeroes `X_Speed`, so such a frame advances 256 subpx ≤ 640 — the
-per-frame cap (`advance_le`'s hypothesis) survives, provided no *sprite carry* can move the player while
-`|v| = 40` (a platform carrying at 1 px/frame would add 256 subpx on top of 640). It **does** invalidate
-the "cost ≥ 45 frames, therefore forced" tightening: a sprite's cost is not derivable from static
-terrain, so `notes/55`'s "the stall is forced" reading is withdrawn pending the sprite's identity and
-behaviour.
-
-Next step on this thread: identify sprite `0x2e` (enemy-data decode at `0xa105`, and the state machine
-reached at `state = 192`) and read whether its side collision can push the player for 58 frames — i.e.
-whether the stall is a *ride* (which would make it cheaper, not more expensive) or a *wall*.
+Consequences. The 525-frame bound is unaffected (`ImpedePlayerMove` zeroes `X_Speed` and adds at most
+1 px in that same frame, and a static band cannot carry the player, so `advance <= 640` still holds).
+The "cost ≥ 45 frames ⇒ forced" tightening is back on the table with a ROM map behind it: the band
+forces one stop plus a `+1 px/frame` depenetration, which gives **`>= 570` frames** for the
+underground leg (18 frames of slack instead of 63; 52 on the controlled leg instead of 97). What is
+*not* proved is that 570 is optimal — an input that re-derives the whole suffix is not excluded — and
+the empirical answer to the jump-over branch is negative anyway (893 timings, all ≥17 frames slower at
+`x >= 600`; `notes/57` §4).
