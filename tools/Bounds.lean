@@ -1,5 +1,6 @@
 import NesMario.Bounds.Accel
 import NesMario.Bounds.EightFour
+import NesMario.Bounds.EndLevel
 import NesMario.Bounds.Handoff
 import NesMario.Bounds.Level
 import NesMario.Bounds.Physics
@@ -363,6 +364,20 @@ def handoffCmd : IO UInt32 := do
   IO.println s!"  routeBoundRamp84Proven      {routeBoundRamp84Proven}"
   return 0
 
+open NesMario.Bounds in
+/-- `endlevel`: print rung A1, the `DelayToAreaEnd` constants (`notes/58`, `EndLevel.lean`). -/
+def endLevelCmd : IO UInt32 := do
+  IO.println "== end-of-level constants (A1) =="
+  IO.println s!"  DelayToAreaEnd ticks       {delayTicks}   (`$d3a9`, one tick per firing frame)"
+  IO.println s!"  interval period           {period}"
+  IO.println s!"  wait (phase p, arrival a) {flagTaskDelayFrames 20 100} for p=20 a=100   (range 106..126)"
+  IO.println s!"  flagpoles                 {flagpoles}"
+  IO.println s!"  endLevelBound             {endLevelBound}"
+  IO.println s!"  routeBoundRamp84Proven    {routeBoundRamp84Proven}"
+  IO.println s!"  composed bound            {routeBoundRamp84Proven + endLevelBound}"
+  IO.println s!"  gap to TAS                {17671 - (routeBoundRamp84Proven + endLevelBound)}"
+  return 0
+
 end Tools.Bounds
 
 def main (args : List String) : IO UInt32 :=
@@ -374,6 +389,7 @@ def main (args : List String) : IO UInt32 :=
   | ["levelcanon"] => Tools.Bounds.levelCanonCmd
   | ["eightfour"] => Tools.Bounds.eightFourCmd
   | ["handoff"] => Tools.Bounds.handoffCmd
+  | ["endlevel"] => Tools.Bounds.endLevelCmd
   | _ => do
-    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour | handoff"
+    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour | handoff | endlevel"
     return 2
