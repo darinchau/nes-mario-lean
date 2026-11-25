@@ -1,0 +1,15 @@
+lemtest/sweep: 8909/8909 airborne frames matched (17868 frames total: 8544 ground/script, 0 pause, 323 collision, 92 impulse)
+  impulse frames by observed Y_Speed: 00 x23, 01 x5, fc x54, fd x10
+base savestate: movie frame 197, state 1
+lemtest/grid: 3764/3764 states matched
+lemtest/apex: 335/335 impulses within bound (max rise 21360 <= 22400 = 21120 + 1280, 83.4 px; 44 drop segments)
+  rise  21360 vs bound  21120 + 1280 (A=1280 d= 40, 83.4 px) first frame  8490
+  rise  21320 vs bound  21120 + 1280 (A=1280 d= 40, 83.3 px) first frame 17784
+  rise  21320 vs bound  21120 + 1280 (A=1280 d= 40, 83.3 px) first frame  8783
+  rise  21320 vs bound  21120 + 1280 (A=1280 d= 40, 83.3 px) first frame  4346
+  rise  21312 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame  4692
+  rise  21288 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame 15360
+  rise  21288 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame 14440
+  rise  21288 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame  5023
+
+lemtest: 13008/13008 states matched (8909/8909 airborne TAS frames, 3764/3764 injected states, 335/335 jump apexes)
