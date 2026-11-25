@@ -60,7 +60,7 @@ COLS = ['frame', 'pad', 'ges', 'state', 'area', 'lr', 'ab', 'rtmr', 'rspeed',
         'yhi', 'vy', 'ymf', 'vf', 'vfd', 'ydummy',
         'p_speed', 'p_mforce', 'p_facing', 'p_movingdir', 'p_x24', 'p_lr',
         'p_state', 'p_saved', 'p_ud', 'p_collide',
-        'p_ypos', 'p_vy', 'p_ymf', 'p_vf', 'p_yhi']
+        'p_ypos', 'p_vy', 'p_ymf', 'p_vf', 'p_yhi', 'p_footL', 'p_footR', 'p_footNyb']
 
 GROUND, AIR, CLIMB = 'g', 'a', 'c'
 
@@ -107,7 +107,8 @@ def save_csv(rows, path=CSV):
             vals = [r.get(c, 0) for c in COLS if not c.startswith('p_')]
             vals += [p['speed'], p['mforce'], p['facing'], p['movingdir'], p['x24'],
                      p['lr'], p['state'], p['saved'], p['ud'], p['collide'],
-                     p['ypos'], p['vy'], p['ymf'], p['vf'], p['yhi']]
+                     p['ypos'], p['vy'], p['ymf'], p['vf'], p['yhi'],
+                     p['footL'], p['footR'], p['footNyb']]
             fh.write(','.join(str(v) for v in vals) + '\n')
     return path
 
