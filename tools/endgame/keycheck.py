@@ -1,4 +1,4 @@
-"""Differential validation of a BFS merge key, with a negative control (notes/55).
+"""Differential validation of a BFS merge key, with a negative control (notes/56).
 
 Why
 ---
@@ -82,7 +82,7 @@ def _mk_key(plan):
 # name -> plan: (savestate offset, bits the *test* is allowed to vary there).
 # A plan is exactly what the corresponding key ignores.
 PLANS = {
-    # legacy (pre-notes/55): every pad-echo byte zeroed -- unsound
+    # legacy (pre-notes/56): every pad-echo byte zeroed -- unsound
     'legacy': [(SAVED1, 0xFF), (SAVED2, 0xFF), (BITMASK1, 0xFF), (BITMASK2, 0xFF)],
     # the fixed mask: echoes dead, $074A/$074B only via bits 4-5
     'keep32': [(SAVED1, 0xFF), (SAVED2, 0xFF), (BITMASK1, 0xCF), (BITMASK2, 0xCF)],
