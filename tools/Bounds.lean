@@ -4,6 +4,7 @@ import NesMario.Bounds.EightFour
 import NesMario.Bounds.EndLevel
 import NesMario.Bounds.Handoff
 import NesMario.Bounds.Level
+import NesMario.Bounds.Load
 import NesMario.Bounds.Physics
 import NesMario.Bounds.Timer
 import NesMario.Cpu
@@ -374,8 +375,24 @@ def headlineCmd : IO UInt32 := do
   IO.println s!"  travel bound        {routeBoundRamp84Proven}"
   IO.println s!"  end-of-level (A1)   {endLevelBound}"
   IO.println s!"  headline            {routeBoundRamp84Proven + endLevelBound}"
-  IO.println s!"  gap to TAS          {17671 - (routeBoundRamp84Proven + endLevelBound)}"
+  IO.println s!"  level loads (B2)    {loadFramesTotal}   ({loadsInRoute} * {levelLoadFrames})"
+  IO.println s!"  headline w/ loads   {routeBoundRamp84Proven + endLevelBound + loadFramesTotal}"
+  IO.println s!"  gap to TAS          {17671 - (routeBoundRamp84Proven + endLevelBound + loadFramesTotal)}"
   IO.println "  still hypotheses    : hK (route canonicity), per-part trajectory facts (L5), hD (ges partition)"
+  return 0
+
+open NesMario.Bounds in
+/-- `load`: print rung B2, the level-load reload (`notes/60`, `Load.lean`). -/
+def loadCmd : IO UInt32 := do
+  IO.println "== level-load reload (B2) =="
+  IO.println s!"  ScreenTimer armed with    {loadTicks}   (`$88a5` `lda #$07`, one tick per firing frame)"
+  IO.println s!"  subtask 7 hold            {loadHoldFrames 20 100 + 0} for phase=20 arm=100   (range 126..146)"
+  IO.println "  ladder per load           task0 1 + srt 0..4 5 + srt6 1 + hold + srt8 12 + srt 9..12 4 + task2 1 + spawn 1"
+  IO.println s!"  levelLoadFrames           {levelLoadFrames}"
+  IO.println s!"  loads on the route        {loadsInRoute}   (1-1, 4-1, 4-2, 8-1, 8-2, 8-3, 8-4)"
+  IO.println s!"  loadFramesTotal           {loadFramesTotal}   (measured 1,145)"
+  IO.println s!"  travel + end + loads      {routeBoundRamp84Proven + endLevelBound + loadFramesTotal}"
+  IO.println s!"  gap to TAS                {17671 - (routeBoundRamp84Proven + endLevelBound + loadFramesTotal)}"
   return 0
 
 open NesMario.Bounds in
@@ -405,6 +422,7 @@ def main (args : List String) : IO UInt32 :=
   | ["handoff"] => Tools.Bounds.handoffCmd
   | ["endlevel"] => Tools.Bounds.endLevelCmd
   | ["headline"] => Tools.Bounds.headlineCmd
+  | ["load"] => Tools.Bounds.loadCmd
   | _ => do
-    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour | handoff | endlevel"
+    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour | handoff | endlevel | load | headline"
     return 2
