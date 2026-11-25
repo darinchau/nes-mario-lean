@@ -17,16 +17,19 @@ Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sou
   The pair (`hist` passes, `hist_prev` fails) is a controlled experiment that confirms the
   read-before-write reading of the disassembly rather than assuming it.
 * Evidence, `tools/endgame/keycheck.py --mode fuzz` (`merged` = pairs with identical key,
-  `diverged` = those that then behave differently):
-  | key | k=4, 60 pairs | k=6, 80 pairs |
-  |---|---|---|
-  | `legacy` (notes/47 mask, `$074A` zeroed) | 4 diverged | 5 diverged |
-  | `keep32` (notes/56 fix) | 0 | 0 |
-  | `hist` (`$000A-$000C` also dropped) | **0** | **0** |
-  | `hist_prev` (`$000D` also dropped) | 3 diverged | 3 diverged |
-  `hist_prev` failing is the point: it shows the fuzz has the power to catch a one-byte over-merge,
-  so `hist` passing is evidence, not a vacuous result. `control` additionally asserts that each
-  plan's byte set is exactly the mask the key applies, so key and test cannot drift apart.
+  `diverged` = those that then behave differently), 60 pairs per cell unless noted:
+
+  | key | k=4 | k=6 (80) | k=8 | k=12 |
+  |---|---|---|---|---|
+  | `legacy` (notes/47 mask, `$074A` zeroed) | 4 | 5 | 1 | 2 |
+  | `keep32` (notes/56 fix) | 0 | 0 | 0 | 0 |
+  | `hist` (`$000A-$000C` also dropped) | **0** | **0** | **0** | **0** |
+  | `hist_prev` (`$000D` also dropped) | 3 | 3 | 4 | 2 |
+
+  `hist_prev` failing at every horizon is the point: it shows the fuzz has the power to catch a
+  one-byte over-merge even when the divergence takes several frames to surface, so `hist` passing
+  is evidence, not a vacuous result. `control` additionally asserts that each plan's byte set is
+  exactly the mask the key applies, so key and test cannot drift apart.
 * BFS frontier with the sound key vs `hist` (same window, same emulator):
 
   | depth `d` | `|R_d|` pad2 | `|R_d|` hist | ratio |
