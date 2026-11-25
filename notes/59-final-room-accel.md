@@ -964,3 +964,39 @@ takes off, so the foot is solid one frame before `state = 0` appears).  That is 
 `DoFootCheck` writing `Player_State = 0` only on landing (`$dd5c`), but it means the ground signal
 must be compared with a one-frame tolerance and not used as the terrain oracle.  The terrain
 oracle has to be the room loader, which is why the port stays on the critical path for (1).
+
+## 21. Exhaustion attempt: the full state space agrees with the console, but the cap binds
+
+`tools/endgame/exhaust.py` searches the full state `(speed, facing, movingdir, x24, y, y-speed,
+y-moveforce, y-dummy, jump-index)` over the room's 279 frames, free pads, with a Pareto frontier
+per vertical-state bucket (`speed`, `x24`) and backpointers so any frontier state can be replayed.
+Dominance is sound because every horizontal transition is monotone in `speed` and `x24`.
+
+Result: the widest line is the TAS's own line, frame for frame.
+
+| t | widest `x24` in the frontier | TAS `x24` |
+|---|---|---|
+| 181 | 1167376 | 1167376 |
+| 221 | 1192976 | 1192976 |
+| 261 | 1218576 | 1218576 |
+| 277 | 1228816 | 1228816 |
+| 278 | 1229456 | 1229456 |
+| 279 | 1230096 | 1230096 |
+
+So the console (§19) and an independent full-state search agree to the unit: **no pad stream in
+either search is ever ahead of the TAS**, and the room's distance envelope is unique.
+
+Two things stop this being the proof:
+
+* the state cap (40 000) binds from `t = 221`, so the frontier is truncated exactly where the
+  interesting pruning happens; a proof needs the cap removed, which means making the vertical
+  bucket smaller than `(y, y-speed, y-moveforce, y-dummy, jump-index)`;
+* with the cap removed the position bound alone still cannot separate 277 from 279, because the
+  widest line already has `x24 = 1228816 >= 1228800` at `t = 277` -- i.e. the axe's *column* is
+  reachable at 277.  The final two frames are the gate: the foot cell must contain `$c5` on the
+  frame the check runs, and the buffer only holds it once the column is rendered (§18).  A
+  formal exhaustion therefore has to include the gate condition, which is the terrain port again.
+
+That ordering is now sharp: **279 = (distance bound at 277) + (gate at 279)**, and each half has a
+different formal home.  The distance half is a `maxDistY`-style frontier in Lean; the gate half is
+`BlockBufferCollision` plus the room's buffer contents.
