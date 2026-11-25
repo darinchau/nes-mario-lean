@@ -96,7 +96,13 @@ XMOVE = RAM_OFF + C.PROBE['xsub']
 # The masks live in `common.py` so that `keycheck.py` perturbs exactly what the key
 # ignores; `bfs2` only names them.
 JBM_KEEP = C.EDGE_KEEP
-KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2, 'hist': 1, 'dir': 1, 'pause': 1}  # bump when a mask changes
+# Which pad bits an `--alphabet` screen removes: Start/Select ($30) always, plus
+# Up ($08) for the 32-pad screen.  Dropping Up is the *empirical* part: pressing it
+# from final-room states moves exactly one byte, $01F8, and no ROM instruction names
+# $01F8 (it is stack residue), so a state difference confined to it cannot change
+# execution; `inert.py` certifies that premise on any level's checkpoint.
+ALPHA_MASK = {64: 0x30, 32: 0x38}
+KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2, 'hist': 1, 'dir': 1, 'pause': 2}  # bump when a mask changes
 _DIGEST = 16
 
 
@@ -436,7 +442,7 @@ def run(m_max, jobs, key, prune, force, alphabet=256, drop_frozen=False):
                           '' if alphabet == 256 else '_a%d' % alphabet,
                           '_f' if drop_frozen else ''))
     alpha = bytes(range(256)) if alphabet == 256 else bytes(
-        p for p in range(256) if not (p & 0x30))
+        p for p in range(256) if not (p & ALPHA_MASK[alphabet]))
     os.makedirs(OUT, exist_ok=True)
     # A resumed level (and a leaf `.part` cache) is trusted byte-for-byte, so a
     # directory written under a different mask must never be reused silently.
@@ -557,7 +563,7 @@ def main():
     ap.add_argument('--prune', dest='prune', action='store_true',
                     help='enable the (hypothesis-dependent) x24 prune; OFF by default')
     ap.add_argument('--force', action='store_true', help='ignore level checkpoints')
-    ap.add_argument('--alphabet', type=int, default=256, choices=[256, 64],
+    ap.add_argument('--alphabet', type=int, default=256, choices=[256, 64, 32],
                     help='256 = every pad byte; 64 = A/B/L/R only (Start/Select pause, '
                          'which freezes the whole game, so it can only waste a frame)')
     ap.add_argument('--probe', action='store_true')
