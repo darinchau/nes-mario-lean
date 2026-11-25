@@ -1071,3 +1071,37 @@ every coarse bound in §4-§10 landed short.
 theorem with the right numbers.  What it still assumes is the frontier itself (`hprof`), and the
 only way to discharge that is to transcribe the vertical map and the floors into Lean and check the
 frontier step by step -- the same programme as §16 did for the horizontal half.
+
+## 24. The gate rule is uniquely verified, and the step/frame index convention is settled
+
+The right-foot rule, evaluated on **every** frame of the replay (buffer + `x24` + `speed` + `vy`
+dumped per frame), fires exactly once in 128 frames:
+
+    col = ((x24 + 16*speed) >> 8 + $0c) >> 4 & 15
+    row = (((y + $20) & $f0) - $20) >> 4
+    fire <=> buffer[row][col] == $c5  and vy >= 0
+
+| frame | pre `x24` | `x` after the move | row, col | cell | fired |
+|---|---|---|---|---|---|
+| 17864 | 1228176 | 192 | 6, 12 | 00 | no |
+| 17865 | 1228816 | 194 | 6, 12 | 00 | no |
+| 17866 | 1229456 | 197 | 6, 13 | **`$c5`** | **yes** |
+| 17867 | 1230096 | 198 | 6, 13 | 00 | no |
+
+`OperMode` becomes 2 during frame 17866 and is visible at 17867, matching the single hit.  The
+threshold in terms of the pre-move state is `x24 >= 1229184` (i.e. `x + 16*speed >= 196`), which is
+*tighter* than the handoff's `1229824`; both are met by the fire frame.
+
+This also fixes an index convention that had been drifting between the DP and the trace: the DP's
+step `i` ends at the **start of frame `17589 + i`**, so `maxX.getD i` bounds `x24` *before* frame
+`17589 + i` is played.  Consequently:
+
+* the fire frame 17866 is `maxX.getD 277 = 1229456 >= 1229184` -- the earliest possible fire;
+* the previous index `maxX.getD 276 = 1228816 < 1229184` -- so no earlier fire is possible;
+* the room plays **278 steps** to the fire frame, i.e. 279 frames 1-indexed, which is exactly the
+  handoff's "278" and the note's "279 played frames".
+
+The Lean statement therefore has to be `fire_at_step t -> 278 <= t` (equivalently: frame number
+`t + 1 >= 279`), not `279 <= t`.  `Frontier.lean`'s `finish_requires_279` uses `getD (t - 1)`,
+which pairs with the room's frame number rather than the step count; the numerals reconcile only
+after this shift, and the shift is the reason the earlier draft read as one frame away.
