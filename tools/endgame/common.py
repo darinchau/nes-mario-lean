@@ -117,13 +117,51 @@ def full_key(st):
 ECHO = (0x06FC, 0x06FD)             # SavedJoypad1Bits/2Bits: write-before-read, dead
 EDGE = 0x074A                       # JoypadBitMask (x=1 -> $074B)
 EDGE_KEEP = 0x30                    # Start_Button|Select_Button: live edge state
+# Button-history bytes.  $000A/$000B/$000C are recomputed from the *fresh* `$06FC`
+# by `$B107-$B117` (PlayerCtrlRoutine) before anything reads them, so they are a
+# second copy of the pad we already mask.  `$000D`/`$000E` (`PreviousA_B_Buttons`,
+# `PreviousUp_Down`, `PreviousLeft_Right`) are written from that same fresh copy at
+# `SaveAB $AF69` and then overwritten *before* the next frame's `SaveAB`, so they are
+# dead too -- but they are live *within* the frame that follows, which is why
+# `masked_key_hist` is experimental: keycheck 4-frame fuzz passes, no proof yet.
+AB, UD, LR, PREV = 0x000A, 0x000B, 0x000C, 0x000D
+HIST = (AB, UD, LR)
 _ECHO_OFF = [N.RAM_OFF + a for a in ECHO]
 _EDGE_OFF = [N.RAM_OFF + EDGE, N.RAM_OFF + EDGE + 1]
+_HIST_OFF = [N.RAM_OFF + a for a in HIST]
 
 
 def _tb(st):
     """Raw savestate bytes, for numpy arrays *and* bytearray/bytes inputs."""
     return st.tobytes() if hasattr(st, 'tobytes') else bytes(st)
+
+
+def _digest(b):
+    return hashlib.blake2b(b, digest_size=16).digest()
+
+
+def _mask(st, edge_keep=EDGE_KEEP, hist=False):
+    ba = bytearray(_tb(st))
+    for o in _ECHO_OFF:
+        ba[o] = 0
+    for o in _EDGE_OFF:
+        ba[o] &= edge_keep
+    if hist:
+        for o in _HIST_OFF:
+            ba[o] = 0
+    return bytes(ba)
+
+
+def _cached(name, st, mk):
+    b = _tb(st)
+    last = _cached.last.get(name)
+    if last is None or last[0] != b:
+        last = (b, _digest(mk(b)))
+        _cached.last[name] = last
+    return last[1]
+
+
+_cached.last = {}
 
 
 def masked_key(st):
@@ -136,26 +174,23 @@ def masked_key(st):
     bits of the old pad.  Zeroing `$074A` entirely (the pre-notes/56 mask)
     merges states that pause differently.
     """
-    b = _tb(st)
-    if b != masked_key._last[0]:
-        ba = bytearray(b)
-        for o in _ECHO_OFF:
-            ba[o] = 0
-        for o in _EDGE_OFF:
-            ba[o] &= EDGE_KEEP
-        masked_key._last = (b, hashlib.blake2b(bytes(ba), digest_size=16).digest())
-    return masked_key._last[1]
+    return _cached('pad2', st, lambda b: _mask(b))
 
 
-masked_key._last = (None, None)
+def masked_key_hist(st):
+    """`masked_key` plus the derived button bytes `$000A-$000C` (EXPERIMENTAL).
+
+    Measured sound on `keycheck --mode fuzz --k 4` (60/60 pairs, three bytes
+    perturbed at random) and justified by `$B107-$B117` recomputing them from the
+    fresh pad; not proved, because a player state that skips the recompute would
+    let the stale copy through.
+    """
+    return _cached('hist', st, lambda b: _mask(b, hist=True))
 
 
 def masked_key_legacy(st):
     """Pre-notes/56 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
-    ba = bytearray(_tb(st))
-    for o in _ECHO_OFF + _EDGE_OFF:
-        ba[o] = 0
-    return hashlib.blake2b(bytes(ba), digest_size=16).digest()
+    return _cached('legacy', st, lambda b: _mask(b, edge_keep=0))
 
 
 def trace(st):
