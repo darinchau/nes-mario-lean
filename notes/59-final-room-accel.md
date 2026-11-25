@@ -255,6 +255,19 @@ This needs one emulator probe (it decides the true floor, which is in **[276, 27
 If the buffer is the gate, the TAS is optimal after all and 276 is not attainable; if not, there
 are 3 frames in the room and it should be re-searched with the vertical model in the loop.
 
+Negative results that save the next worker time (`tools/endgame/gate_probe.py`):
+
+| probe | what it does | outcome |
+|---|---|---|
+| `bounce` | hold `R` from the room's second frame, 200 frames | walks right, walks off the entry ledge at `t = 34`, lands at `y = 176` at `t = 55`, keeps walking at cap 24; **no Koopa bounce** (`Y_Speed` never negative), no axe |
+| `bounce2` | TAS pads with the first jump traded for `R` | diverges into a slow walk; no axe |
+| `noa` | TAS pads with `A` cleared on every room frame | **no axe in 290 frames**, foot block never `0xC5` |
+| `posgrid` | `R` for `xf` frames, then `R+Down` (hover), `xf <= 10` | the hover is real (`Player_State = 1`, `y` constant, `x24` frozen) but the sweep only covers pos 40-110 — it is a *local* probe and says nothing about column 12 |
+
+So there is **no known input that reaches the axe earlier than the TAS**, and the "bounce instead of
+the first jump" route does not exist: the room's red Koopa is not where the walking player meets
+it.
+
 ## 8. Open (for the Lean side)
 
 Target statement (the honest one): **`276 <= n`** for every pad sequence that finishes the room
@@ -294,6 +307,10 @@ python tools/endgame/bound_variants.py       # §5 ladder
 python tools/endgame/ramp_search.py flipA    # 279 single-frame schedule mutations
 python tools/endgame/ramp_search.py shift    # 72 jump-timing mutations
 python tools/endgame/entrance_probe.py       # entrance delays + the no-jump trajectory
+python tools/endgame/gate_probe.py bounce    # hold R: walks off the ledge, no bounce, no axe
+python tools/endgame/gate_probe.py bounce2   # TAS pads minus the first jump
+python tools/endgame/gate_probe.py noa       # TAS pads with A cleared everywhere
+python tools/endgame/gate_probe.py posgrid    # R-then-R+Down hover sweep (local probe)
 ```
 
 Each tool replays the TAS to the room once (~40 s) and then works on savestates.
