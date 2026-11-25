@@ -59,6 +59,42 @@ per-project switch — it does **not** install anything globally and is the one
 piece of state that lives outside the repo. Trust is required, not optional:
 without it the skill and `.pi/settings.json` are silently skipped.
 
+### Worktree coverage (2026-11-25, parent-folder trust)
+
+`pi` worktrees live in a **sibling** directory, `…/nes-mario-lean-worktrees/`,
+which is not a parent or child of the repo path, so the repo's own trust entry
+did not cover them: every `.pi`-gated worktree (L1, L2, and the five
+`pi-web-agent-*` trees, all of which carry the identical git-tracked
+`.pi/settings.json`, `md5 8d452cf01982591079e91c8ab34a3398`) fell through to
+`defaultProjectTrust: "ask"`, which is an implicit **deny** in `-p`/JSON/RPC
+mode — no `lean4` skill, no project settings.
+
+Fix applied at the trust-store level (what `/trust` → "Trust parent folder"
+does): key `C:\Users\User\Documents\Repository\nes-mario-lean-worktrees` →
+`true` in `~/.pi/agent/trust.json`. `dist/core/trust-manager.js`
+`findNearestTrustEntry()` walks `dirname()` up from the cwd, so one parent key
+trusts every current **and future** worktree; `pathApi.resolve` +
+cases-folding in `getPathComparisonKey` (`dist/utils/paths.js`) means the key
+must be the `realpathSync` form (backslashed, real case). Stale/duplicate keys
+are pruned by `writeTrustFile`'s sort, and leftovers from a mangled key are
+dropped because `canonicalizePath` cannot resolve them.
+
+Verified with pi's own `ProjectTrustStore.getEntry()`: all 8 worktrees + the
+main repo report `TRUSTED`, and an end-to-end probe inside
+`pi-web-agent-74bc7ed1-be71-4c23-b217-4ac7fc0ab9b8`:
+
+```bash
+pi -p "/skill:no-such-skill Reply OK. Then state exactly which skills are registered…"
+# → "- `lean4`"
+```
+
+Safety note on *why* this is a low-risk grant: trust only loads what
+`.pi/settings.json` declares, and that file declares exactly one entry — the
+vendored `lean4` skill path. No `.pi/extensions`, `mcp.json`, `prompts`,
+`themes`, `SYSTEM.md`, `APPEND_SYSTEM.md`, `packages`, or ancestor
+`.agents/skills` exist in any worktree, so trusting them loads markdown
+instructions, not in-process executable extension code.
+
 After editing `.pi/settings.json` or the skill mid-session, run `/reload` to
 re-run resource discovery; plain `pi -p` invocations pick it up at startup.
 
