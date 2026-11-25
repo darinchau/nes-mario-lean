@@ -431,10 +431,41 @@ def cmd_prng(args):
     return base, ins, (a0, a1, a2, first, first2, d1)
 
 
+def cmd_replay(args):
+    """Replay the TAS tail from a room-4 savestate and compare *every* byte of the
+    live savestate with the cached window state, frame by frame (the step that makes
+    the propagation grid sound: a modified tail is only comparable to the TAS if the
+    unmodified tail lands on the oracle's own states).
+    """
+    w, ps = win(), pads()
+    f0, f1 = args.lo, args.hi
+    st0 = w[f0]
+    emu = N.Emu()
+    emu.load(st0)
+    worst, firstbad = 0, None
+    for fr in range(f0, f1):
+        emu.step(ps[fr])
+        got = emu.save()
+        want = w[fr + 1]
+        if len(got) != len(want):
+            print('savestate length %d != window %d' % (len(got), len(want)))
+            return False
+        nd = int(np.count_nonzero(got != want))
+        worst = max(worst, nd)
+        if nd and firstbad is None:
+            diff = np.nonzero(got != want)[0]
+            firstbad = (fr + 1, int(nd), diff[:8].tolist())
+    ok = firstbad is None
+    print('replay %d..%d from the TAS tail: %s (worst diff %d byte(s)%s)' % (
+        f0, f1, 'byte-identical to the cached window' if ok else 'DIVERGED',
+        worst, '' if ok else ', first at frame %d: %s' % (firstbad[0], firstbad[2])))
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', nargs='?', default='all',
-                    choices=['trace', 'prop', 'speed', 'padscan', 'prng', 'all'])
+                    choices=['trace', 'prop', 'speed', 'padscan', 'prng', 'replay', 'all'])
     ap.add_argument('--lo', type=int, default=17390)
     ap.add_argument('--hi', type=int, default=17550)
     ap.add_argument('--frames', type=int, nargs='*')
@@ -455,6 +486,9 @@ def main():
         cmd_padscan(args)
     if args.cmd in ('prng', 'all'):
         cmd_prng(args)
+    if args.cmd in ('replay', 'all'):
+        if not cmd_replay(args):
+            raise SystemExit(1)
 
 
 if __name__ == '__main__':

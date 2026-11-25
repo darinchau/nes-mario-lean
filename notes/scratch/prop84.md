@@ -11,9 +11,10 @@ Reproduce with (`PYTHONUTF8=1`, from the repo root):
 
 ```
 python tools/endgame/prop84.py trace  --lo 17400 --hi 17530   # §2 table
-python tools/endgame/prop84.py prop   --frames 17300 17400 17408 17412 --nd 2   # §3, §4
+python tools/endgame/prop84.py prop   --frames 17300 17400 17408 17412 --nd 4   # §3, §4
 python tools/endgame/prop84.py speed  --frames 16719 16730 16745 17000 17300 17400 17410
 python tools/endgame/prop84.py prng                           # §5
+python tools/endgame/prop84.py replay --lo 16719 --hi 17420   # §9 soundness check
 ```
 
 `C.window(16700, 17867)` is replayed once and cached; every run below is a 470–700 frame
@@ -269,3 +270,39 @@ writer that can raise speed is `ImposeFriction`, whose cap for |speed| < 25 is 2
 
 (`17470–17492` and `17495–17529` are exactly linear repetitions — y decreasing by 1 per frame —
 and are collapsed for length; the full 131-row dump is what `prop84.py trace` prints.)
+
+## 9. Verification record (branch move to `feature/l2-water-cap`)
+
+The maintainer reset `origin/main` to `5c292d2` (the L2 handoff commit) and asked for this work to
+live on its own branch and for the claims to be re-checked there.
+
+**Branch state.** `feature/l2-water-cap` = `ea06257`, whose parent is `5c292d2`; no rebase was
+needed and none was done. Nothing from this work was ever on `main`:
+`git merge-base --is-ancestor ea06257 origin/main` was false while `origin/main` was still at
+`0095211`, and `git log 5c292d2..origin/main -- tools/endgame/cgen84.py tools/endgame/fast84.py
+tools/endgame/prop84.py notes/scratch/prop84.md` was empty. The only untracked leftovers of the
+old tree (the two generated `gen84*.rs`) are now gitignored.
+
+**Provenance.** The measurements above were first taken on the old L2 worktree HEAD `90b44a2`.
+`git diff --stat 5c292d2 90b44a2` is `AGENTS.md | 13 +` and *nothing else* — every file under
+`tools/`, `notes/`, the ROM and the movies is identical between that tree and the new base, so no
+number here can have depended on a commit that the reset dropped.
+
+**Re-ran on the branch (2026-11-25), same numbers as §2–§6.** `trace`: room-4 control 16719,
+collision 17415 (x 52, `$06DE` = 52), walk end 17438, blackout 17467, load 17493 (x24 1062912,
+GES 7), room-5 control 17589, axe state 17867. `prop --nd 4`: all 16 `del`/`ins` rows reproduce,
+including the three special ones (`del@17412+2` → no transition; `ins@17412+2`/`+3` → Δ0 with a
+0-byte entry diff). `speed`: max |Δx24| over 7 frames × 256 pads is still 384. `prng`: entry diff
+still the same 11 bytes (`$0040`, `$0306`, `$077F`, `$07A7-$07AD`, `$07FA`), `+1` raw dies at
+17908, `+1` with the TAS PRNG bytes gives 278 frames.
+
+**New machine check — §3's "byte for byte" is now a script, not a one-off.** `prop84.py replay
+--lo 17400 --hi 17867` (and `--lo 16719 --hi 17420`) replays the TAS tail from a mid-room
+savestate and compares the *entire* 13 574-byte savestate with the cached window state after every
+frame; both report `byte-identical to the cached window (worst diff 0 byte(s))`. The window cache
+is per-worktree `.cache/`, so this also re-derives it from the booted ROM rather than trusting a
+copied file.
+
+**Unchanged, still open.** §7 stands as written: the 24 px/frame figure is measured at every
+sampled frame plus the `$b51c`/`$b5cc` argument, not a proof, and the `x & 0x0F == 0` fork at
+`$ddc6` is still unexercised.
