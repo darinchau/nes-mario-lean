@@ -11,9 +11,11 @@ itself is checked in as `notes/data/sprite42_6740_6920.csv` (full table) and
 `Enemy_ID $2e` is **`PowerUpObject`** (the mushroom/flower/star that pops out of a bumped block). It is a
 *pickup*, not a solid body: it cannot block, push or carry Mario, and it cannot be the stall's cause — it
 sits **stationary at world x = 448** (page 1, x `$C0`) for the whole stall while Mario is at x = 468…481,
-i.e. 13–33 px **in front of and below** it. Area 0x41's stream *does* contain lift-class objects (7 of
-them, IDs `$26`×2 and `$27`×5), but none is within 300 px of the stall, and `PlatformCollisionFlag
-$03a2` is `$00` on every frame of 6740–6920.
+i.e. **4–33 px in front of it and vertically clear of it** (the two boxes do overlap on the spawn frame
+6779–6782, but `Enemy_State < 6` there skips the collision code entirely). Deleting it from 6779 on
+changes Mario's x by **0.0000 px** over 6770–6900. Area 0x41's stream *does* contain lift-class objects
+(7 of them, IDs `$26`×2 and `$27`×5, world x 928–2480), but none is within 300 px of the stall, and
+`PlatformCollisionFlag $03a2` is `$00` on every frame of 6740–6920.
 
 ## 1. What is loaded in the window
 
