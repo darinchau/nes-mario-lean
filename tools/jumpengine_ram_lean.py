@@ -229,7 +229,7 @@ def main():
     w('  by decide')
     w('')
     w('/-- `$FFFE/$FFFF` in `super-mario.nes`: `$F0 $FF`, i.e. `$FFF0`.  That is where `BRK`')
-    w('/-  (opcode `$00`) sends control, and `$FFF0` holds *data* (`19 19 1a 1a 1c 1d ...`), not an')
+    w('    (opcode `$00`) sends control, and `$FFF0` holds *data* (`19 19 1a 1a 1c 1d ...`), not an')
     w('    instruction start: a page-7 wild pc that executes a cleared byte leaves RAM into ROM')
     w('    garbage, so it cannot execute a byte the game wrote. -/')
     w(f'def romVecFFFE : Nat := 0x{vec:04X}')
