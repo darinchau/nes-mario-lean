@@ -137,12 +137,23 @@ python tools/endgame/bfs2.py --m 4 --key hist      #      |R_2|=5280, |R_3|=2003
 python tools/endgame/alphabet.py --samples 8 --jobs 8
 ```
 
-## 5. Pending
+## 5. Rules for resumed search
 
-* `pad2 --m 6` running under `.cache/endgame/logs/m6_pad2_v2.log`: M=5 terminal 1842 tasks
-  (15.1 M expansions); M=6 then starts at depth 4 (256·|R_3| = 15.1 M) and its terminal level
-  (256·|R_4|) is the hour-scale step.
-* `hist --m 5` (and `--m 6` if time allows) to be run against a clean output dir for an honest
-  wall-clock comparison.
+* **A checkpoint is a cache of a key, not just of an emulator.** `bfs2` writes `key.json` next to
+  its levels (`{key, ver, fingerprint, A, window}`) and refuses to resume a directory whose
+  fingerprint or version differs; the terminal `.part` tag carries `ver` + fingerprint too. Before
+  this, `hist_v1`'s `m4_d2` had been written by a pre-fix `keep` definition and was silently
+  resumed by the next run. The `hist` numbers in §0 are from clean dirs and reproduce
+  (`|R_2| = 5 280` at both base `A-3` and `A-4`).
+* **Compare `|R_d|` only at equal `M`.** `root = A - M` (`bfs2.run`), so the base frame moves with
+  `M`: `pad2` gives 8 608 at base `A-4` and 8 512 at base `A-5`. That 1 % delta is state, not noise.
+* A `PROVED` line means "no route to `$A` in `M` frames under the key" — for `pad2` that is a
+  certificate, for `hist` it is a reconnaissance result until §6's last bullet is closed.
+
+## 6. Pending
+
+* `pad2 --m 5` re-run in a clean dir for the certificate; `hist --m 5` for the wall-clock
+  comparison. M=6 starts at depth 4 (`256·58 944` = 15.1 M) and its terminal (`256·|R_4|`) is the
+  hour-scale step.
 * `hist` needs either a proof that `$000A-$000C` are recomputed on every path that reads them, or a
   much wider fuzz (outside the final room, all animation states) before it can carry a PROVED label.
