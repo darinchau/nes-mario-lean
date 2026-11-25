@@ -61,14 +61,12 @@ The parser is not "triplets of (Y, ID, X)" as the folklore has it. Per `ProcessE
   later `$?f` byte is an ordinary object — this is why `2f 60` (ofs 3 below) is *not* a second page
   control but a hard-mode-only object.
 * `byte1` bit 7 set and `EnemyObjectPageSel == 0` → `EnemyObjectPageSel := 1`, `EnemyObjectPageLoc++`
-  (`$c17b-$c186`; only reachable in a stream that has not seen a page control yet).
+  (`$c17b-$c186`; only reachable in a stream that has not seen a page control yet). It runs *before*
+  the boundary test, so a pending object increments the page once even if it does not spawn yet.
 * Slot guard `$c156`: if the target slot is the last one (`x = 5`), only an object whose
   `byte1 & $3f == $2e` is accepted; anything else `rts`es **without advancing** (`$c15a-$c163`) — "this
   part is quite possibly residual code, but it has the effect of keeping enemies out of the sixth slot".
   This is why slot 5 is reserved for `PowerUpObject`/`VineObject`.
-* `byte1` bit 7 set and `EnemyObjectPageSel == 0` → `EnemyObjectPageSel := 1`, `EnemyObjectPageLoc++`
-  (this happens *before* the boundary test, so a pending object increments the page once even if it does
-  not spawn yet).
 * `Enemy_PageLoc := page`, `Enemy_X_Position := byte0 & $f0`, `Enemy_Y_HighPos := 1`,
   `Enemy_Y_Position := (byte0 & $0f) << 4`; reject (no advance) if `(page,x)` is beyond
   `ScreenRight_X_Pos + $30`.
@@ -139,7 +137,9 @@ The emulator's own parser state matches the table byte for byte. Resting values 
 
 Four independent spawns match `x = byte0 & $f0`, `y = (byte0&$0f)<<4 (+8)`, `ID = byte1 & $3f` and the
 page bookkeeping exactly; the predicted **non**-spawn of the hard-mode object at ofs 3 is also observed
-(nothing spawns before frame 6779). Two details are worth keeping for anyone re-deriving this:
+(its ID `$20` never appears in any slot), and the first *stream* spawn in the window is the ofs-5 group
+at 6856 — the object that shows up at 6779 is the block-bump power-up, which is not in the stream at all
+(§5). Two details are worth keeping for anyone re-deriving this:
 `Inc2B` = **+2** bytes per object, and the page control consumes **3** bytes (`ofs 0 → 3`), which is what
 makes every object land on an odd offset.
 
@@ -189,12 +189,15 @@ Goombas at 6856, outside the stall).
 
 **Verdict.**
 
-* (a) *Static obstacle* — **no.** `$2e` is a pickup; no collision response exists for it (§5 code path).
+* (a) *Static obstacle* — **no.** `$2e` is a pickup: the only handler that looks at it is
+  `ChkForPUpCollision → HandlePowerUpCollision`, which awards the item and has no push/pushback.
 * (b) *Moving obstacle that carries Mario* — **no.** During the whole stall the object is **stationary**
-  at page 1 x `$C0` = world **448**, i.e. 13–33 px *behind* Mario (468–481) and 4–15 px *above* him
-  (sprite y 120–135 = bottom edge, Mario y 151–176). It is only at Mario's own x on the spawn frame
-  (6779: Mario 454, sprite 448 — which is the block he hit). `PlatformCollisionFlag $03a2` is `$00` on
-  every frame 6740–6920, and the sprite never appears in `Player_PlatformCollision`.
+  at page 1 x `$C0` = world **448**, i.e. its box (448…464) is **4–33 px behind** Mario's left edge
+  (468.4 on 6785, 481.4 on 6803) and **never vertically overlapping** him: both `Y_Position` values are
+  box *bottoms*, so the sprite box is `y-16…y` = 119…135 and Mario's is 135.8…151.8 on 6785 (gap ≈ 1 px)
+  growing to 160…176 by 6803 as he falls and the sprite rises (gap ≈ 40 px). It is only at Mario's own x
+  on the spawn frame (6779: Mario 454, sprite 448 — which is the block he hit). `PlatformCollisionFlag
+  $03a2` is `$00` on every frame 6740–6920, and the sprite never appears in `Player_PlatformCollision`.
 * (c) *Something he passes through* — **yes, and the only interaction is a pickup.** The single ROM path
   that reacts to this ID is `PlayerEnemyCollision` (`$d853`) →
   `ChkForPUpCollision $d881: b4 16 ldy Enemy_ID,x / c0 2e cpy #PowerUpObject / d0 03 bne EColl /
@@ -238,8 +241,8 @@ sprite from the suspect list and gives the exact frames and values to test.
 | 32 | `b5 27` | `$27` | LargeLiftDown | 9 | 2480 | no |
 | 34 | `bc 27` | `$27` | LargeLiftDown | 9 | 2480 | no |
 
-So the claim "area 0x41 has zero `kind >= 0x10` objects" is wrong in substance **and** the check that
-produced it is dead code:
+So the claim "area 0x41 has zero `kind >= 0x10` objects" is **true but vacuous** — the check cannot return
+anything else — and as evidence for "this area has no platforms/lifts" it is **wrong**:
 
 * `tools/route/rommap.py` decodes the **area/terrain** stream (`AreaData = 0xacd8` via
   `bounds_level.decode_area`), never the **enemy/sprite** stream — lifts in SMB are sprites, so a
@@ -254,10 +257,10 @@ produced it is dead code:
 
 **But** none of the 7 lifts is anywhere near the stall: within frames 6740–6920 the only lift-class
 sprite present is the ofs-7 `$27`, which spawns at frame 6932 at world x ≈ 940 — **~180 px ahead** of
-Mario (757 at that frame) and 90 frames *after* the stall began. For the stall itself the sprite slot
-table is: slots **0–4 empty** (slot 0 gets a Goomba at 6856, one after the last frame of the stall),
-slot 5 = the power-up. The player object is index 0 of the `SprObject` arrays, i.e. one byte *below*
-`Enemy_*`, not a sprite slot.
+Mario (757 at that frame) and 147 frames *after* the stall begins (129 after it ends). For the stall
+itself the sprite slot table is: slots **0–4 empty** (slot 0 gets a Goomba at 6856, one after the last
+frame of the stall), slot 5 = the power-up. The player object is index 0 of the `SprObject` arrays, i.e.
+one byte *below* `Enemy_*`, not a sprite slot.
 
 ## 7. Reproduce
 
@@ -291,7 +294,8 @@ the `SprObject` ones). The player row uses the `SprObject` bases themselves (`Pl
 
 * Why the stall happens (`X_Speed = 0` at 6785, `$0785 := $10`, x creep of +0.7 px/frame) — sprite
   ruled out, player-side mechanism not identified. Candidates listed in §5.
-* The `Row14` area-pointer objects (`$42`, `$25`) and the `$2f` stream objects (`VineObject`) that spawn
-  at 7039 are outside this brief; the vine spawns are block-bump products, not stream objects.
+* The `Row14` area-pointer objects (`$42`, `$25`) are applied but never exercised in this window; the
+  `$2f` objects (`VineObject`) that spawn at 7039 are block-bump products like the power-up, not stream
+  objects.
 * `E_UndergroundArea3` (`0xa133…`) is never parsed in this window; if the TAS's pipe at ~7171 goes
   there, it needs its own decode.
