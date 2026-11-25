@@ -1,7 +1,8 @@
 # 55 — L3: 4-2 frame budget (level start → 8-1 warp pipe) and where a ≥13-frame gain could hide
 
-Status: current. Branch `l3-42-frame-budget` (based on `5c292d2`). Follows `notes/43`, `notes/44`,
-`notes/48`, `notes/54` (L3 lead).
+Status: current. Branch `l3-42-frame-budget`, based on `5c292d2` (re-verified on that base after the
+rebase; every number below is checked by `python tools/route/recheck55.py`, which replays the TAS and
+prints PASS/FAIL per claim). Follows `notes/43`, `notes/44`, `notes/48`, `notes/54` (L3 lead).
 
 ## Question
 
@@ -21,21 +22,30 @@ Movie frames, `WorldNumber/LevelNumber/AreaNumber` = 3/1 = world 4, level 2 (0-b
 event: first frame with `WorldNumber ($075f) == 7` = **7723** (the pipe-entry frame itself; the
 warp is committed by `HandlePipeEntry` while `GES ($000e) == 3`).
 
-| # | Phase | Frames | n | Kind |
-|---|---|---|---|---|
-| 1 | 4-2 area 1 load (`GES 0`) | 6043–6206 | 164 | forced |
-| 2 | area 1 intro: auto-walk → side pipe (`GES 7`) | 6207–6540 | 334 | forced (`AutoControlPlayer`) |
-| 3 | area 2 (underground) load (`GES 0`) | 6541–6566 | 26 | forced |
-| 4 | area 2 entrance (`GES 7`) | 6567–6583 | 17 | forced |
-| 5 | **underground control** (`GES 8`) | 6584–7171 | **588** | searchable |
-| 6 | vertical pipe entry (`GES 3`) | 7172–7221 | 50 | forced (`ChangeAreaTimer = 48`) |
-| 7 | warp-room load (`GES 0`) | 7222–7245 | 24 | forced |
-| 8 | `GES 7` warp-room entrance | 7246 | 1 | forced |
-| 9 | **warp-room control** (`GES 8`) | 7247–7722 | **476** | searchable |
-| 10 | pipe entry = objective | 7723 | 1 | — |
+The span is split by (area key, `GES`) below; the boundaries are the frames where the RAM key or
+`GES` changes. Total is exactly 1681 frames and the `GES 8` spans are exactly the controlled ones:
 
-Total 1681 frames, of which 617 are ROM-forced and **1064 are player-controlled** (phases 5, 9).
-Only the 1064 need a search- or physics-based argument.
+| # | Area / phase | Frames | n | `GES` | Control |
+|---|---|---|---|---|---|
+| 0 | 4-1 `PlayerEndLevel` tail | 6043 | 1 | 5 | forced |
+| 1 | 4-2 area 1 load | 6044–6206 | 163 | 0 | forced |
+| 2 | area 1 intro: `AutoControlPlayer` walks to the side pipe | 6207–6540 | 334 | 7 | forced |
+| 3 | side-pipe exit (area key still area 1) | 6541–6542 | 2 | 7 | forced |
+| 4 | area 2 (underground) load | 6543–6566 | 24 | 0 | forced |
+| 5 | area 2 entrance | 6567–6583 | 17 | 7 | forced |
+| 6 | **underground control** | 6584–7171 | **588** | 8 | searchable |
+| 7 | vertical pipe entry (`ChangeAreaTimer = 48`) | 7172–7221 | 50 | 3 | forced |
+| 8 | warp-room load | 7222–7245 | 24 | 0 | forced |
+| 9 | warp-room entrance | 7246 | 1 | 7 | forced |
+| 10 | **warp-room control** | 7247–7722 | **476** | 8 | searchable |
+| 11 | pipe entry = objective | 7723 | 1 | 3 | — |
+
+Total 1681 frames, of which 617 are ROM-forced (`GES` ≠ 8, including the commit frame, or
+`OperMode` ≠ 1) and **1064 are player-controlled** (rows 6, 10). Only the 1064 need a search- or
+physics-based argument. Note the underground leg is a pure `GES 8` span with no interruptions, so
+the 588 is a clean count of frames where Mario's inputs are live. (Frame 6043 is the tail of 4-1's
+end-level routine; if the segment is instead taken to start at 6044, the total is 1680 and the
+bound argument is unchanged.)
 
 ## Distance/acceleration lower bound per controlled leg
 
@@ -50,27 +60,42 @@ frames the largest reachable distance is `Σ 16·min(40, 2k)` subpixels = `640n 
   overlap the 32-px mouth; the TAS stops at 1348). Bound:
   `n ≥ (1288·16 + 6080) / 640 = 41.7` → **≥ 525 frames**, TAS 588 → 63 frames of theoretical
   slack.
-* **Warp room** (phase 9): the TAS path is `x 24 → 958 → 810`, i.e. ≥ 1082 px of travel (the
-  rightward excursion to the wall at `x ≈ 976` and back is *required by the TAS's own solution*;
-  whether the pipe is reachable without it is an open search question, not a bound). Bound:
-  `n ≥ (1082·16 + 6080)/640 = 36.6` → **≥ ~433 frames** plus turn-around; TAS 476.
+* **Warp room** (phase 10): the TAS path is `x 24 → 958.4 → 810.4`, i.e. 1080.5 px of travel
+  (measured; the rightward excursion to the wall at `x ≈ 976` and back is *required by the TAS's own
+  solution*; whether the pipe is reachable without it is an open search question, not a bound).
+  Bound: `n ≥ (1080.5·256 + 6080)/640 = 441.9` → **≥ 442 frames**, before paying for the turn-around
+  (the turn costs ≥ 20 frames by the same acceleration argument, since `x` must reverse); TAS 476.
 
-A pure distance bound is therefore ~65 frames loose on the underground and ~40 on the warp room:
+A pure distance bound is therefore ~63 frames loose on the underground (588 − 525) and ~34 on the
+warp room (476 − 442), plus the turn-around:
 **it cannot certify a ≤13-frame optimality gap.** A tight bound has to show that specific frames
 *cannot* run at `v = 40`, i.e. it needs the tile geometry per obstacle (see "Collision model"
 below) plus a vertical-motion argument. That is the remaining work.
 
 ## Where the underground's slack actually sits (profile, `tools/route/profile42.py`)
 
-456 of 588 frames run at the 40 cap. The sub-cap frames cluster in exactly three places:
+456 of 588 frames run at the 40 cap. The 132 sub-cap frames form seven contiguous runs, and three of
+them are trivial (`v = 39`, which costs 1/16 px per frame, i.e. half a pixel over the whole run):
 
-1. **frames 6584–6624** — cold start: `v: 0→40` (acceleration ramp, unavoidable, already inside
-   the distance bound).
-2. **frames 6778–6804, `x ≈ 470–490`** — `v` collapses to `0…21` for ~26 frames with `y` at floor
-   level: Mario runs into something and the side-collision path (`ImpedePlayerMove`, which zeroes
-   `X_Speed`) stops him. This is the single largest loss (~20 frames of distance-equivalent).
-3. **frames 7164–7171** — pipe approach: `v` drops `40 → 17` over the last ~6 frames to land on
-   the mouth and press DOWN.
+| frames | n | x range | `v` | reading |
+|---|---|---|---|---|
+| 6584–6631 | 48 | 40 → 86 | 0…38 | cold-start ramp (20 frames is the physical minimum, so ~28 frames of it are real loss) |
+| 6750–6757 | 8 | 383 → 400 | 39 | negligible (v = 39) |
+| 6765–6769 | 5 | 420 → 429 | 38 | negligible (~3 px) |
+| **6785–6842** | **58** | **468 → 532** | **0…39** | **the stall: `SideCollisionTimer = $10`, `Player_CollisionBits → $fe`** |
+| 6983–6985 | 3 | 885 → 889 | 39 | negligible (v = 39) |
+| 7127–7130 | 4 | 1244 → 1252 | 39 | negligible (v = 39) |
+| 7166–7171 | 6 | 1342 → 1348 | 39 → 17 | pipe approach: decelerate onto the mouth and press DOWN |
+
+So the slack is essentially the ramp (physical), the **58-frame stall at `x ≈ 468–532`**, and the 6
+frames of pipe approach. Inside the stall Mario is bumped (`x` advances +1.0 px/frame for six frames
+at `v = 0`, i.e. he is being *carried*, not running), then lands, makes two short hops, cannot jump
+at 6826–6842 (`pad = 65` with `Player_State` staying 0, so a ceiling or a sprite is in the way), and
+only resumes at 6843. At 6785–6792 every block-buffer cell under Mario's box is free
+(`tools/trace/geom.py`), so the tile map does not explain the stop; `ImpedePlayerMove` is reached from
+`PlatformSideCollisions $dbf5` (sprite platforms) and from `StopPlayerMove $ddff`, so the blocker is a
+**sprite platform/lift interaction**, not a wall. That is the one place a ≥13-frame gain could come
+from on this leg, and single-frame mutations do not reach it.
 
 ## Warp room: the rightward excursion
 
@@ -89,8 +114,11 @@ from the right-hand ledge). This is the highest-value open question for the *pos
 From `.cache/smb.asm`:
 
 * Block buffer layout: 13 rows × **16 columns**, row stride 16; `Block_Buffer_1 = $0500` (even
-  pages), `Block_Buffer_2 = $0600` (odd pages) — selected by the page LSB in
-  `BlockBufferCollision $e3f0`/`GetBlockBufferAddr $9be1`; row = `(Y_Position & $f0) − $20`.
+  pages) and `Block_Buffer_2 = $05d0` (odd pages — note: **`$05d0`, not `$0600`**; the offset is
+  exactly 13·16 = $d0, which is what makes the layout self-consistent). `BlockBufferCollision
+  $e3f0` computes the buffer address as `A = (page & 1)<<4 | (x + adder)>>4` and the row index as
+  `((Y_Position + BlockBuffer_Y_Adder[y]) & $f0) − $20`, then reads `lda ($06),y`; so
+  `cell(page, x, y) = buffer[(page & 1)][((y & $f0) − $20) + ((x & $f0) >> 4)]`.
 * The buffer is *pre-filtered* by `BlockBuffLowBounds = $10,$51,$88,$c0` at `$9504`
   (`AreaParserCore`, `cmp` + `bcs`, else store 0): a metatile is kept iff
   `m ≥ bound[(m & $c0) >> 6]`.
@@ -114,6 +142,7 @@ From `.cache/smb.asm`:
 | `tools/trace/buf.py` | raw `Block_Buffer_1/2` + `MetatileBuffer` dump at a chosen frame |
 | `tools/trace/geom.py` | renders the live 13×16 collision grid as `#` (solid) / `$` (coin) / `.` with the player box overlaid |
 | `tools/route/sweep42.py` | exhaustive single-/k-frame input mutations in a window, evaluated on the **true objective** (`WorldNumber == 7`), parallel over savestates |
+| `tools/route/recheck55.py` | replays the TAS and prints PASS/FAIL for every claim in this note (frame budget, phase spans, both distance bounds, cap-frame count, sub-cap runs) |
 
 ## Search result so far
 
