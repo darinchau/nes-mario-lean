@@ -1,5 +1,6 @@
 import NesMario.Proofs.Cong
 import NesMario.Proofs.StepCong
+import NesMario.Proofs.StepCongPpu
 
 /-!
 # Stage 1: `abs`-sufficiency of the frame abstraction
@@ -37,9 +38,10 @@ The residual hypothesis is `CongF (step pad)` (`NesMario/Proofs/Cong.lean:125`),
 `notes/45-abs-commutation-proof.md` §8.6.  `CongF f := ∀ n, clean (f n) = clean (f (clean n))` erases
 the junk fields on both sides and is satisfied by both writers; `CongF_ofJunky` recovers the `Junky`
 form where it applies (every other primitive).  `StepCong` reduces `Junky` to the single-`if`
-primitives of the CPU, APU and PPU pipeline (proved there) and to the four pipeline obligations of
-`PpuDotBodyJunkFree`/`Junky Ppu.tick` (the fields still open there).  See
-`notes/61-l5-stage1-close.md`.
+primitives of the CPU, APU and PPU pipeline (proved there), and the PPU dot body follows cell by
+cell in `NesMario/Proofs/StepCongPpu.lean` (`ppuDotBodyJunkFree`: all eight `PpuDotBodyJunkFree`
+fields, the last PPU residue of stage 1).  See `notes/61-l5-stage1-close.md` and
+`notes/62-ppu-dot-body-junkfree.md`.
 -/
 namespace NesMario
 

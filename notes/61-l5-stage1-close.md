@@ -94,10 +94,10 @@ of the definition).
 
 1. **`CongF (step pad)`** — the only machine-level obligation left inside stage 1. Reduction chain:
    `CongF` for the CPU/bus/PPU primitives compose (`Cong.lean`), the 10 single-`if` primitives are
-   already `Junky` in `StepCong.lean` (hence `CongF` via `CongF_ofJunky`), so the residual is
-   `PpuDotBodyJunkFree` (`StepCong.lean:296`) — its 8 fields (`loadBg`, `decayStep`, `tickCommon`,
-   `dotVisible`, `dotPrerender`, `tickWrap`, `tickNoWrap`, `tick`) are now statements about a pipeline
-   that is *inside* `abs`, i.e. one dot body unfolded, which is the mechanical next task.
+   already `Junky` in `StepCong.lean` (hence `CongF` via `CongF_ofJunky`), and the 8
+   `PpuDotBodyJunkFree` fields (`loadBg`, `decayStep`, `tickCommon`, `dotVisible`, `dotPrerender`,
+   `tickWrap`, `tickNoWrap`, `tick`) are **proved** in `NesMario/Proofs/StepCongPpu.lean` (note 62).
+   What remains is the CPU/bus/APU assembly plus the `stepAux` fuel loop.
 2. **Stage 2: `frameBoundary` preservation.** `abs` does not pin `pad1`/`frozen`/`frameReady`; show by
    induction over frames that at every frame boundary `pad1 = 0`, `frozen = false`,
    `frameReady = false`, `prg`/`chr` unchanged. `frozen` is set only with `fault`
