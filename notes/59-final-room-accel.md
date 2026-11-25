@@ -1000,3 +1000,41 @@ Two things stop this being the proof:
 That ordering is now sharp: **279 = (distance bound at 277) + (gate at 279)**, and each half has a
 different formal home.  The distance half is a `maxDistY`-style frontier in Lean; the gate half is
 `BlockBufferCollision` plus the room's buffer contents.
+
+## 22. The gate is finer than the cell: the axe is under the foot at t=278 and does not fire
+
+A frame-by-frame dump of the TAS's last five room frames (`Block_Buffer_1` cell at the foot box
+bottom, `x + $10`, `y + $20`, plus `Player_X_Scroll` `$06FF`, `$eb` and `OperMode` `$0770`):
+
+| frame | t | `x24` | `x` | `y` | `$eb` | scroll | cell at `(x+$10, y+$20)` | `OperMode` |
+|---|---|---|---|---|---|---|---|---|
+| 17863 | 276 | 1227536 | 187 | 94 | `40` | 3 | 0 | 1 |
+| 17864 | 277 | 1228176 | 189 | 98 | `78` | 2 | 0 | 1 |
+| 17865 | 278 | 1228816 | 192 | 102 | `d0` | 3 | **`$c5`** | 1 |
+| 17866 | 279 | 1229456 | 194 | 106 | `40` | 2 | **`$c5`** | 1 |
+| 17867 | 280 | 1230096 | 197 | 110 | `0e` | 3 | 0 (`$c5` gone, `OperMode` = 2) | 2 |
+
+So the axe metatile is already the cell under the foot box at **t = 278**, and the axe does not
+fire that frame: `OperMode` only becomes 2 during frame 17866 (t = 279).  The gate therefore is not
+"the foot cell contains `$c5`" -- that was the reading of §18/§20 and it is wrong -- it is a finer
+condition inside `DoFootCheck` (`$dcf6`): the `$04` output of `BlockBufferCollision` (the low
+nybble of the block row) and the `cmp #$05` test at `$dcd3`, or the y-speed/side conditions around
+`$dd1d`.  At t = 278 the player is at `y = 102` inside a row that starts at 96, and at t = 279 he
+is at `y = 106`; whatever the test is, it separates those two, and it is resolved entirely by the
+sixteen bytes at `$dd1d-$dd2a` plus the `$04` write in `$e3f0`.
+
+This is the last unknown between the present state and a Lean statement of 279, and it is a
+one-routine question, not a modelling question.
+
+## 23. Answering "can we formalise 279"
+
+Yes, and the work splits along the line the numbers already drew:
+
+| part | statement | status |
+|---|---|---|
+| distance | `x24(t) <= maxX(t)` for the exhaustive frontier, `maxX(277) = 1228816` | frontier exists (`exhaust.py`); needs the cap removed; formalisation is `maxDistY`-shaped, i.e. a table plus a `decide`-checked transition, the same pattern as `Room279.lean` |
+| gate | the touch fires exactly when `DoFootCheck`'s `$04`/`cmp #$05` test passes, which happens first at `y = 106`, `x = 194`, i.e. t = 279 | one routine left to transcribe (`$dd1d-$dd2a`, `$e3f0`) |
+| assembly | `finish(t) -> t >= 279`: distance gives `t >= 277`, the gate rules out `t = 277, 278` | follows once both halves are in Lean |
+
+The 277 rung stays exactly as it is: proved, true, and now understood as the distance half of the
+279 statement rather than a rival to it.
