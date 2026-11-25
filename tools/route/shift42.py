@@ -1,12 +1,14 @@
 """Timing-shift sweep: can the 4-2 underground stall at x~470 be dodged by arriving differently?
 
 Context.  The underground leg (frames 6584-7171) has one 58-frame stall at 6785-6842: Mario runs
-right at v=40 into the solid tile column at x 480-511 (`Block_Buffer_2 = $05d0`, rows r07-r10) and
-`ImpedePlayerMove $df4b` zeroes his speed and pushes him out 1 px/frame (`SideCollisionTimer = $10`).
+right at v=40 into the terrain band that starts at x=480 (`notes/57`: metatile `$52` from
+`TerrainRenderBits[TerrainControl $0b]`, rows r07-r12 = y 144..223, free above at r04-r06)
+and `ImpedePlayerMove $df4b` stops him once at the face, then pushes him out 1 px/frame
+(`SideCollisionTimer = $10`) until he is inside the band, which he then wall-clips at v=40.
 A wall cannot be dodged, but the *approach* can be changed: which row he is in when he crosses
-x=480, and where the only sprite in the area (id $2e at x=448, climbing) is.  Single-frame pad
-mutations are already ruled out (`sweep42.py`), so this tool does sequence-level operations that
-stay on the TAS's own trajectory:
+x=480, i.e. whether he lands on top of the band (surface y=144) instead of walking into it.
+Single-frame pad mutations are already ruled out (`sweep42.py`, 2256 runs on 6760-6900), so this
+tool does sequence-level operations that stay on the TAS's own trajectory:
 
   delay k   insert k frames of pad 0 at t (everything after t shifts later)
   adv k     delete k frames starting at t (everything after t shifts earlier)

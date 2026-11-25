@@ -129,6 +129,14 @@ Two ways past the face: clip through it (what the TAS does) or cross the `y 96..
 * **(C) suppress the micro-jumps**: `--mode nojump --start 6786 --end 6804 --k 1 2` = 38 runs;
   none reaches `x >= 600` earlier than the TAS (the best is the no-op), and clearing `A` on
   6793/6797 breaks the run outright in most cases.
+* **(D) commit-metric re-runs with the corrected model** (the searches the brief asked for):
+  `sweep42.py --start 6760 --end 6900 --pads 16` = **2256** single-frame mutations on the true
+  objective (first frame with `WorldNumber == 7`): 4 committed, **0 beat 7723**. And
+  `shift42.py --mode jump --start 6740 --end 6790 --k 1 8` = 408 runs, 1 committed (the no-op),
+  **0 beat the TAS**; `shift42.py --mode nojump --start 6780 --end 6806 --k 1 4` = 108 runs, 4
+  committed, all at `+0`. The commit frame is dominated by the later pipe entry, so these cannot
+  *detect* a 17-frame gain in the middle of the leg — they are reported because they were run on the
+  corrected model, not because they decide the question. (B)/(C) decide it, on a leg-local metric.
 * Earlier search families on this window (`notes/55`): `shift42 --mode holdA` over 6770–6774 (25
   runs, 1 committed = the no-op) and the reach-metric sweep (false positive from `Y_HighPos`
   wrapping). None of them can re-time the position-sensitive suffix, which is why they are

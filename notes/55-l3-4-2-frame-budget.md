@@ -168,6 +168,10 @@ from per-frame savestates (bit-identical to power-on replay, `notes/30`).
 | `shift42.py --mode nojump` | suppress a jump, start 6740–6795, 1–24 frames | 1344 | 2 | **0** |
 | `shift42.py --mode jump --metric arrive` | as above, checked at frame 7171 with a liveness test | 1344 | 1268 alive | **0** |
 | `resync42.py` | re-anchor the TAS tail at (F, s) onto a jump-over prefix | 13202 | 0 | **0** |
+| `sweep42.py --start 6760 --end 6900 --pads 16` | single-frame pad changes, the stall window (re-run on the corrected model, `notes/57`) | 2256 | 4 | **0** |
+| `shift42.py --mode jump --start 6740 --end 6790 --k 1 8` | fresh A+RIGHT jump, stall window (re-run) | 408 | 1 (no-op) | **0** |
+| `shift42.py --mode nojump --start 6780 --end 6806 --k 1 4` | suppress 1–4 frames of an A press (re-run) | 108 | 4 (all `+0`) | **0** |
+| `jump42.py --mode jump --start 6740 --end 6786 --k 6 24` | fresh jump, **leg-local** metric (`x >= 600`, on-screen y) | 893 | 42 cross `x >= 480` | **0** (best −17) |
 
 ### The arrival metric: nothing beats the TAS to the pipe area
 
@@ -191,10 +195,14 @@ local optimum looks like.
 TAS input for all frames outside the mutated window. Those inputs are *position-sensitive*: a change
 that moves Mario even a few pixels usually breaks a later jump and kills the run, which is why the
 `jump`/`nojump` rows show almost no commits at all. So the table rules out "a local perturbation of
-this trajectory is faster". It does **not** rule out a genuinely different route through the wall
-(the jump-over), because such a route needs the *whole* downstream input to be re-derived. The one
-thing the `adv` row does establish: deleting up to 4 frames near 6702 still commits at 7723, so the
-pipe-approach press window is ≥4 frames wide and the leg is not tight at the mouth.
+this trajectory is faster". It does **not** by itself rule out a genuinely different route through the
+wall (the jump-over), because such a route needs the *whole* downstream input to be re-derived. That
+last question is answered separately, on a leg-local metric that the commit frame cannot see: 893
+fresh-jump timings, 42 clear the `y 96..143` window above the band, and **every one of them is ≥17
+frames slower at `x >= 600`** (`tools/route/jump42.py`, `notes/57` §4) — so the jump-over branch is
+closed, not merely untested. The one thing the `adv` row does establish: deleting up to 4 frames near
+6702 still commits at 7723, so the pipe-approach press window is ≥4 frames wide and the leg is not
+tight at the mouth.
 
 ## Do the transitions quantize? No
 
