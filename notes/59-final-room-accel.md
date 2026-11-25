@@ -1014,14 +1014,11 @@ bottom, `x + $10`, `y + $20`, plus `Player_X_Scroll` `$06FF`, `$eb` and `OperMod
 | 17866 | 279 | 1229456 | 194 | 106 | `40` | 2 | **`$c5`** | 1 |
 | 17867 | 280 | 1230096 | 197 | 110 | `0e` | 3 | 0 (`$c5` gone, `OperMode` = 2) | 2 |
 
-So the axe metatile is already the cell under the foot box at **t = 278**, and the axe does not
-fire that frame: `OperMode` only becomes 2 during frame 17866 (t = 279).  The gate therefore is not
-"the foot cell contains `$c5`" -- that was the reading of §18/§20 and it is wrong -- it is a finer
-condition inside `DoFootCheck` (`$dcf6`): the `$04` output of `BlockBufferCollision` (the low
-nybble of the block row) and the `cmp #$05` test at `$dcd3`, or the y-speed/side conditions around
-`$dd1d`.  At t = 278 the player is at `y = 102` inside a row that starts at 96, and at t = 279 he
-is at `y = 106`; whatever the test is, it separates those two, and it is resolved entirely by the
-sixteen bytes at `$dd1d-$dd2a` plus the `$04` write in `$e3f0`.
+**Correction (see §24).**  The `(x + $10, y + $20)` adder pair used in that dump is *not* one of the
+ROM's `(BlockBuffer_X_Adder, BlockBuffer_Y_Adder)` pairs, so the `$c5` it reported is not a cell the
+game ever reads.  Re-running the dump with every pair the ROM actually has shows that at frame start
+no foot cell holds `$c5`; the pair that does fire is index 2, `(x + $0c, y + $20)`, read after the
+frame's horizontal move.  §24 records the corrected rule.
 
 This is the last unknown between the present state and a Lean statement of 279, and it is a
 one-routine question, not a modelling question.
@@ -1038,3 +1035,39 @@ Yes, and the work splits along the line the numbers already drew:
 
 The 277 rung stays exactly as it is: proved, true, and now understood as the distance half of the
 279 statement rather than a rival to it.
+
+## 24. The gate, resolved: right-foot cell after the horizontal move, threshold 1229824
+
+`DoFootCheck`'s second call is the bottom-right foot, and `PlayerBGCollision` runs after
+`MovePlayerHorizontally` in the same frame, so the cell it reads uses the frame's *post-move* `x`:
+
+    gate(x, y)  <=>  Block_Buffer_1[(x + $0c) >> 4 & 15 + row((y + $20) & $f0 - $20)] == $5c
+
+with `Player_Y_Speed >= 0` (the `bmi` at `$dd24`).  Checking that against the last four frames of
+the TAS: with the start-of-frame `x` nothing fires (col 12), with the post-move `x` the cell is
+`$c5` exactly on frame 17866, which is the frame `OperMode` becomes 2.
+
+Column 13 therefore needs `x + $0c >= 208`, i.e. **`x >= 196`**, i.e.
+
+    x24 >= page18*65536 + 196*256 = 1229824
+
+which is the handoff's original number, and the last two frames of doubt about it dissolve.
+
+That makes the 279 statement **distance-only**, with a margin of units rather than frames:
+
+| t | exhaustive frontier max `x24` | vs `1229824` |
+|---|---|---|
+| 277 | 1228176 | -1648 |
+| 278 | 1229456 | **-368** |
+| 279 | 1230096 | **+272** |
+
+So the room takes exactly 279 frames because a line reaching `x >= 196` one frame earlier would need
+368 more units than the frontier has, and one frame of 40-px-per-frame travel is 640 units.  The
+slack is 0.575 of a frame at full speed -- the tightest statement the numbers allow, and the reason
+every coarse bound in §4-§10 landed short.
+
+`Room279.lean` already uses this shape: `maxDistY 278 = 166544` and `maxDistY 279 = 167184` against
+`roomGap = 166912` (the corrected `1229824 - 1062912`), so `finalRoom_frames_ge_279` is the right
+theorem with the right numbers.  What it still assumes is the frontier itself (`hprof`), and the
+only way to discharge that is to transcribe the vertical map and the floors into Lean and check the
+frontier step by step -- the same programme as §16 did for the horizontal half.
