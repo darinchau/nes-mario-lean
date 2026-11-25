@@ -1,9 +1,10 @@
 # 45 — Does `step` commute with `abs`? (T1 validation, stages 0–3)
 
 Status: **stage 0 PROVEN, stage 3 PROVEN (conditional), stage 2 PARTIAL (PPU level proven, loop level
-not), stage 1 CLOSED modulo `CongF (step pad)`** — see §9 / note 61 for the close (the hypothesis
-reduces to the 8 `PpuDotBodyJunkFree` fields).  This note is the honest map: what is proved, how, and
-exactly which lemma each remaining piece needs.
+not), stage 1 CLOSED modulo `CongF (step pad)`** — see §9 / note 61 for the close.  The machine-level
+residue of stage 1 is now only the CPU/bus/APU assembly plus the `stepAux` fuel loop: the 8
+`PpuDotBodyJunkFree` fields that §8.3 left open are proved in note 62.  This note is the honest map:
+what is proved, how, and exactly which lemma each remaining piece needs.
 
 Task: validate the frame abstraction `NesMario/Frame.lean` (T1, note 33) for the requested claim
 
@@ -289,7 +290,7 @@ fields that nothing reads), to get the `M`-level battery machinery working, then
 | `Junky.id`, `Junky.comp`, `Junky.dxPipe` (pipeline reading the incoming `dx`), `Junky.dxComp` (`f n.dx (g n)`) | PROVEN |
 | `junky` tactic: closes `Junky f` for a *single-`if* layer of the model, mechanically | PROVEN to work on 10 definitions |
 | `initX`/`incY`/`resetX`/`resetY`/`clearFg`/`resetFg`/`updFgOne`/`evalFg`/`loadFg`/`blend` (`_j`) | 10 PROVEN |
-| `Ppu.loadBg`, `Ppu.decayStep`, `Ppu.tickCommon`, `Ppu.dotVisible`, `Ppu.dotPrerender`, `Ppu.tickWrap`, `Ppu.tickNoWrap`, `Ppu.tick` | **hypothesis** `PpuDotBodyJunkFree` |
+| `Ppu.loadBg`, `Ppu.decayStep`, `Ppu.tickCommon`, `Ppu.dotVisible`, `Ppu.dotPrerender`, `Ppu.tickWrap`, `Ppu.tickNoWrap`, `Ppu.tick` | PROVEN (`NesMario/Proofs/StepCongPpu.lean`, note 62) |
 | the CPU/bus (`rawRead` … `cpuTick`, `stepAux`) `JunkyM` chain | **not started** |
 
 ### 8.2 Obstacle 1 — `if`-conditions and `Decidable` instances (solved)
@@ -321,7 +322,7 @@ example (n : Nes) (c : Nat) (d : Option String) (A B : Nes) :
   split <;> simp_all only [if_pos, if_neg]
 ```
 
-### 8.3 Obstacle 2 — `let`-chains over the whole record (open)
+### 8.3 Obstacle 2 — `let`-chains over the whole record (solved: note 62)
 
 `Ppu.loadBg`/`decayStep`/`tickCommon`/`dotVisible`/`dotPrerender`/`tickWrap`/`tickNoWrap`/`tick` are
 chains of `let n := …; let n := …; …`.  Unfolding substitutes each intermediate 84-field record into
@@ -342,6 +343,14 @@ and the three layers are single-`if`s.  `dotVisible`/`dotPrerender`/`tickNoWrap`
 `Junky.dxPipe`/`Junky.dxComp` are for; `loadBg` needs its `k = n.dx &&& 7` chain as `lbB…lbF`
 layers plus a 6-way case bash for the bridge.  S6 wrote all the layer definitions and bridges but
 ran out of budget before the layer `Junky` proofs went through, so they are *not* committed.
+
+**Resolution (note 62).**  The private-layer route was replaced by an in-file *cell* framework:
+`Junky.ite`/`Junky.iteP` (one `if`, guard invariant under `setJunk` by `rfl`), `Junky.pre`/`Junky.preComp`
+(capture a junk-free summary such as `n.dx`, `n.dy`, `rend`, `(fgOn, fgCountNext)`) and `Junky.comp`.
+The composed cells are definitionally equal to the model chains, so there is no bridge lemma at all
+(`rfl` on the composition), and no private copy of the layers.  `NesMario/Proofs/StepCongPpu.lean`
+proves all eight functions; `Ppu.updFg` (a `foldl`, not a single `if`) needed a separate
+`junky_foldl_updFgOne`.
 
 ### 8.4 Obstacle 3 — `Id.run do … for` (fixed, model change, gated)
 
@@ -440,5 +449,6 @@ is what makes G3a a real gate for it rather than a formality.
   post-boot state has), so `Reach.lean` no longer uses it: `next_correct_reachable` is stated from
   `frameBoundary` + `CongF`.
 
-Still open in this note's terms: `CongF (step pad)` reduces to `PpuDotBodyJunkFree`'s 8 fields
-(§4.3/S6), and stage 2 = preservation of `frameBoundary`.
+Still open in this note's terms: `CongF (step pad)` no longer reduces to `PpuDotBodyJunkFree`'s 8
+fields (proved in note 62) — it reduces to the CPU/bus/APU assembly around `StepCong`'s primitives
+plus the `stepAux` fuel induction — and stage 2 = preservation of `frameBoundary`.

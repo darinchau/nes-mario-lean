@@ -28,8 +28,9 @@ first CPU tick has `cyc > 0` — `Nes.step` never resets it and `abs` does not c
 with `Nes.setJunk`, which is exactly the freedom two frame-boundary states always have.
 
 What remains (stage 2, `notes/45-abs-commutation-proof.md` §4): `frameBoundary` is preserved by
-`step`, and `CongF (step pad)` is discharged from `NesMario/Proofs/StepCong.lean` (whose open fields
-are `Junky` for the four PPU pipeline obligations, plus `CongF` for `apuTick`/`setFault`).
+`step`, and `CongF (step pad)` needs the CPU/bus/APU assembly around the already-proved primitives
+(`NesMario/Proofs/StepCong.lean` and `NesMario/Proofs/StepCongPpu.lean`: the PPU dot body is closed,
+so the residue is `CongF` for `apuTick`/`setFault` and the `stepAux` fuel loop).
 -/
 namespace NesMario
 
