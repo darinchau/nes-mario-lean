@@ -91,13 +91,11 @@ PAGE = RAM_OFF + C.PROBE['page']
 XPOS = RAM_OFF + C.PROBE['x']
 XMOVE = RAM_OFF + C.PROBE['xsub']
 
-# --- pad-echo bytes ---------------------------------------------------------
-ECHO_DEAD = (0x06FC, 0x06FD)         # SavedJoypad1Bits, SavedJoypad2Bits: fully dead
-JBM = 0x074A                         # JoypadBitMask (x=1 -> $074B): only bits 4-5 live
-JBM_KEEP = 0x30                      # Start_Button|Select_Button
-KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2}   # bump when a key's mask changes
-_ECHO_OFF = [RAM_OFF + a for a in ECHO_DEAD]
-_JBM_OFF = RAM_OFF + JBM
+# --- dedupe keys -----------------------------------------------------------
+# The masks live in `common.py` so that `keycheck.py` perturbs exactly what the key
+# ignores; `bfs2` only names them.
+JBM_KEEP = C.EDGE_KEEP
+KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2, 'hist': 1}  # bump when a mask changes
 _DIGEST = 16
 
 
@@ -107,25 +105,23 @@ def key_full(st):
 
 def key_pad1(st):
     """notes/47 mask -- kept only for A/B comparison; unsound in general."""
-    ba = bytearray(st.tobytes())
-    for o in _ECHO_OFF:
-        ba[o] = 0
-    ba[_JBM_OFF] = 0
-    return hashlib.blake2b(bytes(ba), digest_size=_DIGEST).digest()
+    return C.masked_key_legacy(st)
 
 
 def key_pad2(st):
     """Corrected mask: ``$06FC``/``$06FD`` dead, ``$074A`` only via bits 4-5."""
-    ba = bytearray(st.tobytes())
-    for o in _ECHO_OFF:
-        ba[o] = 0
-    # keep exactly the Start/Select edge state, drop the (unread) dpad/A/B bits
-    ba[_JBM_OFF] = ba[_JBM_OFF] & JBM_KEEP
-    ba[_JBM_OFF + 1] = ba[_JBM_OFF + 1] & JBM_KEEP
-    return hashlib.blake2b(bytes(ba), digest_size=_DIGEST).digest()
+    return C.masked_key(st)
 
 
-KEYS = {'full': key_full, 'pad1': key_pad1, 'pad2': key_pad2}
+def key_hist(st):
+    """EXPERIMENTAL: also drop ``$000A-$000C`` (recomputed from the fresh pad).
+
+    Sound on the 4-frame `keycheck` fuzz, not proved; see notes/56 §5.7.
+    """
+    return C.masked_key_hist(st)
+
+
+KEYS = {'full': key_full, 'pad1': key_pad1, 'pad2': key_pad2, 'hist': key_hist}
 
 
 # =============================== worker side ===============================
