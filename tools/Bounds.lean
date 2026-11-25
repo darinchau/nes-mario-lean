@@ -1,3 +1,4 @@
+import NesMario.Bounds.Assembled
 import NesMario.Bounds.Accel
 import NesMario.Bounds.EightFour
 import NesMario.Bounds.EndLevel
@@ -365,6 +366,19 @@ def handoffCmd : IO UInt32 := do
   return 0
 
 open NesMario.Bounds in
+/-- `headline`: print the assembled L7 result (`NesMario/Bounds/Assembled.lean`). -/
+def headlineCmd : IO UInt32 := do
+  IO.println "== assembled headline (L7) =="
+  IO.println "  travel theorem   : routeLowerBoundRamp84     (run = routePrefix ++ SEC84 ++ 4 hand-offs)"
+  IO.println "  end-level        : flagTaskDelay_ge + endLevelBound"
+  IO.println s!"  travel bound        {routeBoundRamp84Proven}"
+  IO.println s!"  end-of-level (A1)   {endLevelBound}"
+  IO.println s!"  headline            {routeBoundRamp84Proven + endLevelBound}"
+  IO.println s!"  gap to TAS          {17671 - (routeBoundRamp84Proven + endLevelBound)}"
+  IO.println "  still hypotheses    : hK (route canonicity), per-part trajectory facts (L5), hD (ges partition)"
+  return 0
+
+open NesMario.Bounds in
 /-- `endlevel`: print rung A1, the `DelayToAreaEnd` constants (`notes/58`, `EndLevel.lean`). -/
 def endLevelCmd : IO UInt32 := do
   IO.println "== end-of-level constants (A1) =="
@@ -390,6 +404,7 @@ def main (args : List String) : IO UInt32 :=
   | ["eightfour"] => Tools.Bounds.eightFourCmd
   | ["handoff"] => Tools.Bounds.handoffCmd
   | ["endlevel"] => Tools.Bounds.endLevelCmd
+  | ["headline"] => Tools.Bounds.headlineCmd
   | _ => do
     IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour | handoff | endlevel"
     return 2
