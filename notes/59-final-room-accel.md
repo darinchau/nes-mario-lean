@@ -906,3 +906,43 @@ wrong about the physics, and weaker than a proof because of the beam width.  Its
 the referee for the DP: the DP said a 277-free-schedule line exists, and the console search says
 no line with a competitive `x24` does.  One of the two is wrong about the game, and the console
 does not lie.
+
+## 20. Where the eight frames live, and what an unconditional 279 has to do
+
+With the console as the oracle (§19) the room is 279.  Three bounds that only use *invariants*
+place the gap precisely.  Take the entry `x24 = 1062912`, the finish `x24 >= 1228800` (page 18,
+`x >= 192`, the leftmost column whose foot box reaches the axe cell), speed growing by at most
+`456` units per frame and capped at 40 in 8.8 fixed point:
+
+| what the bound uses | first frame reaching the finish |
+|---|---|
+| speed `<= 40`, grows `<= 456`/frame from frame 1 | **271** |
+| plus the entrance's 21-frame sub-25 window (`304`/frame) | **276** |
+| the console (beam search, §19) | **279** |
+
+So the handoff's "proven 271" is exactly what a slack argument buys, `276` is what you get by
+adding the one phase boundary that is itself provable (the drop's speed ceiling), and the last
+three frames are per-frame detail: the ground/air schedule, the facing-versus-moving-dir
+correlation, and the skid rule.  No invariant of the form "speed <= 40 and grows slowly" can see
+those, which is why every slack bound in §4-§10 topped out well below 279.
+
+**Therefore an unconditional 279 cannot come from a slack argument at all.**  It has to be an
+exhaustive computation over a state space that is known to be complete:
+
+    state  = (speed, moveforce, facing, movingdir, x24, y, y-speed, y-moveforce, y-dummy)
+
+with the horizontal map of §16, the vertical map of §12, and the room's floors as data.  Two things
+are then needed, in this order:
+
+1. the map must reproduce the console exactly.  §18.1 shows the current one does not: in free mode
+   it produces a line at `x24 = 1170288` where the console allows `1230096`.  That defect has to be
+   found before any exhaustion means anything, and the test is cheap -- replay the TAS's own pads
+   through the free-mode transition and demand frame-exact `(x24, y)`.
+2. the frontier must be exact, not beam-truncated: a per-`y` Pareto frontier on `(speed, x24)` is
+   complete because all future transitions are monotone in both `speed` and `x24`; the beam of §19
+   is not, which is why it is evidence rather than proof.
+
+Once both hold, the statement `x24(t) < 1228800` for `t <= 278` is a finite exhaustion that Lean can
+check the way it checks `maxDistY`, and the 279 becomes unconditional up to the entry state and the
+buffer contents.  The 277 rung stays as the weak floor: it is true, it is proved, and it is 2 frames
+of slack that no invariant can recover.
