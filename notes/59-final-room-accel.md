@@ -514,3 +514,47 @@ the TAS room (gates unmapped metatiles as errors, as `accel_abs.check` does for 
 does not silently assume free flight.
 
 Until (3) passes, the 278 of §10-§11 stays "horizontally feasible, physically unverified".
+
+### 12.1 Exhaustive audit of `Player_Y_Position` writers, and a validated y model
+
+Every site in the ROM that stores to `Player_Y_Position` ($0CE), from
+`grep '\b(sta|stx|sty|inc|dec) Player_Y_Position'` on `.cache/smb.asm`:
+
+| site | routine | effect | reachable in the axe room |
+|---|---|---|---|
+| `$bfd7` `ImposeGravity` (via `$bf4d MovePlayerVertically`) | air/falling only | `y += speed + carry(dummy+mf)` | **yes** (the only continuous mover) |
+| `$dd44` `LandPlyr` | landing | `y &= $F0`, speed/mf := 0, state := 0 | **yes** |
+| `$b200` `MovePlayerYAxis` | pipe entry | `y += A` | no (castle, no pipes) |
+| `$b3e4` `ClimbingSub` | vines | 16.8 add of `Player_YMF_Dummy` | no |
+| `$b8ce/$b8d0/$b8d5/$b8d7` | jumpspring anim | `y +=- 2` | no (no jumpsprings) |
+| `$dc32` `PositionPlayerOnVPlat` | moving platform | `y := Enemy_Y_Position - $20` | no |
+| `$916d` | level load | init | room entry only |
+
+Ground frames never reach `ImposeGravity` at all: `OnGroundStateSub` ends in `rts`, while
+`FallingSub`/`JumpSwimSub`/`LRAir` tail-`jmp MovePlayerVertically`.  So on the ground y changes
+**only** through `LandPlyr`'s low-nybble mask.  Head bumps write `Player_Y_Speed` (`$dbcd`) but
+never `y`, so they cannot displace the player.
+
+`ImposeGravity` for the player (`x = 0`, `$00 = VerticalForce`, `$02 = 4`, `A = 0` so the
+upward-force branch is dead):
+
+    dummy += mf            ; carry feeds the position add
+    y     += speed + carry
+    mf    += force         ; carry feeds the speed add
+    speed += carry
+    if speed >= 4 and mf >= $80: speed := 4; mf := 0
+
+`mf` is the velocity fraction, `dummy` the position fraction: a 16.8 pair, the same shape as
+`MoveObjectHorizontally` on x.
+
+Jump arcs are selected by **horizontal** speed (`$b4bb-$b4d1`, thresholds 9/16/25/28 -> index
+0-4 into `JumpMForceData` `$b424`, `FallMForceData` `$b42b`, `PlayerYSpdData` `$b432`,
+`InitMForceData` `$b439`); the A press is edge-triggered (`and PreviousA_B_Buttons`) and does
+nothing while `JumpspringAnimCtrl != 0`.
+
+`tools/endgame/vertical.py` implements `vstep` (the above) + `land`, and `check(rows)` validates
+against the room trace: **278/278 frames exact**.  The two mismatches that had to be fixed were
+both real ROM behaviour, not trace noise: the `$0F0` mask on the entry frame (y 145 -> 144) and
+the jump frame, where `ProcJumping` sets state 1 *before* `X_Physics` so the same frame already
+runs `MovePlayerVertically` (y drops by `PlayerYSpdData[k]` immediately: -4 at xabs 2, -5 at
+xabs 40).  Fixing those took 7 mismatches to 0.

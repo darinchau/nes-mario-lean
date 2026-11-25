@@ -40,7 +40,8 @@ F = dict(
     collide=0x0490, xabs=0x0700, fHigh=0x0701, fLow=0x0702, rspeed=0x0703,
     mforce=0x0705, rtmr=0x0783, area=0x074E, size=0x0754, chg=0x070B,
     crouch=0x0714, ud=0x000B, saved=0x06FC, override=0x0758, ypos=0x00CE,
-    xscroll=0x06FF,
+    xscroll=0x06FF, vy=0x009F, ymf=0x0433, yhi=0x00B5, ydummy=0x0416,
+    vf=0x0709, vfd=0x070A,
 )
 
 # physics tables (`$b440`, `$b443`, `$b446`, `$b447`)
@@ -56,8 +57,10 @@ CSV = os.path.join(CACHE, 'endgame', 'accel_final.csv')
 COLS = ['frame', 'pad', 'ges', 'state', 'area', 'lr', 'ab', 'rtmr', 'rspeed',
         'facing', 'movingdir', 'xabs', 'speed', 'mforce', 'x24', 'collide',
         'saved', 'override', 'ypos', 'ud', 'crouch',
+        'yhi', 'vy', 'ymf', 'vf', 'vfd', 'ydummy',
         'p_speed', 'p_mforce', 'p_facing', 'p_movingdir', 'p_x24', 'p_lr',
-        'p_state', 'p_saved', 'p_ud', 'p_collide']
+        'p_state', 'p_saved', 'p_ud', 'p_collide',
+        'p_ypos', 'p_vy', 'p_ymf', 'p_vf', 'p_yhi']
 
 GROUND, AIR, CLIMB = 'g', 'a', 'c'
 
@@ -103,7 +106,8 @@ def save_csv(rows, path=CSV):
             p = r['post']
             vals = [r.get(c, 0) for c in COLS if not c.startswith('p_')]
             vals += [p['speed'], p['mforce'], p['facing'], p['movingdir'], p['x24'],
-                     p['lr'], p['state'], p['saved'], p['ud'], p['collide']]
+                     p['lr'], p['state'], p['saved'], p['ud'], p['collide'],
+                     p['ypos'], p['vy'], p['ymf'], p['vf'], p['yhi']]
             fh.write(','.join(str(v) for v in vals) + '\n')
     return path
 
