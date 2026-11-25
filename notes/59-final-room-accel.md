@@ -410,10 +410,16 @@ from the TAS in *which frames are ground* after 17609, and no horizontal argumen
 What the 278 schedule actually changes, from the DP's own witness path (47 differing frames):
 
 * it makes **standing frames airborne** (`dp=a` where the TAS has `state=0`, e.g. movies
-  17745-17783 at `y = 128`) — i.e. it jumps from standing floors, which is a legal action and
-  the reason 278 is not a pure artefact;
+  17745-17783 at `y = 128`) and **falling frames grounded** (indices 21, 22, 31, at `y` 137-151,
+  seven pixels above the floor) — the first needs a jump, the second needs floor that is not
+  there;
 * every other difference is a *tie*: at `speed = 40` both modes give `dx24 = 640`, and the cap
   discards the excess adder, so the mode is free there.
+
+So the witness path is **not** a route: it uses mode changes whose vertical support is unproven,
+in both directions.  Whether some other 278-value path uses only legal ones is open — the
+constraint runs above neither prove nor refute it — and the way to decide is to take a DP witness,
+turn its mode pattern into jumps/ledge-falls, and replay it (§11).
 
 Two checks bound how physical the 278 is:
 
@@ -425,11 +431,10 @@ Two checks bound how physical the 278 is:
 | both of the above | 278 |
 | everything free from the entry frame on | 279 |
 
-So 278 survives every mode constraint I can justify from the trace — it is a *horizontal*
-schedule that only uses legal actions.  It is **not** a method: each such schedule changes the
-vertical timeline (a jump from a standing floor has to land on that same floor with the same
-horizontal rhythm), and the 72 jump-shift and 13 delay sweeps of §6 found no input sequence that
-realises it.  Turning the 278 schedule into a route is a vertical search, not an acceleration
+278 survives every crude mode constraint I tried, so it cannot be dismissed as a pure
+artefact either — but it is **not a method**.  No input sequence realises it (the 72 jump-shift
+and 13 delay sweeps of §6 all fail to reach the axe), and its own witness path needs vertical
+support that the trace denies.  Turning it into a route is a vertical search, not an acceleration
 question.
 
 That is the honest state of the room: **277 proved**, **279 = TAS and DP-optimal for the TAS's
