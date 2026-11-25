@@ -808,3 +808,51 @@ value alone.
 springboard writes 0 and cannot fire here.  That is a ROM audit (`notes/59` §12.1), not yet a
 Lean theorem -- it is the third item on the assumption list, and the only one with no machine
 check behind it.
+
+## 18. A different approach: constrain the finish cell, not the schedule
+
+The §14 bound leaned on "the room plays 279 frames" — a schedule hypothesis.  The schedule is
+needed only because the acceleration ceiling depends on ground-vs-air.  Drop that requirement and
+ask instead what the *finish* forces.
+
+The axe is one block, and the game's own buffer says where: a dump of `Block_Buffer_1` (`$0500`)
+over the room (`tools/endgame/terrain.py`, `.cache/endgame/terrain.json`) holds the `$c5`
+metatile at **row 6, column 13**, present from frame 17774 once the column has been rendered.
+`DoFootCheck` reads the cell at the player's box bottom, `y + $20`, and touches the axe with the
+right-foot pass (`x + $10`), so a touch needs both
+
+    row 6  <=>  y + $20 in [128, 143]  <=>  y in [96, 111]
+    col 13 <=>  x + $10 in [208, 223]  <=>  x in [192, 207]
+
+Those are necessary conditions on the crossing state, whatever the pad sequence did earlier.
+
+`tools/endgame/dp_axe_row.py` reruns the free-schedule DP (every pad at every frame, jumps only when
+grounded, the vertical map of §12 for `y`) and demands the band at the crossing frame:
+
+| constraint at the crossing | first t |
+|---|---|
+| `x24 >= 1228800` | **277** (`1228816`) |
+| `x24 >= 1228800` **and** `y in [96, 111]` | **none within 279** |
+
+That is the shape of a closure: the two frames that the threshold alone allows are spent at heights
+the axe cannot be touched from, and the fast lines are hundreds of units behind by the time they
+reach the band (best banded `x24` at `t = 279` is `1170288`, 59 792 short).
+
+### 18.1 Why that table is not yet a proof
+
+The banded frontier does not contain the TAS's own line: the TAS reaches `1230096` at `t = 279`
+with `y = 106`, which *is* in the band, yet the DP's best banded state is `1170288`.  A DP that
+cannot reproduce a line known to exist is under-approximating, so "none within 279" is an artifact
+until that line appears.  Two defects are already identified:
+
+* `ramp_y.prune_y` maximises `y` along with `V` and `x`, which silently deletes the *high* states an
+  airborne finish needs.  `dp_axe_row.prune_yx` replaces it with a per-`y` Pareto frontier on
+  `(V, x)` so height is never traded away.
+* With the corrected prune the banded value still collapses at `t = 277` (`1228176` at `t = 276`
+  becomes `1169008`), so something else diverges from the game around the last jump — the jump-index
+  and floor-oracle interaction is the prime suspect, since `floors(rows)` is attested from the TAS
+  trajectory and a free-mode line that lands elsewhere gets a floor it did not have.
+
+The next step is therefore not more search but a self-check: assert that replaying the TAS's own pads
+through `dp_band`'s transition reproduces its `(x, y)` at every frame.  Once that holds, the banded
+table becomes a statement about the game rather than about the DP.
