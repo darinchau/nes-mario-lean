@@ -856,3 +856,41 @@ until that line appears.  Two defects are already identified:
 The next step is therefore not more search but a self-check: assert that replaying the TAS's own pads
 through `dp_band`'s transition reproduces its `(x, y)` at every frame.  Once that holds, the banded
 table becomes a statement about the game rather than about the DP.
+
+## 19. The game as the oracle: beam search for an earlier touch
+
+The DP in §18 is only as good as its map, and §18.1 showed the map does not reproduce the TAS's
+own line in free mode.  So replace the map with the console.  `tools/endgame/finish_search.py`
+searches savestates instead of models: a node is a cynes snapshot, the children of a node are its
+eight pad values for the next frame, duplicates are merged on `(x24, y, y-speed, cap)`, and the
+beam keeps the widest lines by `x24`.  A touch is read straight off `OperMode` (`$0770`), which the
+axe handler sets to 2.  The TAS's own pad suffix is replayed alongside and forced into every beam,
+so the search is self-checking: it must find the TAS's touch frame if nothing better exists.
+
+**Window `17784 .. 17872`** (`t = 197 ..`), beam 300, all eight pads, 61 frames:
+
+| quantity | result |
+|---|---|
+| frames where the beam beat the TAS's `x24` | **0 of 75** (`delta = +0` at every single frame) |
+| earliest touch | **`t = 279`**, frame 17866, pad `$00`, `x24 = 1230096`, `y = 110` |
+
+That window starts on the ground run before the last jump, so it already covers every alternative
+final jump — same takeoff, later takeoff, no jump, different jump index.  None of them start the
+fall any earlier than the TAS's, and the finished state is identical.
+
+**Full room** (`17588 .. 17872`), beam 200: same picture as far as it has run, `delta = +0`
+at every frame, which is expected because the TAS's own line is the widest line in the beam.
+
+### 19.1 What this does and does not establish
+
+It establishes, against the real console, that no line in a 300-wide beam that keeps the
+`x24`-widest states ever exceeds the TAS's `x24` at the same frame, and that the earliest touch in
+that set is 279.  It does not exclude a narrow line that is behind on `x24` for the whole room and
+then wins by a frame: to be exhaustive the search would have to keep every state, and the state
+count per frame is far too large.
+
+So the honest status is a *searched* optimum, stronger evidence than any DP because it cannot be
+wrong about the physics, and weaker than a proof because of the beam width.  Its real value is as
+the referee for the DP: the DP said a 277-free-schedule line exists, and the console search says
+no line with a competitive `x24` does.  One of the two is wrong about the game, and the console
+does not lie.
