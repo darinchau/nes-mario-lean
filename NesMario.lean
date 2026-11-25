@@ -12,3 +12,4 @@ import NesMario.Proofs.StepCong
 import NesMario.Bounds.DispatchRam
 import NesMario.Bounds.RamPcRefine
 import NesMario.Bounds.StackPage
+import NesMario.Bounds.StackDiscipline
