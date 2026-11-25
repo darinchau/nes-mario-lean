@@ -403,6 +403,25 @@ def run(m_max, jobs, key, prune, force):
     OUT = os.path.join(OUT_BASE, '%s_v%d%s'
                        % (key, KEY_VER[key], '_prune' if prune else ''))
     os.makedirs(OUT, exist_ok=True)
+    # A resumed level (and a leaf `.part` cache) is trusted byte-for-byte, so a
+    # directory written under a different mask must never be reused silently.
+    meta = dict(key=key, ver=KEY_VER[key], fingerprint=C.key_fingerprint(key),
+                A=A, window=[LO, HI])
+    mpath = os.path.join(OUT, 'key.json')
+    if os.path.exists(mpath):
+        with open(mpath) as fh:
+            old = json.load(fh)
+        if old != meta:
+            raise SystemExit(
+                'refusing to resume %s:\n  checkpoints were written for  %r\n  this run is %r\n'
+                '  delete the directory (or bump KEY_VER): a resumed level is trusted '
+                'verbatim, so mixing keys would corrupt the verdict.' % (OUT, old, meta))
+    else:
+        if any(f.endswith(('.npz', '.part')) for f in os.listdir(OUT)):
+            print('WARNING: %s already has checkpoints but no key.json; '
+                  'assuming they were written with %r' % (OUT, meta), flush=True)
+        with open(mpath, 'w') as fh:
+            json.dump(meta, fh, indent=1)
     t0 = time.time()
     C.window(LO, HI)
     report = dict(key=key, prune=bool(prune), A=A, alphabet=256, runs=[])
@@ -427,7 +446,8 @@ def run(m_max, jobs, key, prune, force):
                           % (M, depth, M - 1, len(level)), flush=True)
                     continue
                 if terminal:
-                    tag = 'm%d_d%d_%s' % (M, depth, key)
+                    tag = 'm%d_d%d_%s_v%d_%s' % (M, depth, key, KEY_VER[key],
+                                                 C.key_fingerprint(key)[:8])
                     ndist, ngoal, xmax, wit = run_leaf_depth(
                         pool, root, level, key, remaining, jobs, tag)
                     print('  M=%d depth=%d/%d (terminal): %d successors, %d distinct, '
