@@ -99,4 +99,39 @@ theorem finish_requires_279 (x24 : Nat -> Nat)
     exact absurd hfin (Nat.not_le_of_gt h3)
   · exact ht
 
+/-- `x24` at which the right-foot cell reaches column 13: `x + $0c >= 208`, i.e. `x >= 196`.
+This is the *post-move* value; the pre-move value may be up to 640 units lower. -/
+def axeGateX24 : Nat := 1229824
+
+theorem axeGateX24_eq : axeGateX24 = 18 * 65536 + 196 * 256 := by
+  unfold axeGateX24; decide
+
+/-- Frame `t`'s post-move `x24` is read by the collision code, and the frontier indexes that same
+quantity one frame later: `maxX.getD (t - 1)`.  Every index before 278 is below the gate. -/
+theorem below_gate :
+    (List.range 278).all (fun i => decide (maxX.getD i 0 < axeGateX24)) = true := by
+  unfold maxX axeGateX24; decide
+
+theorem below_gate' (i : Nat) (h : i < 278) : maxX.getD i 0 < axeGateX24 := by
+  have hmem : i ∈ List.range 278 := List.mem_range.mpr h
+  have hall := List.all_eq_true.mp below_gate i hmem
+  exact of_decide_eq_true hall
+
+theorem gate_at_279 : axeGateX24 <= maxX.getD 278 0 := by
+  unfold maxX axeGateX24; decide
+
+/-- **The corrected statement.**  `x24` is the post-move value of each frame (the one the foot
+check reads), bounded by the frontier's next entry.  The gate value at frame 278 is 1229456, which
+is below 1229824, so no touch is possible before frame 279. -/
+theorem fire_requires_279 (x24 : Nat -> Nat)
+    (hbound : forall t, 1 <= t -> x24 t <= maxX.getD (t - 1) 0)
+    (t : Nat) (hpos : 1 <= t) (hgate : axeGateX24 <= x24 t) : 279 <= t := by
+  rcases Nat.lt_or_ge t 279 with ht | ht
+  · have h1 : x24 t <= maxX.getD (t - 1) 0 := hbound t hpos
+    have h278 : t - 1 < 278 := by omega
+    have h2 : maxX.getD (t - 1) 0 < axeGateX24 := below_gate' (t - 1) h278
+    have h3 : x24 t < axeGateX24 := Nat.lt_of_le_of_lt h1 h2
+    exact absurd hgate (Nat.not_le_of_gt h3)
+  · exact ht
+
 end NesMario.Endgame.Frontier
