@@ -64,36 +64,49 @@ SAVED2 = RAM_OFF + 0x06FD
 BITMASK1 = RAM_OFF + 0x074A
 BITMASK2 = RAM_OFF + 0x074B
 EDGE_KEEP = 0x30
+# button-history bytes: A/B, up/down, left/right are pure functions of the fresh
+# `$06FC` (`$B107-$B117`); `$000D` is the *previous* frame's A/B (`SaveAB $AF69`).
+AB = RAM_OFF + 0x000A
+UD = RAM_OFF + 0x000B
+LR = RAM_OFF + 0x000C
+PREV = RAM_OFF + 0x000D
 
 
 def _mk_key(plan):
-    """Key that zeroes every (offset, allowed) byte, honouring the allowed mask."""
+    """Key that zeroes every byte of the plan and keeps only its `keep` bits."""
     def k(st):
         ba = bytearray(C._tb(st))
-        for o, allow in plan:
-            if allow == 0xFF:
-                ba[o] = 0
-            else:
-                ba[o] &= allow
+        for o, keep in plan:
+            ba[o] = ba[o] & keep if keep else 0
         return hashlib.blake2b(bytes(ba), digest_size=16).digest()
     return k
 
 
-# name -> plan: (savestate offset, bits the *test* is allowed to vary there).
-# A plan is exactly what the corresponding key ignores.
+# name -> plan: (savestate offset, bits of that byte the KEY keeps).
+# The fuzz perturbs exactly the complement, so a plan is by construction what the
+# corresponding key ignores -- there is no way to write the two out of sync.
 PLANS = {
     # legacy (pre-notes/56): every pad-echo byte zeroed -- unsound
-    'legacy': [(SAVED1, 0xFF), (SAVED2, 0xFF), (BITMASK1, 0xFF), (BITMASK2, 0xFF)],
+    'legacy': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0), (BITMASK2, 0)],
     # the fixed mask: echoes dead, $074A/$074B only via bits 4-5
-    'keep32': [(SAVED1, 0xFF), (SAVED2, 0xFF), (BITMASK1, 0xCF), (BITMASK2, 0xCF)],
-    # $06FC/$06FD dead but the bitmask dropped entirely (isolates the 074A effect)
-    'drop_bitmask': [(BITMASK1, 0xFF), (BITMASK2, 0xFF)],
+    'keep32': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30)],
+    # $06FC/$06FD untouched, bitmask dropped entirely (isolates the 074A effect)
+    'drop_bitmask': [(BITMASK1, 0), (BITMASK2, 0)],
+    # keep32 + the derived button bytes $000A/$000B/$000C (pure functions of $06FC)
+    'hist': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30),
+             (AB, 0), (UD, 0), (LR, 0)],
+    # ... and $000D too (the *previous* frame's A/B -- expected to be live)
+    'hist_prev': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30),
+                  (AB, 0), (UD, 0), (LR, 0), (PREV, 0)],
 }
 KEYS = {
     'legacy': (C.masked_key_legacy, PLANS['legacy']),
     'keep32': (C.masked_key, PLANS['keep32']),
     'drop_bitmask': (_mk_key(PLANS['drop_bitmask']), PLANS['drop_bitmask']),
+    'hist': (C.masked_key_hist, PLANS['hist']),
+    'hist_prev': (_mk_key(PLANS['hist_prev']), PLANS['hist_prev']),
 }
+CHECK = ('legacy', 'keep32', 'hist', 'hist_prev')
 
 # ------------------------------- workers ------------------------------------
 W = {}
@@ -128,8 +141,8 @@ def _play(state, pads):
 
 def _perturb(st, plan, rng):
     ba = bytearray(C._tb(st))
-    for o, allow in plan:
-        ba[o] = rng.randrange(256) & allow
+    for o, keep in plan:
+        ba[o] = rng.randrange(256) & ~keep & 0xFF
     return ba
 
 
@@ -156,11 +169,11 @@ def fuzz_task(job):
     return res
 
 
-# ------------------------------- control ------------------------------------
+# --------------------------------- control ------------------------------------
 
 
 def control(frame=None):
-    """Deterministic negative control for the $074A bits 4-5 (Start/Select edge)."""
+    """Deterministic control for the $074A bits 4-5 (Start/Select edge state)."""
     win = C.window(LO, HI)
     frame = frame if frame is not None else A - 2
     emu = Emu()
@@ -186,6 +199,9 @@ def control(frame=None):
                    pause_after=(int(oa[PAUSE]), int(ob[PAUSE])),
                    obs_after=(_obs(oa), _obs(ob)))
         out[name] = rec
+        if name in ('legacy', 'keep32', 'hist'):
+            # the plan must stay byte-for-byte in sync with the production mask
+            assert _mk_key(KEYS[name][1])(st) == kf(st), name
         print('%-13s merge_root=%-5s merge_after=%-5s pause after Start: %02x vs %02x  %s'
               % (name, rec['same_key_at_root'], rec['same_key_after'],
                  rec['pause_after'][0], rec['pause_after'][1],
@@ -201,13 +217,13 @@ def fuzz(jobs, samples, k, npads, seed0=0):
     rng = random.Random(seed0)
     frames = list(range(LO + 1, HI - k + 1))
     todo = []
-    for name in ('legacy', 'keep32'):
+    for name in CHECK:
         for _ in range(samples):
             todo.append((name, rng.randrange(1 << 30), rng.choice(frames), k, npads))
     with mp.Pool(jobs, initializer=init, initargs=(LO, HI)) as pool:
         res = pool.map(fuzz_task, todo, chunksize=4)
     summary = {}
-    for name in ('legacy', 'keep32'):
+    for name in CHECK:
         rs = [r for r in res if r['key'] == name]
         merged = [r for r in rs if r['merged']]
         div = [r for r in merged if r['diverged']]
