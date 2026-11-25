@@ -54,6 +54,15 @@ So the question "can this be generalised?" splits in two:
 | `dir` | 0/200 | new candidate (below) |
 | `hist` | 10/200 | first at frame 17545 — *not* only the early game |
 
+Campaign totals for the two keys that matter (all `--mode full`, window `[200, 17800)`, distinct
+seeds):
+
+| key | k=4 | k=6 | k=8 | k=12 | total |
+|---|---|---|---|---|---|
+| `keep32` | 300 | 200 | 300 | 150 | **0 / 950** |
+| `dir` | 300 | 200 | 300 | 150 | **0 / 950** |
+| `hist` | 300 (+6 early) | 200 (+10) | — | 150 (+4) | 20 diverged |
+
 Attribution is unambiguous: `$000A` (`A_B_Buttons`) is the live byte; `$000B`/`$000C` are dead
 (`drop_ud`/`drop_lr` clean). `hist` fails exactly when `$000A` is perturbed.
 
@@ -126,16 +135,58 @@ idle, so the wall-clock is machine-bound, not key-bound).
 
 ## 6. What this means for 5, 6, 12 frames
 
-1. **Validate the key in the region you search, with the plans that mirror it.** A key that is
-   sound at the endgame can be unsound 300 frames earlier (`hist`, frame 17545), and a key that is
-   sound 13 000 frames earlier can still be unsound at the endgame (the pre-notes/56 mask). The
-   tool now does both in one command.
+### Measured ladder so far
+
+| key | `M` | `|R_2|` | `|R_3|` | `|R_4|` | terminal | verdict |
+|---|---|---|---|---|---|---|
+| `pad2` | 5 | 8512 | 58 944 | 189 632 | 15.1 M | PROVED, 1740 s |
+| `pad2` | 6 | 8416 | 59 840 | 189 184 | 48.4 M | running (`m6_pad2_night.log`) |
+| `dir` | 4 | 5280 | 20 032 | — | 1.35 M | PROVED, 799 s |
+| `dir` | 5 | 4928 | 20 032 | **59 328** | 5.13 M | **PROVED, 2558 s** |
+
+The `dir`/`pad2` frontier ratio is 0.34 at depth 3 and **0.31 at depth 4**, i.e. the advantage
+grows with depth rather than saturating. That is the whole argument for using it: the extra frames
+cost `256·|R_{m-2}|`, and the coarser-but-sound key multiplies that term by ~0.3.
+
+### Projection
+
+`cost(M) = 256·Σ_{d=0}^{M-2} |R_d|`, so each extra frame adds `256·|R_{m-2}|`. With the measured
+ratios (`|R_4|(dir) = 0.31·|R_4|(pad2)`, `|R_3| ≈ 20 k`) and ~7.4 k expansions/s under load
+(10.3 k idle):
+
+| `M` | key | one more frame costs | wall clock | status |
+|---|---|---|---|---|
+| 5 | `dir` | — | 43 min | **PROVED** |
+| 6 | `dir` | 15.0 M (terminal) + 6.3 M | ~50 min | running |
+| 7 | `dir` | ~0.31·256·`|R_5|(pad2)` ~ 45 M | ~2 h | queued |
+| 8 | `dir` | ~0.31·256·`|R_6|(pad2)` ~ 100 M | ~5 h | overnight, if 6 and 7 hold |
+
+Every one of those numbers is a floor set by the emulator, not by the search: the BFS visits each
+frontier state once per pad, so 10 k expansions/s is `24` cores × `~430` emulated frames/s/core.
+
+### Techniques, in the order they paid off
+
+1. **Validate the key in the region you search, with the plans that mirror it** (this note). A key
+   that is sound at the endgame can be unsound 300 frames earlier (`hist`, frame 17545), and a key
+   that is sound 13 000 frames earlier can still be unsound at the endgame (the pre-notes/56 mask).
+   `keycheck` now does control, in-room fuzz, movie-wide fuzz and frontier fuzz in one tool.
 2. **Prefer keys whose dropped bytes have no propagator.** `$06FC` is safe because `ReadJoypads`
-   rewrites it before every reader *and* nothing copies it into a kept byte; `$000B/$000C` are safe
-   for the same reason; `$000A` is not, because `SaveAB` copies it into the kept `$000D`.
-3. **The cost model is one frame = `256 * |R_{m-2}|`.** Keys only move that constant. The BFS
-   frontier for 6 frames is ~15 M (depth 4) + 256·|R_4| (~48 M) at `pad2`, and `hist`/`dir` scale
-   it by the same 0.34x they showed at depth 3 if the frontier ratio holds.
-4. **Region-local keys are still worth having**: `hist` gives a 0.34x frontier in the last 32
-   frames even though it cannot be used 300 frames earlier; use it as a *recon* key inside the
-   room, and `pad2` as the certificate.
+   rewrites it before every reader *and* nothing copies it into a kept byte. `$000B/$000C` are safe
+   for the same reason. `$000A` is not, because `SaveAB $AF67` copies it into the kept `$000D`.
+3. **Certify with the assumption-free key, recon with the coarse one.** `pad2` results are
+   certificates (`$074A` fix is the only non-trivial assumption, and it is a proven write-before-read
+   relation); `dir` results are evidence-backed with 950 movie-wide pairs + 300 frontier pairs at
+   `k ≤ 12`. If a 7-frame `dir` run finds a faster line, re-proving just that level with `pad2`
+   costs 3x the compute of the level, not of the whole ladder.
+4. **Predicate terminal level** (`bfs2` already): the last level tests `x24 >= A` per successor and
+   never materialises a leaf set, which is what makes the terminal level affordable at all.
+5. **Resumable per-level, parallel BFS** (`bfs2` already): levels are checkpointed as pad prefixes
+   (20 032 × 3 bytes for `m5_d3`), so a run can stop and resume, and the terminal level is split
+   into 5912 `.part` caches. A 24-core box is ~10 k expansions/s; that is the wall-clock knob that
+   matters more than the key.
+6. **Measured dead ends, so nobody repeats them**: pad alphabet has zero redundancy (`alphabet.py`:
+   256/256 distinct successors, every bit matters, 8/8 frames); per-bit liveness of the pad echoes
+   is fully exploited (only `$074A` bits 4-5 and `$000A/$000D` survive, all in `pad2`); GPU offload is
+   not viable tonight — the state is 13 574 bytes and the search is 256-way branching with
+   divergent control flow per lane, so a 5090 would be doing a Python-equivalent interpreter with
+   random gathers; the honest speedup path is more cores or a lower-level emulator, not SIMD.
