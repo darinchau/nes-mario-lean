@@ -91,3 +91,28 @@ Only the in-table invariant per site, and only where the index is not already bo
 The benchmark TAS that executes all but 206 instructions (m00916) is the right cross-check for
 §2's "every dispatched site stayed in-table" claim: if its coverage includes a dispatch with
 `A ≥ len`, the invariant is empirically false for some route.
+
+## 5. Coverage benchmark: 4.41 billion instructions, still in-table
+
+The community coverage TAS `smb1_206remaining` (BizHawk `.bk2`, NesHawk, 457,902 frames; it
+executes all but 206 of the ROM's instructions over a tour of the game) is the strongest
+independent falsifier available for §1-2. Audited in full with the real start map:
+
+| metric | value |
+|---|---|
+| frames / instructions | 457,902 / **4,413,287,872** |
+| `min_pc` / `max_pc` | `$8000` / `$F90C` |
+| `ram` / `io` / `offmap` violations | **0 / 0 / 0** |
+| sites dispatched | 15 of 18 (not `$83A3`, `$9743`, `$C7A8`) |
+| distinct dispatch values | 94 (vs 150 in the 4:54.032 TAS) |
+| **off-table dispatch values** | **0** |
+
+Two things this changes. `$921B` is **not** dead: it dispatches with `max A = 2 = len-1` here, so
+§2's "never dispatched" was route-specific, not a property of the ROM. And the in-table invariant
+now survives 4.58 billion instructions of two very different input streams, including a tour that
+reaches almost every code path, with `ram=0` and `offmap=0` throughout.
+
+What it does *not* do: 94+150 distinct `A` values out of 2304 slots is still sparse, so §1's
+invariant remains **measured**, not proved. That is the point of the call-graph work: the
+dispatch value is only unconstrained where its index source is unconstrained, and the index
+sources are a finite set of writers reachable through a finite set of direct calls.
