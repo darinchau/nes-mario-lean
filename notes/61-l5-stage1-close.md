@@ -1,4 +1,4 @@
-# 55 — L5: the 20 PPU pipeline fields, and the close of stage 1
+# 61 — L5: the 20 PPU pipeline fields, and the close of stage 1
 
 Status: **stage 1 CLOSED**, up to the single machine-level hypothesis `CongF (step pad)` ("`step`
 erases `cyc`/`fault`"), which is the next piece of work and is already reduced in
@@ -12,8 +12,8 @@ the dot body becomes an internal matter of a single `step`.
 
 ## 1. Model change: `GameState` 57 → 77 fields
 
-`NesMario/Frame.lean:119-147`: the 20 fields, appended after `dc2` and before the `deriving`, and
-projected in `abs` (`Frame.lean:151+`):
+`NesMario/Frame.lean:123-146`: the 20 fields, appended after `dc2` and before the `deriving`, and
+projected in `abs` (`Frame.lean:150+`):
 
 ```
 bd0 bd1 bd2 bd3            -- background pattern latches (dots 1/3/5/7)
@@ -26,11 +26,11 @@ evalStep                   -- 0 LOAD_SECONDARY_OAM / 1 INCREMENT_POINTER / 2 IDL
 ```
 
 None is architectural, but all 20 are read by `Ppu.tick`/`Ppu.loadBg`, and `zeroHit`/`overflow`
-(already carried) are architectural — so the pipeline cannot be dropped (`Frame.lean:119-122`,
+(already carried) are architectural — so the pipeline cannot be dropped (`Frame.lean:119-121`,
 `notes/45` §8.5).
 
 `NesMario/Proofs/Basic.lean`: `abs_eq_iff` (`Basic.lean:20`) is now the 77-conjunct field list, and
-the seven forgotten fields are documented at `Basic.lean:100-113`. The `withPipe` field/lemmas of the
+`NesMario/Proofs/Basic.lean:102-118` documents the seven forgotten fields. The `withPipe` field/lemmas of the
 S8 branch are gone: the pipeline is *inside* `abs` now, not a side channel.
 
 ## 2. The round trip forgets exactly seven fields
@@ -43,19 +43,20 @@ concretize rom (abs n) = .ok n ↔
   n.frozen = base.frozen ∧ n.fault = base.fault ∧ n.frameReady = base.frameReady
 ```
 
-with `base` the ROM's initial state (`Nes.ofINes rom = .ok base`). Its junk values are the structure
-defaults — `ofINes_junk : base.cyc = 0 ∧ base.fault = none` (`Stage1.lean:96`) — and
-`base.pad1 = 0`, `base.frozen = false`, `base.frameReady = false`
-(`NesMario/Machine.lean:47,53,65,76`). Five of the seven are constants at a frame boundary; the two
-free ones are `cyc`/`fault`, which `step` writes and never reads.
+with `base` the ROM's initial state (`Nes.ofINes rom = .ok base`, `NesMario/Machine.lean:137`). Its
+junk values are the structure defaults — `ofINes_junk : base.cyc = 0 ∧ base.fault = none`
+(`Stage1.lean:87`) — and `base.cyc = 0` (`NesMario/Machine.lean:53`), `base.pad1 = 0`
+(`Machine.lean:65`), `base.frozen = false` (`Machine.lean:47`), `base.frameReady = false`
+(`Machine.lean:76`). Five of the seven are constants at a frame boundary; the two free ones are
+`cyc`/`fault`, which `step` writes and never reads.
 
 **Lesson (the old WIP branch asserted the opposite and was vacuous).**
 `SelfConcretised rom n : concretize rom (abs n) = .ok n` is *unsatisfiable* on reachable states:
 `concretize` restores `cyc` from `Nes.ofINes`, i.e. `0`, while every state after the first bus access
 has `cyc > 0` (nothing resets it, and `abs` does not carry it). The earlier conditional stage-3
 theorem was therefore vacuous. Two repairs are in the tree: `concretize_abs_setJunk`
-(`Stage1.lean:74`, the exact freedom `n.setJunk base.cyc base.fault`) and, better,
-`concretize_abs_clean` (`Stage1.lean:117`): the round trip is `Nes.clean n`, i.e. *erase* the two
+(`Stage1.lean:73`, the exact freedom `n.setJunk base.cyc base.fault`) and, better,
+`concretize_abs_clean` (`Stage1.lean:107`): the round trip is `Nes.clean n`, i.e. *erase* the two
 junk fields.
 
 ## 3. Stage 1 with `CongF`, not `Junky`
@@ -72,9 +73,9 @@ Quot.sound]` except where noted; no `sorryAx`):
 
 | theorem | statement | axioms |
 |---|---|---|
-| `abs_setJunk` (:50) | `abs (n.setJunk c d) = abs n` | `[propext]` |
+| `abs_setJunk` (:49) | `abs (n.setJunk c d) = abs n` | `[propext]` |
 | `concretize_abs_eq_iff` (:56) | the seven-field round trip | std |
-| `concretize_abs_setJunk` (:74) | `concretize rom (abs n) = .ok (n.setJunk base.cyc base.fault)` | std |
+| `concretize_abs_setJunk` (:73) | `concretize rom (abs n) = .ok (n.setJunk base.cyc base.fault)` | std |
 | `ofINes_junk` (:87) | `base.cyc = 0 ∧ base.fault = none` | std |
 | `abs_clean` (:97) | `abs (Nes.clean k) = abs k` | `[propext]` |
 | `CongF_ofJunky` (:102) | `Junky f → CongF f` | none |
@@ -107,18 +108,23 @@ of the definition).
 
 | Gate | Command | Result |
 |---|---|---|
-| build | `source scripts/lean4-env.sh && lake build` | **PASS** `Build completed successfully (62 jobs)`; warnings only, all pre-existing |
-| axioms | `#print axioms` on the 11 theorems above + the 4 of `Reach` | **PASS** — `[propext]`/`[propext, Classical.choice, Quot.sound]`; no `sorryAx` |
-| roundtrip soundness (77 fields) | `frametool abscheck super-mario.nes .cache/pads.bin .cache/samples_pipe.txt out.csv --horizon=30 --seqs=3` | **PASS** — 46 boundaries × 4 input sequences × 30 frames, `roundtrip mismatches 0` |
-| pipeline ablation (negative control) | same, `--ablate=drop:bd0,…,evalStep` (all 21 ablatable pipeline fields at once) | **no witness**: 0 RAM differences in 138 runs, i.e. the ablation battery does *not* show the pipeline is needed — see §6 |
-| `tools/frame_abscheck.py` driver | `select` needs `.cache/frames.csv` | **not run**: the CSV is absent in this worktree; regenerate with `frametool frames …` (~7 min, Lean replay) before the documented `select/run/report` battery |
+| clean rebuild | `rm -rf .lake/build && lake build` | **PASS** `Build completed successfully (62 jobs)` in 27.6 s; `Stage1.lean` 1.7 s, `Reach.lean` 1.3 s; warnings only, all pre-existing. (Plain `lake build` on an unchanged tree *replays* the oleans by content hash, so the tree was wiped to force real elaboration.) |
+| axioms | `lake env lean .cache/audit_reverify.lean` (`#print axioms` on the 11 theorems above + the 4 of `Reach`) | **PASS** — `[propext]` / `[propext, Classical.choice, Quot.sound]` / none, exactly as tabulated; no `sorryAx` |
+| no `sorry` | `grep -n "sorry\|^axiom\|admit"` over `Stage1.lean`, `Reach.lean`, `Basic.lean`, `Frame.lean`, `tools/Frame.lean` | **PASS** — none |
+| frametool rebuild | `lake build frametool` | **PASS** (23 jobs) — `allAblations` really has all 72 names, not the stale 52 |
+| roundtrip soundness (77 fields) | `frametool abscheck super-mario.nes .cache/pads.bin .cache/samples_pipe.txt .cache/rv_none.csv --horizon=30 --seqs=4` | **PASS** — 46 boundaries × 4 input sequences × 30 frames: `17868 frames replayed`, `roundtrip mismatches 0`, `DIFF` rows 0/184 |
+| pipeline ablation (negative control) | same, `--ablate=drop:oamPtr,bd0,…,evalStep` (all 21 ablatable pipeline fields at once) | **no witness**: `roundtrip mismatches 0`, `DIFF` rows 0/368 — the ablation battery does *not* show the pipeline is needed; see §6 |
+| `tools/frame_abscheck.py` driver | `select` needs `.cache/frames.csv` | **not run**: the CSV is absent in this worktree; regenerate with `frametool frames …` before the documented `select/run/report` battery |
+
+(`std` in the table above = `[propext, Classical.choice, Quot.sound]`. The audit was rerun on the
+branch base `5c292d2` after wiping `.lake/build`, see the first row.)
 
 ## 6. Note on the ablation evidence (for whoever reruns the minimality battery)
 
 * The committed `.lake/build/bin/frametool.exe` was **stale** (built 15:18, `tools/Frame.lean` edited
   15:22): its `allAblations` had 52 names, so an `--ablate=all` sweep silently swept only the old
   fields. `lake build frametool` fixes it; the source list is now the full 72
-  (`tools/Frame.lean:107`, includes `bd0…evalStep`).
+  (`tools/Frame.lean:107`, includes `oamPtr` + `bd0…evalStep`).
 * `ablate` canonicalises a field to `0`/`zeros`, so a variant is only informative at boundaries where
   the true value differs from `0`. All 20 pipeline fields are bit-latches that are frequently `0` at
   a vblank boundary; a group ablation can therefore be a no-op. The justified claim is the *proof-side*
