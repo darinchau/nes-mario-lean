@@ -159,9 +159,20 @@ def ea_expr(mode, bs):
     raise AssertionError(mode)
 
 
-def rd(mode, bs):
+# PPUSTATUS ($2002) reads inside the NMI handler.  On hardware the two sprite-0
+# waits below spin until the raster reaches sprite 0; the spin touches no RAM (only A
+# and the status bits), and it sits after the pre-game-logic RAM writes and before
+# OperModeExecutionTree, so returning the "already past" value is RAM-equivalent for
+# a frame that we define as ending at the handler's rti.  $813d waits for bit6 clear,
+# $8150 waits for bit6 set (see the listing at 813d-8155).
+STATUS = {0x813d: '0x00', 0x8150: '0x40'}
+
+
+def rd(mode, bs, addr=0):
     if mode == 'imm':
         return '0x%02xu8' % bs[1]
+    if is_plain(mode) and ab(bs) == 0x2002:
+        return STATUS.get(addr, '0x00')
     if is_plain(mode) and ab(bs) in IO_RD:
         return IO_RD[ab(bs)]
     return 'M[(%s) as usize]' % ea_expr(mode, bs)
@@ -182,19 +193,19 @@ def emit(mn, mode, bs, addr, ln):
     nxt = addr + ln
     if mn in ('lda', 'ldx', 'ldy'):
         r = {'lda': 'a', 'ldx': 'x', 'ldy': 'y'}[mn]
-        return ['%s = %s; nz!(%s);' % (r, rd(mode, bs), r)]
+        return ['%s = %s; nz!(%s);' % (r, rd(mode, bs, addr), r)]
     if mn in ('sta', 'stx', 'sty'):
         return [wr(mode, bs, {'sta': 'a', 'stx': 'x', 'sty': 'y'}[mn])]
     if mn in ('cmp', 'cpx', 'cpy'):
-        return ['cmpf!(%s, %s);' % ({'cmp': 'a', 'cpx': 'x', 'cpy': 'y'}[mn], rd(mode, bs))]
+        return ['cmpf!(%s, %s);' % ({'cmp': 'a', 'cpx': 'x', 'cpy': 'y'}[mn], rd(mode, bs, addr))]
     if mn in ('and', 'ora', 'eor'):
         op = {'and': '&=', 'ora': '|=', 'eor': '^='}[mn]
-        return ['a %s %s; nz!(a);' % (op, rd(mode, bs))]
+        return ['a %s %s; nz!(a);' % (op, rd(mode, bs, addr))]
     if mn in ('adc', 'sbc'):
-        return ['%s!(%s);' % (mn, rd(mode, bs))]
+        return ['%s!(%s);' % (mn, rd(mode, bs, addr))]
     if mn == 'bit':
         return ['{ let m = %s; z = (a & m) == 0; n = (m & 0x80) != 0; v = (m & 0x40) != 0; }'
-                % rd(mode, bs)]
+                % rd(mode, bs, addr)]
     if mn in ('asl', 'lsr', 'rol', 'ror'):
         if mode == 'acc':
             return ['rmw_acc!(%s);' % mn]
