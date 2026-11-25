@@ -92,15 +92,20 @@ frames of pipe approach.
 
 ### What the stall actually is
 
-> **Withdrawn geometry (see `notes/56-l3-4-2-proof-scope.md` §5).** The "solid column at
-> `x 480..511`, `y 144..191`, free above at `y 96..143`" below was read out of the RAM block buffer,
-> which is a *prefetch* window: at movie frame 6860 the buffer calls cells solid that the player walks
-> through at `v = 40`, `state = 0`, with no collision. The decoded ROM stream for area `0x41` has
-> **nothing solid at `x 480..511`** and zero objects with `kind >= 0x10`, and the sprite present at the
-> stall is `Enemy_ID = 0x2e` (`x 448 → 463`, `y 133 → 129`). The mechanism (`ImpedePlayerMove` push at
-> `x += 1`, `X_Speed := 0`, `SideCollisionTimer := $10`, measured over 6785–6842) stands; the *terrain*
-> reading and the "`y 96–143` window" do not. Terrain premises must come from `tools/route/rommap.py`
-> (`decode_area`), never from `$0500`/`$05d0`.
+> **Corrected in `notes/57-obstruction.md` — this entry replaces the two earlier readings.** The
+> obstruction is the terrain *template*, not an object and not a sprite: `TerrainControl $0727 = $0b`
+> for `x 464..767` (set by the `Row14_AlterAreaAttributes` object at `x = 464`) renders buffer rows
+> `r00..r03` and `r07..r12` with `TerrainMetatiles[AreaType 2] = $52`, the ground rows `r11`/`r12`
+> with `$54`, i.e. a **rock band at `x 480..767`, rows r07..r12 (`y 144..223`)**, free above it at
+> rows `r04..r06` (`y 96..143`). The band is the *raised floor* of that stretch; a player on the lower
+> ground at `y = 176` is geometrically inside it, and the only probe that stops forward motion is
+> `sideC` (`x+13`), which is skipped once the box already overlaps a solid column (anti-stuck). So
+> 6785 is a real stop, 6786–6803 a +1 px/frame depenetration, and the remaining 287 px of band are
+> traversed at `v = 40` *through* the rock: a wall clip (`CollisionBits = $fd` on every frame
+> 6806–6935, `$ff` from 6936 when `x = 767`). The RAM buffer **is** the collision grid (`RendBBuf
+> $94d3` writes the very bytes `BlockBufferCollision $e3f0` reads); `decode_area` shows nothing there
+> because the terrain template is not an object — `python tools/route/rommap.py --ptr 0x41 --terrain`
+> now reproduces the band from ROM alone.
 
 `ImpedePlayerMove $df4b` is the routine that runs on a *horizontal* solid collision. On the stall
 frames the collision bookkeeping is unambiguous:
@@ -119,14 +124,11 @@ reached from the **tile** path (`PlayerBGCollision` → `jmp ImpedePlayerMove` a
 `StopPlayerMove $ddff`), so the blocker is a solid tile at his right, not a sprite — the only sprite
 in the area (slot 5, `Enemy_ID = $2e`, climbing at x = 448) has `PlatformCollisionFlag = 0`.
 
-What I could not do is *time a jump that clears it*. `tools/trace/grid42.py` dumps the buffer
-`BlockBufferCollision` selects (`(X_PageLoc & 1)` → **`$05d0`** for page 1). Its column mapping is
-page-local (`col = x >> 4`), and the mapping is self-consistent with the collision flags for all 58
-stall frames: `CollisionBits = $fd` starts exactly when Mario's 16-px box first overlaps column 14
-(`x = 468`, box 468–484) and ends exactly when it leaves column 15 (`x = 539`, box 539–555, both
-cells free). So the blocker is a solid column pair at **x 480–511, rows r07–r10 (y 144–191)**, and
-above it rows r01–r03 (y 48–95) are solid too, leaving a **32-px window at y 96–143** — Mario needs
-`Y_Position ∈ [96, 127]` for 13 consecutive frames to clear it at `v = 40`.
+The band's extent, and the reason the player is not stopped while inside it, are pinned down in
+`notes/57` §2–§3. The numbers that matter here: the rock face is `x = 480` (page-1 column 14; the
+`x = 464` alter takes effect one column later), the band runs to `x = 767`, the free window above it
+is `y 96..143`, and a crossing needs `Y_Position ∈ [92, 135]` at the frame `x+13` passes 480
+(`sideC` tests `y+8`, the head probe `y+4`).
 
 ### The jump-over experiment, and its false positive
 
@@ -140,10 +142,14 @@ has Mario falling down a shaft at x ≈ 310–420 and then parked at x ≈ 450 w
 a liveness test that `Y_Position` wrapping cannot fake** — `Y_HighPos < 2` and `GES ∉ {6, 11}` —
 which `shift42.py --metric arrive` now applies.
 
-With the liveness test in place, the jump-over question is still **open**, not answered: every jump
-timing in 6740–6795 that changes anything ends up hundreds of pixels behind the TAS by frame 7171
-(next section), because they all inherit the TAS's position-sensitive tail. Answering it needs a
-planner that generates its own downstream input.
+The jump-over question is now **answered, negatively**, by a clean sweep:
+`tools/route/jump42.py --mode jump --start 6740 --end 6786 --k 6 24` = 893 fresh-jump mutations with
+the objective "cross `x >= 480` with on-screen `Y <= 135`". 42 of them do cross inside the window —
+the geometry does permit it — but **all 42 are slower**: the best (`jump @6767 k=24`) reaches `x >=
+600` at f=6887 against the TAS's f=6870, because it lands on top of the band and then has to drop
+64 px when the band ends at `x = 767`. Suppressing the 6793/6797 micro-jumps (`--mode nojump`, 38
+runs) does not help either. The stall is therefore **forced on this route** and the ~45 frames are
+not recoverable by jump timing (`notes/57` §4).
 
 ## Search results (this branch)
 
@@ -248,6 +254,10 @@ From `.cache/smb.asm`:
 | `tools/route/sweep42.py` | exhaustive single-/k-frame input mutations in a window, evaluated on the **true objective** (`WorldNumber == 7`), parallel over savestates |
 | `tools/route/shift42.py` | sequence-level probes on the TAS stream: `delay` / `adv` / `holdA` / `jump` / `nojump`, with three metrics (`commit`, `reach`, `arrive` + liveness) |
 | `tools/route/resync42.py` | re-anchors the TAS tail at `(F, s)` onto a mutated prefix and measures the commit frame |
+| `tools/route/obs42.py` | terrain template vs buffer grid, `TerrainControl` timeline, all six `PlatformCollisionFlag` slots, stall detector |
+| `tools/route/jump42.py` | timed jump / no-jump sweeps with an on-screen-y crossing metric (liveness-safe) |
+| `tools/route/recheck57.py` | asserts every claim of `notes/57` (ROM tables + emulator) |
+| `tools/route/rommap.py --terrain` | prints the rendered terrain template per column from ROM |
 | `tools/trace/grid42.py` | renders the live 13×16 collision grid (buffer chosen by page LSB) with the player box overlaid |
 | `tools/trace/spr.py` | dumps the six sprite slots (`Enemy_ID`, state, position, speeds) around a frame |
 | `tools/route/recheck55.py` | replays the TAS and prints PASS/FAIL for every claim in this note (frame budget, phase spans, both distance bounds, cap-frame count, sub-cap runs) |
@@ -265,28 +275,36 @@ on/off timing sweeps over the stall window, and 13 202 tail re-anchorings. (iv) 
 rightward excursion (958 → back to 810) is the single largest removable block on the leg, ~90 frames,
 and it survives a 5712-run single-frame sweep.
 
-**Not established.** (a) That the stall is *unavoidable* — the 32-px window above the blocker is
-plausibly crossable in one full jump, and the three search families tried all inherit the TAS's
-position-sensitive tail, so they cannot refute a route that re-derives the input after the crossing.
-(b) Therefore no frame-accurate lower bound for the leg exists yet, and the "13 frames needed" question
-therefore remains *unresolved in print* — what we have is a strong local-optimality result plus an
-honest accounting of the 97 structural frames.
+**Established this session, with a caveat.** (a) The stall is *forced on this route*: the blocker is
+the static terrain band `x 480..767` rows r07..r12 (`notes/57`), `PlatformCollisionFlag ≡ 0` over
+6566–6932 excludes a sprite or platform carry, the `y 96..143` window above the band *is* crossable
+but all 42 crossings of an 893-timing jump sweep are ≥17 frames slower at `x = 600`, and suppressing
+the 6793/6797 micro-jumps is no better. The underground bound therefore tightens to **≥570 frames**
+(`525 + 45`-frame stall floor) — 18 frames of slack, not 63 — and the controlled leg to 1012 frames,
+52 of slack instead of 97.
+
+**Still not established.** (b) No frame-accurate lower bound exists yet: a route that re-derives the
+whole input after the crossing is not excluded, so the "13 frames needed" question remains
+*unresolved in print* — what we have is a strong local-optimality result plus an honest accounting of
+the structural frames (52 now, 97 before).
 
 For the write-up the user wants (negative evidence: a whole-frame-rule save from 4-2 is not on the
 table), the defensible claim is the empirical one — 13 000+ probes, no gain — plus the structural one:
 the only block big enough to matter (the 58-frame stall, 45 frames of lost cap-speed travel) is also
-the one that every local probe fails to touch, and the 32-px clearance above it needs 13 consecutive
-frames inside a 31-px y-window.
+the one that every local probe fails to touch, and the clearance above it (`y 96..143`) is crossable
+in one jump but 17+ frames more expensive than the wall clip (893-run sweep, `tools/route/jump42.py`).
 
 ## Next steps
 
-1. **The one real open question on this leg**: can a jump clear the blocker at x 480–511 in the
-   y 96–127 window, and can the input after the crossing be re-derived? A planner is needed —
-   `resync42.py` shows that re-anchoring the TAS tail is hopeless (0/13 202 commit).
-2. If a planner exists, run it on the underground leg (`6584–7171`) with objective = earliest frame
+1. ~~The one real open question on this leg~~: **answered** in `notes/57` §4 — a jump can clear the
+   window (`Y_Position ∈ [92,135]` at `x = 480`) but every one of 893 timings is ≥17 frames slower by
+   `x = 600`, so the stall is forced. What remains is a planner that re-derives the whole suffix, not
+   a jump timing.
+2. If such a planner exists, run it on the underground leg (`6584–7171`) with objective = earliest frame
    at `x = 1328, y = 128` (pipe mouth), then convert to a commit frame end-to-end.
 3. Tight bound: per-obstacle "cannot run at 40 here" lemmas from the collision model above, in the
-   style of `notes/48`'s `accel_step`, composed as `LB = 617 forced + Σ obstacle-limited legs`; the
-   stall needs a lemma of the form "crossing a solid column costs ≥ k frames", which the depenetration
-   push (+1 px/frame) makes provable *once the column exists in the map*.
+   style of `notes/48`'s `accel_step`, composed as `LB = 617 forced + Σ obstacle-limited legs`. The
+   band lemma is now available in the form the old note asked for — "crossing the solid band costs
+   ≥ 45 frames at cap speed" — because the band exists in the ROM map (`rommap.py --terrain`) and the
+   depenetration push (+1 px/frame, `notes/57` §3) bounds how fast a player can enter it.
 4. Warp room: decide whether the pipe at `x = 800` is reachable without the rightward excursion.
