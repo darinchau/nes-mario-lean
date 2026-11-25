@@ -1,5 +1,6 @@
 import NesMario.Bounds.Accel
 import NesMario.Bounds.EightFour
+import NesMario.Bounds.Handoff
 import NesMario.Bounds.Level
 import NesMario.Bounds.Physics
 import NesMario.Bounds.Timer
@@ -341,6 +342,27 @@ def eightFourCmd : IO UInt32 := do
   IO.println s!"  gap                         {17671 - routeBoundRamp84}"
   return 0
 
+open NesMario.Bounds in
+/-- `handoff`: print the area-reload rung of the pipe hand-off (`notes/55`, `Handoff.lean`). -/
+def handoffCmd : IO UInt32 := do
+  IO.println "== pipe hand-off rung (B1) =="
+  IO.println s!"  ChangeAreaTimer vertical    {changeAreaTimerVertical}   (`HandlePipeEntry` `$defa`)"
+  IO.println s!"  ChangeAreaTimer side p0     {changeAreaTimerSidePage0}   (`$dde2`, data `$de03`)"
+  IO.println s!"  ColumnSets init             {columnSetsInit}  -> parser frames {parserFrames}"
+  IO.println s!"  ScreenRoutines ladder       {screenLadder}  (ROM orbit: {IsLadder screenLadder})"
+  IO.println s!"  one-frame subtasks          {oneFrameSubtasks}"
+  IO.println s!"  screenRoutineFrames         {screenRoutineFrames}"
+  IO.println s!"  reload (m=0..spawn)         {reloadFrames}"
+  IO.println s!"  handoffFrames (rung)        {handoffFrames}"
+  IO.println s!"  rise                        {riseFrames}  (y {riseFrom} -> {riseStop - 1}, `$b09b`)"
+  IO.println s!"  vertical hand-off           {pipeHandoffVertical}  (48 + 26 + 96)"
+  IO.println s!"  side hand-off               {pipeHandoffSide}  (52 + 26 + 96)"
+  IO.println s!"  measured rungs (`EightFour`) {HANDRUNG}"
+  IO.println s!"  proven rungs   (`EightFour`) {HANDRUNG_PROVEN}"
+  IO.println s!"  routeBoundRamp84            {routeBoundRamp84}"
+  IO.println s!"  routeBoundRamp84Proven      {routeBoundRamp84Proven}"
+  return 0
+
 end Tools.Bounds
 
 def main (args : List String) : IO UInt32 :=
@@ -351,6 +373,7 @@ def main (args : List String) : IO UInt32 :=
   | ["physgate", r, n] => Tools.Bounds.physCmd r n.toNat!
   | ["levelcanon"] => Tools.Bounds.levelCanonCmd
   | ["eightfour"] => Tools.Bounds.eightFourCmd
+  | ["handoff"] => Tools.Bounds.handoffCmd
   | _ => do
-    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour"
+    IO.eprintln s!"usage: boundstool ladder FILE | timergate FILE | physgate ROM [SAMPLES] | levelcanon | eightfour | handoff"
     return 2

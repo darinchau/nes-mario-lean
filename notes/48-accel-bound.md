@@ -1,5 +1,12 @@
 # 48 — The acceleration lemma and the capped ramp (S5)
 
+> **Update (notes/57, B1):** the code-proven hand-off rungs are now `[170,170,170,174]`, not `144`
+> each — `NesMario/Bounds/Handoff.lean` decodes the 26-frame area reload, so every
+> "code-proven / 11627 / 11475 / 1930" number below has been replaced by the measured-rung
+> value: `routeBoundRamp84Proven = routeBoundRamp84 = 11735`, `routeBound84Proven = 11583`,
+> `eightFourBoundProven = 2038`, `eightFourBoundRampProven = 2076`. The body is left as the
+> historical record of S5.
+
 Goal of S5: replace the *input-independent* "distance / per-frame cap" bounds of notes 38/44 by
 bounds derived from the actual player-physics update, and fix the 8-4 sub-area decoding. Files:
 `NesMario/Bounds/Accel.lean` (lemma + ramp + composed route bound),
