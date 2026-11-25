@@ -233,3 +233,18 @@ def window(lo, hi, path=None):
             emu.step(ps[f])
     np.savez_compressed(path, **{str(f): st for f, st in out.items()})
     return out
+
+
+def key_fingerprint(name):
+    """Stable id of a dedupe key's *semantics* (offsets, kept bits, byte set).
+
+    `bfs2` writes this beside its level checkpoints and refuses to resume a
+    directory written by a different mask: a resumed level is trusted verbatim,
+    and a leaf `.part` cache is even more expensive to redo, so a silent mask
+    edit must be loud.  `KEY_VER` in `bfs2` is the human-facing version of the
+    same contract; this hash closes the hole where someone edits an offset list
+    without bumping it.
+    """
+    spec = dict(name=name, echo=list(ECHO), edge=[EDGE, EDGE + 1], keep=EDGE_KEEP,
+                hist=list(HIST) if name == 'hist' else [])
+    return hashlib.sha1(repr(sorted(spec.items())).encode()).hexdigest()[:16]
