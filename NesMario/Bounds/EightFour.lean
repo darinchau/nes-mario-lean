@@ -13,8 +13,10 @@
 
   * `VerticalPipeEntry` (`$b1e5`) -> `ChgAreaPipe` (`$b20b`): `ChangeAreaTimer` counts down
     from 48 (`dec $06de`), i.e. >= 48 frames with the player's x frozen;
-  * 24 frames of `GameEngineSubroutine = 0` / `OperMode_Task = 1..3` reloading the new area
-    (`InitializeArea`, `AreaParser`, `ScreenRoutineTask`);
+  * 26 frames of `GameEngineSubroutine = 0` / `OperMode_Task = 1..3` reloading the new area
+    (`InitializeArea` 1, `ScreenRoutines` ladder 22 = 10 subtasks + 12 `ColumnSets`,
+    `SecondaryGameSetup` 1, entrance-spawn frame 1) — decoded and proved in
+    `NesMario/Bounds/Handoff.lean`;
   * `PlayerEntrance` -> `EntrMode2` (`$b09b`): `MovePlayerYAxis` with `A = $ff` raises the
     player **1 px/frame** until `Player_Y_Position < $91` (`cmp #$91`), i.e. from the pipe
     row y = 240 down to y = 145: exactly 95 + 1 = 96 frames.
@@ -29,8 +31,10 @@
   | 8-4.4 | 16718..17413 (696) | 56 (water) | 1056       | 1000    | `$AEC2` |
   | 8-4.5 | 17588..17867 (280) | 4152       | 4800 (axe) | 648     | `$A3FC` |
 
-  Hand-off frame counts measured between them: 170, 170, 170, 174 (= 50 entry + 24 reload +
-  96 rise; the last one is the side pipe `SideExitPipeEntry` `$b206`, `ChangeAreaTimer` 52).
+  Hand-off frame counts measured between them: 170, 170, 170, 174 (= 48 entry + 26 reload +
+  96 rise; the last one is the side pipe `SideExitPipeEntry` `$b206`, `ChangeAreaTimer` 52, so
+  `52 + 26 + 96 = 174`).  Both decompositions are discharged in `NesMario/Bounds/Handoff.lean`,
+  so the rungs below no longer have to be read off the trace.
 
   Trigger choice is deliberately conservative: the pipe x is the ROM object x at or below the
   x at which the TAS enters the pipe (216 vs the 233.6 px the TAS actually travels, etc.), so
@@ -38,6 +42,7 @@
 -/
 
 import NesMario.Bounds.Accel
+import NesMario.Bounds.Handoff
 import NesMario.Bounds.Level
 import NesMario.Bounds.Route
 
@@ -78,11 +83,14 @@ def secBound (s : Sec84) : Nat := (secSub s + (s.cap - 1)) / s.cap
 /-- Hand-off rungs actually measured between the sections (see the table in the header). -/
 def HANDRUNG : List Nat := [170, 170, 170, 174]
 
-/-- The rungs that follow from ROM code alone: `ChangeAreaTimer = 48` (`$b20b`) and the
-`EntrMode2` rise from y = 240 to y = 144 at 1 px/frame (`$b0a0`..`$b0a9`) = 96 frames.
-The remaining 24 frames per hand-off are the area reload loop (`GameEngineSubroutine = 0`,
-`OperMode_Task = 1..3`), measured but not yet instrumented in Lean. -/
-def HANDRUNG_PROVEN : List Nat := [144, 144, 144, 144]
+/-- The rungs that follow from ROM code alone (B1, `NesMario/Bounds/Handoff.lean`):
+`ChangeAreaTimer` 48 (52 for the side pipe) + the 26-frame area reload (`InitializeArea` 1,
+`ScreenRoutines` ladder 22 = 10 subtasks + 12 `ColumnSets`, `SecondaryGameSetup` 1,
+entrance-spawn frame 1) + the `EntrMode2` rise from y = 240 to y = 144 at 1 px/frame = 96.
+This is now the same list as `HANDRUNG`, so the headline bound no longer depends on frames
+measured from the trace. -/
+def HANDRUNG_PROVEN : List Nat :=
+  [pipeHandoffVertical, pipeHandoffVertical, pipeHandoffVertical, pipeHandoffSide]
 
 /-! ## The composed bound -/
 
@@ -125,7 +133,9 @@ theorem secSum_eq : secSum = 1354 := by decide
 
 theorem eightFourBound_eq : eightFourBound = 2038 := by decide
 
-theorem eightFourBoundProven_eq : eightFourBoundProven = 1930 := by decide
+/-- The same with only code-proven hand-off rungs: `1354 + 684`, i.e. now identical to
+`eightFourBound`. -/
+theorem eightFourBoundProven_eq : eightFourBoundProven = 2038 := by decide
 
 theorem leg84_eq :
     (legBoundFrozen leg84A, legBoundFrozen leg84B, legBoundFrozen leg84C) = (1383, 388, 260) := by
@@ -134,9 +144,8 @@ theorem leg84_eq :
 /-- **G3: the composed bound with the decoded 8-4 chain.** -/
 theorem routeBound84_eq : routeBound84 = 11583 := by decide
 
-/-- The same with only code-proven hand-off rungs: a *regression* against the `notes/44`
-number, which is why the 24-frame area reload still has to be instrumented. -/
-theorem routeBound84Proven_eq : routeBound84Proven = 11475 := by decide
+/-- The same with only code-proven hand-off rungs: now equal to the measured-rung bound. -/
+theorem routeBound84Proven_eq : routeBound84Proven = 11583 := by decide
 
 /-- Every section's bound is below the reference run's frame count (the bound is honest). -/
 theorem secBound_le_tas : SEC84.all (fun s => decide (secBound s ≤ s.tasMax)) = true := by
@@ -244,7 +253,7 @@ theorem secSumRamp_eq : secSumRamp = 1392 := by decide
 
 theorem eightFourBoundRamp_eq : eightFourBoundRamp = 2076 := by decide
 
-theorem eightFourBoundRampProven_eq : eightFourBoundRampProven = 1968 := by decide
+theorem eightFourBoundRampProven_eq : eightFourBoundRampProven = 2076 := by decide
 
 theorem leg84Ramp_eq :
     (legBoundRampFrozen leg84A, legBoundRampFrozen leg84B, legBoundRampFrozen leg84C) =
@@ -253,8 +262,19 @@ theorem leg84Ramp_eq :
 /-- **G3: the composed bound.** -/
 theorem routeBoundRamp84_eq : routeBoundRamp84 = 11735 := by decide
 
-/-- **G3, code-proven rungs only** (no measured area-reload frames). -/
-theorem routeBoundRamp84Proven_eq : routeBoundRamp84Proven = 11627 := by decide
+/-- **G3, code-proven rungs only** (no measured area-reload frames).  With the reload rung of
+`Handoff.lean` this now equals `routeBoundRamp84`. -/
+theorem routeBoundRamp84Proven_eq : routeBoundRamp84Proven = 11735 := by decide
+
+/-- The decoded hand-off ladder reproduces the measured rungs exactly. -/
+theorem HANDRUNG_PROVEN_eq : HANDRUNG_PROVEN = HANDRUNG := by decide
+
+/-- The two composed bounds coincide: the headline 11735 no longer rests on trace measurements. -/
+theorem routeBoundRamp84Proven_eq_measured : routeBoundRamp84Proven = routeBoundRamp84 := by decide
+
+/-- The code-proven rungs are still below what the reference run spends. -/
+theorem handrung_proven_le_tas :
+    HANDRUNG_PROVEN.all (fun r => decide (r ≤ 174)) = true := by decide
 
 /-- **G3: the composed bound beats the `notes/44` number.** -/
 theorem routeBoundRamp84_ge_44 : 11576 ≤ routeBoundRamp84 := by decide
