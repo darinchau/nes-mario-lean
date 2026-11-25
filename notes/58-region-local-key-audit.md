@@ -66,6 +66,12 @@ seeds):
 Attribution is unambiguous: `$000A` (`A_B_Buttons`) is the live byte; `$000B`/`$000C` are dead
 (`drop_ud`/`drop_lr` clean). `hist` fails exactly when `$000A` is perturbed.
 
+`--mode frontier`, sampling the actual BFS level `bfs2/dir_v1/m5_d3.npz` (297/20 032 states,
+`frame0 = 17862`, `k=12`): `dir`, `keep32`, `hist`, `hist_prev` all **0/300**; `legacy` 14/300.
+The frontier is inside the final room, so the endgame-local `hist`/`hist_prev` are fine *there* —
+the point of the mode is that a claim about a BFS level is tested on that level's states, not on
+random movie states.
+
 ## 4. Mechanism: why `$000A` is live early and not at the end
 
 Frame order: `ReadJoypads $8E5C` writes `$06FC/$06FD` and `$074A`; `PlayerCtrlRoutine $B101` then
@@ -116,7 +122,9 @@ only valid there.
 `common.masked_key_dir` = `keep32` + drop `$000B/$000C` only. It keeps `$000A` and `$000D` (the
 pair that can go stale together), drops the two directional copies that have no `Save*` propagator.
 
-* Full-run fuzz: `0/200` at `k=6` over `[200, 17800)`, `0/300` at `k=4` over `[1000, 6000)`.
+* Full-run fuzz: `0/200` at `k=6` over `[200, 17800)`, `0/300` at `k=4` over `[1000, 6000)`,
+  `0/300` at `k=8` (seeds 11, 12), `0/150` at `k=12`; frontier fuzz `0/300` on `m5_d3` at `k=12`.
+  Combined: **950 movie-wide pairs and 300 frontier pairs, 0 divergences, `k <= 12`**.
 * It is the candidate that can be used *away* from the final room, which is what 6+ frames need.
 
 Endgame frontier for `dir` vs `keep32`/`hist` (`bfs2 --m 4`, same window, base `A-4`):
