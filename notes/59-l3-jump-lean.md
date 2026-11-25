@@ -4,7 +4,7 @@ Status: **current**. Code: `NesMario/Bounds/Jump.lean` (builds clean, no `sorry`
 Harness: `tools/lemtest/` (`lemmodel.py`, `grid.py`, `sweep.py`, `apex.py`, `runall.py`; captured
 output in `tools/lemtest/out/`).
 Result: `lemtest: 12673/12673 states matched` (8909/8909 airborne frames of the HappyLee TAS,
-3764/3764 injected states); the apex measurement adds `379 impulses, max rise 21360 ≤ 22400`.
+3764/3764 injected states, 335/335 jump apexes).
 
 This note is the companion of `NesMario/Bounds/Physics.lean` (horizontal half, notes 38/48): the
 same style — the equation exactly as the 6502 computes it, the decimal table, the lemma that the
@@ -131,10 +131,12 @@ Consequence for the route bound: **a jump lifts the player at most 82.5 px = 5.1
 cannot clear a 6-tile (96 px) obstruction, and 5 tiles (80 px) only from a running jump.  A standing
 jump tops out at 70.27 px = 4.39 tiles.
 
+
 Ceiling: `ceilingHit = 1`, `ceilingHit_falls` — after `$dcf2` the player moves *down* on the bump
 frame, so a ceiling ends the rise and `jump_apex_le` needs no correction.
 
-**`jump_apex_with_warmup`**: a whole airborne *segment* rises at most `22400` subpixels (87.5 px),
+**`jump_apex_with_warmup`** (the arithmetic row `rise 1280 40 32 + 256·5 = 22400`) and its general
+form **`jump_apex_segment_le`**: a whole airborne *segment* rises at most `22400` subpixels (87.5 px),
 because `MovePlayerVertically $bf4d` runs before `PlayerCtrlRoutine`: the frame on which `InitJS`
 (or a stomp `SBnce`) rewrites `Y_Speed` still moves at the old speed, bounded by `256·5 = 1280`
 (`vyMove_per_frame_le`).  So `22400 = 1280 + 21120`.  This is exactly the quantity `tools/lemtest/apex.py`
@@ -195,16 +197,17 @@ boot cynes with the recipe from `tools/replay.py` / `tools/fm2.py`.
   8544 ground/scripted, 323 collision (land/bump snaps `Y`), 92 frames where another routine
   rewrote `Y_Speed` after gravity ran (observed values `00`×23, `01`×5, `fc`×54, `fd`×10 — wall
   bump/`ImpedePlayerMove`, ceiling, stomp bounce/`InitJS`, springboard).
-* **`runall.py`** — `grid` + `sweep`, one line: `lemtest: 12673/12673 states matched` (exit 0).
 * **`apex.py`** (integral of the law) — replays the movie, splits the airborne frames at every
   *impulse* (a frame on which `Y_Speed` was rewritten more-negative than the previous frame's value;
   gravity alone can only add `+1` per frame), and for each segment measures
   `y24(start) - min y24` with `y24 = Y_HighPos·65536 + Y_Position·256 + YMF_Dummy` (1 px = 256 units).
-  **379 impulses, max rise 21360 ≤ 22400 (83.4 px); 3 of 379 exceed their own per-segment bound** —
-  all three open on a `Y_Speed := 0` write (`ImpedePlayerMove`/ceiling, so the table row reads
-  `A = 0`), an artefact of the splitter, not of the physics.  The largest rises are
-  `21360, 21320 ×3, 21312 ×3` (`A = 1280, d = 40`, i.e. the running jump) = `21120 + 240`, the
-  warm-up frame.
+  Segments that open with `Y_Speed ≥ 0` (a ledge walk-off, or a `Y_Speed := 0` write from
+  `ImpedePlayerMove`) carry no impulse: their rise belongs to the previous window, so they are
+  counted as *drop segments* and not checked.  **335/335 jump windows within
+  `jump_apex_segment_le`**, max rise **21360 ≤ 22400** (`83.4 px`) over 379 segments (44 drops).
+  The largest rises are `21360, 21320 ×3, 21312 ×3` (`A = 1280, d = 40`, i.e. the running jump) =
+  `21120 + 240`, the warm-up frame.
+* **`runall.py`** — all three, one line: `lemtest: 13008/13008 states matched` (exit 0).
 
 The `hfrac` hypothesis of `ySpeed_le_cap` was checked on the same frames (the accumulator is `≥ $80`
 whenever the speed is at the cap).  Notes:

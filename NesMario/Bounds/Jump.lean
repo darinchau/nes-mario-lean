@@ -446,6 +446,13 @@ theorem jump_apex_le (A d n : Nat)
 max `21360` over `379` impulses, best case `21360 ≤ 22400`. -/
 theorem jump_apex_with_warmup : rise 1280 40 32 + 256 * 5 = 22400 := by decide
 
+/-- The general form of the same bound: whatever the impulse row, a whole airborne segment (one
+warm-up frame plus the rise of §`jump_apex_le`) rises at most `22400` subpixels. -/
+theorem jump_apex_segment_le (A d n w : Nat) (hw : w ≤ 1280)
+    (h : (A ≤ 1024 ∧ 30 ≤ d) ∨ (A ≤ 1280 ∧ 40 ≤ d)) : w + rise A d n ≤ 22400 := by
+  have h1 := jump_apex_le A d n h
+  omega
+
 /-! ### The ceiling and the head bump
 
 The ceiling is handled by `PlayerBGCollision $dc64`, after `MovePlayerVertically` has already moved
