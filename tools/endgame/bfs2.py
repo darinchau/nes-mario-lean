@@ -418,7 +418,7 @@ def run(m_max, jobs, key, prune, force):
     os.makedirs(OUT, exist_ok=True)
     # A resumed level (and a leaf `.part` cache) is trusted byte-for-byte, so a
     # directory written under a different mask must never be reused silently.
-    meta = dict(key=key, ver=KEY_VER[key], fingerprint=C.key_fingerprint(key),
+    meta = dict(key=key, ver=KEY_VER[key], fingerprint=C.key_fingerprint(key, KEYS[key]),
                 A=A, window=[LO, HI])
     mpath = os.path.join(OUT, 'key.json')
     if os.path.exists(mpath):
@@ -460,7 +460,7 @@ def run(m_max, jobs, key, prune, force):
                     continue
                 if terminal:
                     tag = 'm%d_d%d_%s_v%d_%s' % (M, depth, key, KEY_VER[key],
-                                                 C.key_fingerprint(key)[:8])
+                                                 C.key_fingerprint(key, KEYS[key])[:8])
                     ndist, ngoal, xmax, wit = run_leaf_depth(
                         pool, root, level, key, remaining, jobs, tag)
                     print('  M=%d depth=%d/%d (terminal): %d successors, %d distinct, '

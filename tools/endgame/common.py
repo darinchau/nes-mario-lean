@@ -250,17 +250,24 @@ def window(lo, hi, path=None):
     return out
 
 
-def key_fingerprint(name):
-    """Stable id of a dedupe key's *semantics* (offsets, kept bits, byte set).
+def key_fingerprint(name, kf):
+    """Stable id of a dedupe key's *behaviour*: hash its outputs on the window.
 
     `bfs2` writes this beside its level checkpoints and refuses to resume a
     directory written by a different mask: a resumed level is trusted verbatim,
     and a leaf `.part` cache is even more expensive to redo, so a silent mask
-    edit must be loud.  `KEY_VER` in `bfs2` is the human-facing version of the
-    same contract; this hash closes the hole where someone edits an offset list
-    without bumping it.
+    edit must be loud.
+
+    Hashing the outputs (not the source or the offset lists) is deliberate: a
+    refactor that adds a new key without touching an old one must not invalidate
+    every cache, while any change to what an old key *does* shows up as a
+    different digest.  The window states (`bfs2.A-32 .. bfs2.A`) exercise every
+    kept byte on every frame, so this pins the mask on the states the search
+    actually starts from.
     """
-    spec = dict(name=name, echo=list(ECHO), edge=[EDGE, EDGE + 1], keep=EDGE_KEEP,
-                hist=list(HIST) if name == 'hist' else [],
-                dirs=list(DIRS) if name == 'dir' else [])
-    return hashlib.sha1(repr(sorted(spec.items())).encode()).hexdigest()[:16]
+    h = hashlib.sha256()
+    for f, st in sorted(window(17835, 17867).items()):
+        h.update(int(f).to_bytes(4, 'little'))
+        h.update(kf(st))
+    h.update(name.encode())
+    return h.hexdigest()[:16]
