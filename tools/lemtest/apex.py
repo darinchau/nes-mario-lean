@@ -84,23 +84,27 @@ def main():
     if cur is not None:
         segs.append(cur)
 
-    worst, over, rows = 0, 0, []
+    worst, rows, drops = 0, [], 0
     for s in segs:
         rise = s['y0'] - s['lo']
         a = 256 * abs(s['v0'])
         d = max(s['fmin'], 30)                    # weakest deceleration => largest bound
         b = bound(a, d)
+        if a == 0:
+            # a drop / ledge segment: no impulse at its start (the rise belongs to whatever
+            # happened before it), so it is not a jump window -- counted, not checked.
+            drops += 1
+            continue
         worst = max(worst, rise)
-        if rise > b + 1280:                       # + the warm-up frame, at the old speed (<= 5 px)
-            over += 1
         rows.append((rise, b, a, d, s['frame']))
     rows.sort(reverse=True)
-    overr = [r for r in rows if r[0] > r[1] + 1280]
+    overr = [r for r in rows if r[0] > r[1] + 1280]   # + warm-up frame at the old speed (<= 5 px)
+    over = len(overr)
     for rise, b, a, d, f in overr[:6]:
         print('  OVER rise %6d > %6d + 1280 (A=%4d d=%3d) first frame %5d'
               % (rise, b, a, d, f))
-    print('lemtest/apex: %d/%d impulses within bound (max rise %d <= %d = 21120 + 1280, %.1f px)'
-          % (len(segs) - over, len(segs), worst, 22400, worst / 256.0))
+    print('lemtest/apex: %d/%d impulses within bound (max rise %d <= %d = 21120 + 1280, %.1f px;'
+          ' %d drop segments)' % (len(rows) - over, len(rows), worst, 22400, worst / 256.0, drops))
     for rise, b, a, d, f in rows[:8]:
         print('  rise %6d vs bound %6d + 1280 (A=%4d d=%3d, %.1f px) first frame %5d'
               % (rise, b, a, d, rise / 256.0, f))

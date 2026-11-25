@@ -1,0 +1,9 @@
+lemtest/apex: 335/335 impulses within bound (max rise 21360 <= 22400 = 21120 + 1280, 83.4 px; 44 drop segments)
+  rise  21360 vs bound  21120 + 1280 (A=1280 d= 40, 83.4 px) first frame  8490
+  rise  21320 vs bound  21120 + 1280 (A=1280 d= 40, 83.3 px) first frame 17784
+  rise  21320 vs bound  21120 + 1280 (A=1280 d= 40, 83.3 px) first frame  8783
+  rise  21320 vs bound  21120 + 1280 (A=1280 d= 40, 83.3 px) first frame  4346
+  rise  21312 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame  4692
+  rise  21288 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame 15360
+  rise  21288 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame 14440
+  rise  21288 vs bound  21120 + 1280 (A=1280 d= 40, 83.2 px) first frame  5023

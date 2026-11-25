@@ -1,6 +1,0 @@
-lemtest/sweep: 8909/8909 airborne frames matched (17868 frames total: 8544 ground/script, 0 pause, 323 collision, 92 impulse)
-  impulse frames by observed Y_Speed: 00 x23, 01 x5, fc x54, fd x10
-base savestate: movie frame 197, state 1
-lemtest/grid: 3764/3764 states matched
-
-lemtest: 12673/12673 states matched (8909/8909 airborne TAS frames, 3764/3764 injected states)
