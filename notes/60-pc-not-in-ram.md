@@ -151,7 +151,13 @@ RAM slots — their guards keep `A` inside the table (`$92C8` 8 entries, `$C27F`
   variables (or on the tables those indices are supposed to index), which is exactly where the
   page-0 (52 addresses) and page-1 stack (29) classes bite.
 
-Machine-checked: `allRamPcsReach` (+`_len` = 288, `_lt`, `_sub`, `_page_counts`),
+**Correction (note 64 §3).** `$C27F`'s `cmp #$15/bcs` does **not** bound `A` (the branch
+label is the `jsr` itself, so it skips `tay` and dispatches the stale `Y`).  Hence 2/18
+code-bounded sites, `allRamPcsReach` = **294** (page split `53/30/24/28/38/12/36/73`) and
+`ram_slots_reach` is regenerated accordingly; the "three sites have zero reachable RAM slots"
+reading below is superseded, and the measured in-table envelope is in note 64 §2.
+
+Machine-checked: `allRamPcsReach` (+`_len`, `_lt`, `_sub`, `_page_counts`),
 `ram_slots_reach = 480`, and per site `sXXXX_reachIdx`, `sXXXX_ramPcsReach`, `sXXXX_reach_iff`
 (`A ≤ maxA → inRam pc → A ∈ reachIdx`).
 
