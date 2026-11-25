@@ -7,7 +7,7 @@
 
   * **0** direct stores into `$0100-$01FF` (`sta/stx/sty/inc/dec/asl/lsr/rol/ror $01xx`);
   * **0** other instructions that even name a `$01xx` operand;
-  * `txs` exactly once, at `$8009` (the reset entry, `ldx #$FD ; txs`);
+  * `txs` exactly once, at `$8009` (the reset entry, `ldx #$FF ; txs`, so `sp := $FF`);
   * `php` 0, `plp` 0, `brk` 0, `tsx` 0;
   * `rti` exactly once, at `$8181` (the NMI exit);
   * 8 indirect stores (`sta ($00),y` at `$871C`, `sta ($06),y` at `$94F7 $B9B5 $BD4B $BE35
@@ -15,9 +15,15 @@
   * `pha` 75, `pla` 61, `jsr` 489, `rts` 207.
 
   So every byte of the stack page is either a pushed return address (`jsr`), a pushed
-  accumulator (`pha`), or stale from one of those. There is no code that writes the page as
-  data. That is what makes a page-1 wild pc a *control-flow* accident (`rts`/`rti` reading a
-  data word, or `brk` on a cleared `$00` byte) rather than a place to plant code.
+  accumulator (`pha`), or stale from one of those, **except** the cold clear: `InitializeMemory`
+  (`$90CC-$90E6`) walks pages `$07..$00` through the `$06:$07` pointer and writes `$0100-$015F`
+  on the way, skipping `$0160-$01FF` (`cpy #$60 / bcs SkipByte`).  Its skip logic is exactly what
+  keeps the reserved top of the page out of the clear, and the measured stack depth (25 pushes,
+  see `notes/62-stack-and-pointers.md`) never reaches `$0160`.
+
+  There is no code that writes the page as data. That is what makes a page-1 wild pc a
+  *control-flow* accident (`rts`/`rti` reading a data word, or `brk` on a cleared `$00` byte)
+  rather than a place to plant code.
 
   This file records the parts of that argument that are arithmetic, so the remaining
   obligation is exactly the content invariant ("which byte is at which `sp`") and the
@@ -31,10 +37,10 @@ open NesMario.Dispatch (inRom)
 
 /-! ### Stack pointer arithmetic -/
 
-/-- `sp` value the reset code loads (`ldx #$FD ; txs` at `$8006-$8009`).  The 4:54.032 audit
-    shows `sp = $F9` at its deepest observed push chain, consistent with a load of `$FD` and
-    four `jsr`s in flight. -/
-def spInit : Nat := 0xFD
+/-- `sp` value the reset code loads (`ldx #$FF ; txs` at `$8007-$8009`), so `sp = $FF` before the
+    first `jsr`.  Confirmed by `tools/stack_audit.py` on the 4:54.032 TAS: `max_sp = $FF`,
+    `min_sp = $E6`, i.e. the deepest chain is 25 pushes. -/
+def spInit : Nat := 0xFF
 
 theorem spInit_lt : spInit < 0x100 := by decide
 
