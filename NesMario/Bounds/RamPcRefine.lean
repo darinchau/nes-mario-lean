@@ -119,4 +119,36 @@ theorem sC88F_ramPcs_subset {pc : Nat} (h : pc ∈ sC88F_ramPcs) :
   rw [sC88F_ramPcs_eq] at h
   simpa using h
 
+/-- Membership transfer through the Bool `subset` relation (generated lists are checked by
+    `decide`, so a proof needs this bridge). -/
+theorem mem_of_subset {a b : List Nat} (h : subset a b = true) {x : Nat} (hx : x ∈ a) :
+    x ∈ b := by
+  rw [subset, List.all_eq_true] at h
+  exact List.contains_iff_mem.mp (h x hx)
+
+/-- The reachable set sits inside the full forbidden set (`allRamPcsReach_sub`, generated). -/
+theorem mem_allRamPcs_of_mem_reach {pc : Nat} (h : pc ∈ allRamPcsReach) : pc ∈ allRamPcs :=
+  mem_of_subset allRamPcsReach_sub h
+
+/-- **Guard-census form of the reduction.**  `allRamPcsReach` is what survives the 18-site guard
+    census (288 of the 333 addresses, 480 of the 599 slots).  If every RAM pc of a run is a
+    dispatch successor *and* no guard-blocked address can be produced (`hguard` - the census
+    argument, one case per code-bounded site), then W reduces to avoiding those 288 addresses. -/
+theorem W_iff_avoidsReach (tr : List Nat)
+    (hcov : ∀ pc ∈ tr, inRam pc = true → pc ∈ allRamPcs)
+    (hguard : ∀ pc ∈ tr, pc ∈ allRamPcs → pc ∈ allRamPcsReach) :
+    W tr = true ↔ ∀ pc ∈ tr, pc ∉ allRamPcsReach := by
+  constructor
+  · intro h pc hpc hreach
+    exact (W_iff_avoids tr hcov).mp h pc hpc (mem_allRamPcs_of_mem_reach hreach)
+  · intro h
+    exact (W_iff_avoids tr hcov).mpr (fun pc hpc hmem => h pc hpc (hguard pc hpc hmem))
+
+/-- Directed form of `W_iff_avoidsReach`. -/
+theorem W_of_avoidsReach (tr : List Nat)
+    (hcov : ∀ pc ∈ tr, inRam pc = true → pc ∈ allRamPcs)
+    (hguard : ∀ pc ∈ tr, pc ∈ allRamPcs → pc ∈ allRamPcsReach)
+    (h : ∀ pc ∈ tr, pc ∉ allRamPcsReach) : W tr = true :=
+  (W_iff_avoidsReach tr hcov hguard).mpr h
+
 end NesMario.Dispatch

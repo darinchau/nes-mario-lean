@@ -124,11 +124,42 @@ means the page-7 bound from `notes/55` §4 (clear loop `InitializeMemory $90CC` 
 that premise was wrong) cannot be reused as-is; the page-7 addresses are live, and 125/256 bytes in
 the band are not `{0,1,2}`-band-compatible.
 
+## 4b. Guard census: the guards do not help where they exist
+
+`tools/guard_census.py` extracts, for every site, the *index source* (last instruction before the
+`jsr` that writes `A`) and any upper-bound guard (`cmp #imm` followed by a branch that skips the
+dispatch), and classifies the site:
+
+| class | meaning | sites |
+|---|---|---|
+| `code` | `cmp #imm ; bcs` bounds `A ≤ imm-1` | 3 |
+| `data` | index is a game variable, no code bound | 11 |
+| `computed` | `sbc`/`adc` index: wraps mod 256, any `A` possible | 4 |
+
+Code-bounded sites: `$92C8` (`ldy #$08; dey` ⇒ `A ≤ 7`), `$C27F` (`cmp #$15; bcs` ⇒ `A ≤ $14`),
+`$D2E5` (`cmp #$05; bcs` ⇒ `A ≤ 4`).  The script re-finds the instructions it cites and aborts if
+the listing disagrees, so the bounds cannot rot silently.
+
+**The result is the interesting part:** all three code-bounded sites contribute **zero** reachable
+RAM slots — their guards keep `A` inside the table (`$92C8` 8 entries, `$C27F` 55, `$D2E5` 5).  So
+
+* slots: 599 → **480**, addresses: 333 → **288** (page split `52/29/23/27/36/12/36/73`);
+* every remaining RAM exposure comes from **data or computed** indices: `OperMode_Task`,
+  `ScreenRoutineTask`, `GameEngineSubroutine`, `Enemy_ID,x`, `Player_State`, `$00+$07`,
+  `Enemy_ID-$12/$14/$24`;
+* so "no ACE" cannot be bought from code guards at all — it needs bounds on the game's own
+  variables (or on the tables those indices are supposed to index), which is exactly where the
+  page-0 (52 addresses) and page-1 stack (29) classes bite.
+
+Machine-checked: `allRamPcsReach` (+`_len` = 288, `_lt`, `_sub`, `_page_counts`),
+`ram_slots_reach = 480`, and per site `sXXXX_reachIdx`, `sXXXX_ramPcsReach`, `sXXXX_reach_iff`
+(`A ≤ maxA → inRam pc → A ∈ reachIdx`).
+
 ## 5. What W still has to prove (and where W alone is not enough)
 
 ### 5.1 The forbidden set is finite and small
 
-**Machine-checked** in `NesMario/Bounds/RamPcRefine.lean` (12 theorems, `propext`/`Quot.sound` only):
+**Machine-checked** in `NesMario/Bounds/RamPcRefine.lean` (15 theorems, `propext`/`Quot.sound` only):
 
 | theorem | statement |
 |---|---|
@@ -140,6 +171,10 @@ the band are not `{0,1,2}`-band-compatible.
 | `page7_in_cleared_band` | `pc ∈ allRamPcs_p7 → $700 ≤ pc % $800 ≤ $7FF` |
 | `page1_in_stack_band` | `pc ∈ allRamPcs_p1 → $100 ≤ pc % $800 ≤ $1FF` |
 | `sC88F_ramPcs_subset` | the narrowest site's four successors, spelled out |
+| `mem_of_subset` | `subset a b = true → a ∈ a → a ∈ b` (bridge for the generated `decide` facts) |
+| `mem_allRamPcs_of_mem_reach` | `allRamPcsReach ⊆ allRamPcs` |
+| `W_iff_avoidsReach` | `W tr = true ↔ tr` avoids the **288** reachable addresses, given `hcov` and the census premise `hguard` |
+| `W_of_avoidsReach` | the directed form a class proof uses |
 
 Given `Dispatch.lean` (in-table entries are ROM) and `DispatchRam.lean`, a W-proof therefore reduces to:
 
@@ -221,10 +256,13 @@ US-synced input log; until then the 4:54 TAS is the only clean positive datapoin
 
 ## 7. Next steps (ranked)
 
-1. **W2 (in progress)**: the reduction is proven (§5.1). What remains per class is the *byte*
-   invariant — page 7 (`$00` ⇒ `BRK` ⇒ `$FFF0`), page 1 (stack contents), page 0 (which variable is
-   live) — plus `hcov` (§5.4). Next concrete targets: `$C88F`'s four addresses (`$00A9`, `$03D0`,
-   `$0747`, `$16B5`) and the page-7 band, which needs no dynamic facts at all.
+1. **W2 (in progress)**: the reduction is proven, and the guard census (§4b) shows the guards
+   contribute nothing, so the residue is 288 addresses driven by *variables*.  What remains per
+   class is the byte/variable invariant — page 7 (`$00` ⇒ `BRK` ⇒ `$FFF0`), page 1 (stack
+   contents), page 0 (which variable is live) — plus `hcov` (§5.4).  Next concrete targets:
+   `$C88F`'s four addresses (`$00A9`, `$03D0`, `$0747`, `$16B5`), the page-7 band (no dynamic
+   facts needed), and a bounds lemma for the `sbc`-indexed enemy sites
+   (`Enemy_ID-$12/$14/$24` with `Enemy_ID < $15` from the `$C27F` guard family).
 2. **JP ROM**: re-run the ACE audit on the revision the `.bk2` was made for (or transcribe the route);
    this is the only way to get a real ACE positive datapoint, and it validates §5.2 empirically.
 3. **RTS integrity** (§5.4): prove the pushed return address is in ROM; fuzz the stack page with pokes
@@ -237,8 +275,9 @@ US-synced input log; until then the 4:54 TAS is the only clean positive datapoin
 | path | what |
 |---|---|
 | `NesMario/Bounds/RamPc.lean` | W/S predicates + 8 arithmetic theorems (§3) |
-| `NesMario/Bounds/RamPcRefine.lean` | the reduction `W ↔ avoids allRamPcs`, page-band invariants, `$C88F` set (12 theorems) |
-| `NesMario/Bounds/DispatchRam.lean` | generated: 18 sites × 128 slots, per-site RAM sets, page classes, `allRamPcs`/`allRamPcs_eff` (152 theorems) |
+| `NesMario/Bounds/RamPcRefine.lean` | the reduction `W ↔ avoids allRamPcs` (and `↔ avoids allRamPcsReach`), page-band invariants, `$C88F` set (15 theorems) |
+| `tools/guard_census.py` | per-site index source + `cmp/bcs` guard census, with instruction-level verification (§4b) |
+| `NesMario/Bounds/DispatchRam.lean` | generated: 18 sites × 128 slots, per-site RAM sets + guard-bounded reach sets, page classes, `allRamPcs`/`allRamPcsReach`/`allRamPcs_eff` (229 theorems) |
 | `tools/jumpengine_ram_lean.py` | generator for the above (prints the per-site table in §4) |
 | `tools/pc_audit.py` | movie → streaming W/S audit, resets honoured, `AUDIT_POKE` controls |
 | `tools/cynes_trace/pc_audit.cpp` | the native auditor (`ram`/`io`/`offmap`, ring of previous pcs) |
