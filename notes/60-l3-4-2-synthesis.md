@@ -68,3 +68,14 @@ Consequence, stated plainly:
    specified in `notes/57` §5).
 3. Then the door lemma: from any state at `x ≤ 480` with the column ahead, reaching `x ≥ 736` costs at
    least (rise frames) + (traverse frames), and compare against 588 − (frame of first contact).
+
+## 5. Scope note: ACE is not a threat to this bound
+
+The SMB1 "game end glitch" (arbitrary code execution) is a **Second-Quest** route — the published TAS
+(TASVideos #10297, 5:29.957, console-verified) plays the second quest, dies on purpose, kills Bowser and
+touches the axe before ending the game through ACE, and it is *slower* than the natural any% route
+(Kosmic's own framing, polygon.com 2026-04-02). The trigger needs enemy-slot manipulation, not a 4-2
+locality. So a 4-2 sub-lower-bound does not have to be conditioned on ACE being unreachable there: ACE
+is a different objective, not a shortcut on this one. (`tools/route/ace_scope.py` was an attempt to
+replay `SMB_GameEndGlitch_ACE_TAS.bk2` through cynes; it desyncs against the NES ROM for the
+Second-Quest reason above and was removed rather than shipped broken.)
