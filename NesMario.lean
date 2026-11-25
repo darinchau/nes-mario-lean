@@ -11,3 +11,4 @@ import NesMario.Endgame.Axe
 import NesMario.Proofs.StepCong
 import NesMario.Bounds.DispatchRam
 import NesMario.Bounds.RamPcRefine
+import NesMario.Bounds.StackPage
