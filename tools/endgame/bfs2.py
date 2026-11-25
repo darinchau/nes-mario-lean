@@ -95,7 +95,7 @@ XMOVE = RAM_OFF + C.PROBE['xsub']
 # The masks live in `common.py` so that `keycheck.py` perturbs exactly what the key
 # ignores; `bfs2` only names them.
 JBM_KEEP = C.EDGE_KEEP
-KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2, 'hist': 1}  # bump when a mask changes
+KEY_VER = {'full': 1, 'pad1': 1, 'pad2': 2, 'hist': 1, 'dir': 1}  # bump when a mask changes
 _DIGEST = 16
 
 
@@ -116,12 +116,25 @@ def key_pad2(st):
 def key_hist(st):
     """EXPERIMENTAL: also drop ``$000A-$000C`` (recomputed from the fresh pad).
 
-    Sound on the 4-frame `keycheck` fuzz, not proved; see notes/56 §5.7.
+    Sound on the 4-frame `keycheck` fuzz, not proved; see notes/56 §5.7.  The
+    *full-run* fuzz (notes/58) shows ``$000A`` is live outside the final room, so
+    this key is endgame-local only.
     """
     return C.masked_key_hist(st)
 
 
-KEYS = {'full': key_full, 'pad1': key_pad1, 'pad2': key_pad2, 'hist': key_hist}
+def key_dir(st):
+    """EXPERIMENTAL: drop only the directional copies ``$000B/$000C``.
+
+    ``$000A``/``$000D`` are kept because they are live during engine subroutines
+    3/4/5/7/8 (see `common.masked_key_dir`); this key is the candidate that the
+    full-run fuzz can accept.
+    """
+    return C.masked_key_dir(st)
+
+
+KEYS = {'full': key_full, 'pad1': key_pad1, 'pad2': key_pad2, 'hist': key_hist,
+        'dir': key_dir}
 
 
 # =============================== worker side ===============================
