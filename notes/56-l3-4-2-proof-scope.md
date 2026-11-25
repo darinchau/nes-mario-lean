@@ -123,37 +123,29 @@ would flip the sign of the whole 4-2 question.
 5. Only then re-attack the *search* question (jump-over) with the arc model in hand — as a witness
    search, not a proof.
 
-## 5. Correction: the stall's obstruction is not static terrain
+## 5. Correction: the obstruction is a tile collision after all — but the *band* is the point
 
-`notes/55` described the stall as a solid column at `x 480..511`, `y 112..191`, free above at
-`y 96..143`, read out of the RAM block buffer. **That geometry is not ROM-supported and is withdrawn.**
+An earlier draft of this section said the stall's geometry was "not ROM-supported and withdrawn". **That draft was wrong**; `notes/57-obstruction.md` has the evidence. Three facts settle it:
 
-* The decoded object stream for area `0x41` (`area_data_addr = 0xacd8`, `area_type = 2`, 79 objects,
-  enemy data at `0xa105`) has, near the stall: `Hole_Empty` at `x = 288`; `ColumnOfBricks` (5) at
-  `x = 320` `row = 1`; `RowOfBricks` (2) at `x = 352` on `rows 7, 8, 9`; `RowOfCoins` (4) at `x = 432`
-  `row = 10`; `BrickWithItem` (4) at `x = 448` `row = 7`; two `Row14_AlterAreaAttributes` at `x = 320`
-  and `x = 464`. **Nothing solid at `x 480..511`**, and **zero objects with `kind ≥ 0x10`** (no
-  platform/lift object anywhere in the underground).
-* The RAM buffer cannot supply proof premises: at movie frame 6860 (`Player_PageLoc = 2`, so
-  `$0500`) the dump shows `r07..r12` solid across all sixteen columns, yet the player is walking there
-  at `v = 40`, `state = 0`, no collision. The buffer is a *prefetch* window that runs ahead of the
-  camera, so a cell read out of it is not necessarily the cell the player is colliding with. At frame
-  6790 (`page = 1`, `$05d0`) the buffer happened to agree with the collision (`CollisionBits = $fd`),
-  which is what made the earlier reading look consistent.
-* What the trace *does* show at the stall is a sprite: `Enemy_ID = 0x2e`, `x = 448.000 → 463.000`
-  (frames 6789 → 6860), `y = 133 → 129`, `state = 4 → 192`, `PlatformCollisionFlag = 0`. And
-  `ImpedePlayerMove` (`$df4b`) is reachable from `$dc11` `SideC`, which sits inside
-  `PlatformSideCollisions` — i.e. the same push routine serves *sprite platform* side collisions.
+* `PlatformCollisionFlag` (`$03a2..$03a7`) is **zero on every frame of 6740..6900**, so `MovePlayerHorizontally`
+  never takes the platform branch; `ImpedePlayerMove $df4b` is reached from the **tile** path
+  (`ProcLoopCommand $dd28` → `jmp $dd41`). The sprite `Enemy_ID = $2e` at `x = 448`, `y = 134` is present
+  but is not what stops Mario.
+* The block buffers **are** the collision data (`BlockBufferCollision` reads them). The real error was the
+  page mapping: the parser renders a page ahead of the player, so buffer column `c` of page `p` is
+  `x = 256p + 16c`. Reading it that way, the column at page 2 is `52 52 52 52 | 00 00 00 | 52 52 52 52 |
+  54 54` down rows `r00..r12`, i.e. **solid `y 32..95`, empty `y 96..143`, solid `y 144..207`, floor
+  `y 208..239`** — a brick pillar with a one-lane tunnel above it, 14+ tiles long.
+* The strict stall is **15 frames (6786..6803)**, not 58; the rest of the slow section is the climb and the
+  traverse of that tunnel.
 
-So the working hypothesis for the 58 frames is a **sprite/platform interaction**, not a brick wall. That
-matters for the proof in two ways. It does **not** weaken the 525-frame bound: `ImpedePlayerMove` pushes
-`+1 px` in a frame where it also zeroes `X_Speed`, so such a frame advances 256 subpx ≤ 640 — the
-per-frame cap (`advance_le`'s hypothesis) survives, provided no *sprite carry* can move the player while
-`|v| = 40` (a platform carrying at 1 px/frame would add 256 subpx on top of 640). It **does** invalidate
-the "cost ≥ 45 frames, therefore forced" tightening: a sprite's cost is not derivable from static
-terrain, so `notes/55`'s "the stall is forced" reading is withdrawn pending the sprite's identity and
-behaviour.
+What follows for the proof:
 
-Next step on this thread: identify sprite `0x2e` (enemy-data decode at `0xa105`, and the state machine
-reached at `state = 192`) and read whether its side collision can push the player for 58 frames — i.e.
-whether the stall is a *ride* (which would make it cheaper, not more expensive) or a *wall*.
+* The 525-frame bound is untouched (a tile `ImpedePlayerMove` frame advances `+1 px = 256 subpx ≤ 640`,
+  and no sprite carry occurs because no platform collision is ever detected in the section).
+* The obstruction is a **vertical entry condition**, not a horizontal wall: a trajectory must occupy
+  `Y_Pos ∈ [96,143]` while crossing `x ∈ [512,735]`. Pricing it needs `clear_needs` from `notes/59`
+  (jump envelope), which is exactly why the vertical model is on the critical path.
+* The `tools/route/rommap.py` claim that the area-`0x41` stream has "nothing solid at `x 480..511`" is a
+  **decoder bug**, not terrain evidence; the area-object decode must be redone with the correct
+  column/page semantics before any "no solid object at x" statement is used.

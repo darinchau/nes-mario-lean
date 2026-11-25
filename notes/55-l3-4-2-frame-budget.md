@@ -92,15 +92,15 @@ frames of pipe approach.
 
 ### What the stall actually is
 
-> **Withdrawn geometry (see `notes/56-l3-4-2-proof-scope.md` §5).** The "solid column at
-> `x 480..511`, `y 144..191`, free above at `y 96..143`" below was read out of the RAM block buffer,
-> which is a *prefetch* window: at movie frame 6860 the buffer calls cells solid that the player walks
-> through at `v = 40`, `state = 0`, with no collision. The decoded ROM stream for area `0x41` has
-> **nothing solid at `x 480..511`** and zero objects with `kind >= 0x10`, and the sprite present at the
-> stall is `Enemy_ID = 0x2e` (`x 448 → 463`, `y 133 → 129`). The mechanism (`ImpedePlayerMove` push at
-> `x += 1`, `X_Speed := 0`, `SideCollisionTimer := $10`, measured over 6785–6842) stands; the *terrain*
-> reading and the "`y 96–143` window" do not. Terrain premises must come from `tools/route/rommap.py`
-> (`decode_area`), never from `$0500`/`$05d0`.
+> **Superseded: see `notes/57-obstruction.md`.** Two corrections. (1) The RAM block buffer is **not** a
+> prefetch artifact — it *is* the data `BlockBufferCollision` reads; the error was the page mapping
+> (buffer column `c` of page `p` is `x = 256p + 16c`, and the parser renders a page ahead of the player).
+> (2) `PlatformCollisionFlag` is zero for all of 6740..6900, so the stall is a **tile** collision
+> (`ProcLoopCommand $dd28` → `jmp $dd41` → `ImpedePlayerMove`), and the strict stall is **15 frames
+> (6786..6803)**, not 58. The correct geometry is a brick pillar (solid `y 32..95` and `y 144..207`) with a
+> one-lane tunnel at `y 96..143` — so the obstruction costs *vertical* entry, which the jump model
+> (`notes/59`) must price. The `rommap.py` "no solid object at x 480..511" result is a decoder bug, not
+> terrain evidence.
 
 `ImpedePlayerMove $df4b` is the routine that runs on a *horizontal* solid collision. On the stall
 frames the collision bookkeeping is unambiguous:
