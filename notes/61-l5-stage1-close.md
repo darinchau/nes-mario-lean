@@ -92,6 +92,8 @@ of the definition).
 
 ## 4. What remains
 
+Landed as PR #3 (`l5-stage1`); the machine-level assembly below is tracked as follow-up issue #2.
+
 1. **`CongF (step pad)`** — the only machine-level obligation left inside stage 1. Reduction chain:
    `CongF` for the CPU/bus/PPU primitives compose (`Cong.lean`), the 10 single-`if` primitives are
    already `Junky` in `StepCong.lean` (hence `CongF` via `CongF_ofJunky`), and the 8

@@ -96,3 +96,6 @@ l.foldl Ppu.updFgOne n)` (induction on the list, `Junky.comp` with `updFgOne_j`)
 * `PpuDotBodyJunkFree` now has an inhabitant, so any statement that takes it as a hypothesis can be
   used unconditionally by `exact ppuDotBodyJunkFree`.  Nothing consumes it as a hypothesis today
   (the reference was only docstring-level), so this commit is purely subtractive for the residue.
+
+Tracked: PR #3 (this branch) and follow-up issue #2 (CPU/bus/APU assembly + `stepAux` fuel loop,
+then stage 2 `frameBoundary` preservation).
