@@ -43,9 +43,15 @@ WRITES_A = {'lda', 'tya', 'pla', 'adc', 'sbc', 'and', 'ora', 'eor', 'asl', 'lsr'
 # the instructions that justify it, and `census()` re-finds them in the listing, so a listing edit
 # breaks the census instead of silently changing the number.
 OVERRIDES = {
-    0xC27F: dict(maxA=0x14, evidence='cmp #$15 @ C26E ; bcs InitEnemyRoutines @ C270',
-                 verify=[(0xC26E, 'cmp', '#$15'), (0xC270, 'bcs', 'InitEnemyRoutines')],
-                 note='dispatch reached only when Enemy_ID < $15'),
+    0xC27F: dict(maxA=0x7F,
+                 evidence='CHECKPOINTENEMYID: cmp #$15 @ C26E ; bcs InitEnemyRoutines @ C270 - but'
+                          ' the label InitEnemyRoutines is the jsr @ C27F itself, so the branch skips'
+                          ' the `tay` @ C272 and the dispatch value is the stale Y, not Enemy_ID.'
+                          ' Measured on 4:54.032: A in {0,2,3,5,6,7,12,14,17,18,20,21,24,27,29,38,'
+                          '39,40,45,47,52}; no static bound.',
+                 verify=[(0xC26E, 'cmp', '#$15'), (0xC270, 'bcs', 'InitEnemyRoutines'),
+                         (0xC27E, 'tya', '')],
+                 note='no bound: the guard does not gate the dispatch (its label is the jsr)'),
     0x92C8: dict(maxA=0x07, evidence='ldy #$08 @ 92B5 ; dey @ 92BA ; jsr AreaParserTasks @ 92BC',
                  verify=[(0x92B5, 'ldy', '#$08'), (0x92BA, 'dey', '')],
                  note='index is Y, set to 8 by the only caller and decremented before the jsr'),

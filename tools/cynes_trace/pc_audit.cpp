@@ -31,12 +31,15 @@
 //   VIOL kind=ram|io|offmap f=<frame> k=<instr-in-frame> pc=<hex> sp=<hex> prev=<pc1,pc2,...>
 //   AUDIT frames=<n> instr=<n> min_pc=<hex> max_pc=<hex> ram=<n> io=<n> offmap=<n> frozen_f=<n|-1>
 #include <cstdint>
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -121,6 +124,18 @@ static void print_ring() {
     }
 }
 
+// Optional dispatch-index histogram (`AUDIT_HIST=sites.txt`, one hex site per line): counts the
+// accumulator value seen at each `jsr JumpEngine`, which is the dispatch value `A` whose table
+// read picks the successor.  `python tools/dispatch_hist.py` drives it.
+static std::vector<uint16_t> g_sites;
+static std::map<uint16_t, std::array<uint32_t, 256>> g_hist;
+
+static void hist_note(uint16_t pc, uint8_t a) {
+    if (g_sites.empty()) return;
+    if (!std::binary_search(g_sites.begin(), g_sites.end(), pc)) return;
+    g_hist[pc][a]++;
+}
+
 static void audit(uint16_t pc, unsigned frame, uint64_t k, uint8_t sp) {
     if (pc < g_min_pc) g_min_pc = pc;
     if (pc > g_max_pc) g_max_pc = pc;
@@ -171,6 +186,21 @@ int main(int argc, char** argv) {
         g_starts = starts.data();
     }
 
+    if (const char* hp = std::getenv("AUDIT_HIST")) {
+        std::string txt(reinterpret_cast<const char*>(read_file(hp).data()));
+        size_t i = 0;
+
+        while (i < txt.size()) {
+            while (i < txt.size() && !std::isxdigit(static_cast<unsigned char>(txt[i]))) i++;
+            size_t j = i;
+            while (j < txt.size() && std::isxdigit(static_cast<unsigned char>(txt[j]))) j++;
+            if (j > i) g_sites.push_back(static_cast<uint16_t>(std::stoul(txt.substr(i, j - i), nullptr, 16)));
+            i = j;
+        }
+
+        std::sort(g_sites.begin(), g_sites.end());
+    }
+
     if (const char* s = std::getenv("AUDIT_MAXHITS")) g_max_hits = std::strtoul(s, nullptr, 10);
     if (const char* s = std::getenv("AUDIT_POKE")) parse_pokes(s);
 
@@ -209,6 +239,7 @@ int main(int argc, char** argv) {
 
         while (!nes.ppu.is_frame_ready()) {
             auto cpu = nes.cpu.trace_state();
+            hist_note(cpu.pc, cpu.a);
             audit(cpu.pc, 0, k, cpu.sp);
             nes.cpu.tick();
             instr++;
@@ -231,6 +262,7 @@ int main(int argc, char** argv) {
 
         while (!nes.ppu.is_frame_ready()) {
             auto cpu = nes.cpu.trace_state();
+            hist_note(cpu.pc, cpu.a);
             audit(cpu.pc, frame + 1, k, cpu.sp);
             nes.cpu.tick();
             instr++;
@@ -248,5 +280,17 @@ int main(int argc, char** argv) {
                 "frozen_f=%ld\n",
                 frames, static_cast<unsigned long long>(instr), g_min_pc, g_max_pc, g_ram, g_io,
                 g_offmap, frozen_frame);
+    for (const auto& [site, counts] : g_hist) {
+        std::vector<unsigned> as;
+
+        for (unsigned a = 0; a < 256; a++) {
+            if (counts[a]) as.push_back(a);
+        }
+
+        std::printf("HIST site=%04X distinct=%zu obs=[", site, as.size());
+        for (size_t i = 0; i < as.size(); i++) std::printf("%s%u", i ? "," : "", as[i]);
+        std::printf("]%c", '\n');
+    }
+
     return 0;
 }
