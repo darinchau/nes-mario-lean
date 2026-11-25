@@ -98,3 +98,32 @@ small integer recurrence, not a search.
   (ii) redo the recurrence with exact integer carry semantics to pin 696 rather than 695-697.
 * The 690 in notes/56 was not wrong, only slack in `F`: it assumed the doubled friction from
   frame 1, which the skid reset forbids for 15 of the TAS's 30 ramp frames.
+
+## 5. Formalised: the room is TAS-tight and the scalar gate is refuted
+
+`NesMario/Endgame/Ramp84.lean` (builds clean, `lake build NesMario.Endgame.Ramp84`).
+
+Definitions follow the ROM in units of `$0700` (1/256 px per frame): `F1 = 152`, `F2 = 304`,
+`Vstar = 11·256`, `Vmax = 24·256`, `gate v = if v ≤ 2F2 then F2 else if v < Vstar then F1 else F2`,
+`step v = min Vmax (v + gate v)`.
+
+| theorem | statement | how |
+|---|---|---|
+| `tas_sum` | the TAS's 30-frame ramp sums to **341** units | `decide` on the measured list |
+| `gate_sum` | the same 30 frames under `gate` sum to **369** units | `decide` |
+| `l4_tight` | `341 + (696-30)·24 = 16325` | `decide` |
+| `l4_last_frame` | `s ≤ 341 → s + (695-30)·24 < 16325` | `omega` |
+
+Consequences:
+
+1. **The last frame is arithmetic, not physics.** Room 4 is `16325` units; with a 341-unit ramp
+   and the cap, `696` is met with *zero* margin and `695` falls 24 units short. So L4 reduces
+   entirely to "no 30-frame ramp carries more than 341 units".
+2. **The scalar gate cannot prove that.** `gate_sum = 369 > 341`: a gate that sees only `$0700`
+   promises 28 units more than the TAS can realise in those 30 frames. That is exactly why the
+   `l4.py` recurrence hovered 1-2 frames above the TAS: it was allowed to double at `v = 11`
+   where the real state cannot.
+3. So the 341 needs the extra state — `(v, PlayerFacingDir, Player_MovingDir)`: a reset writes
+   `movingdir := facing` (`$b5ba`), which is what makes the next skid a non-skid. The DP is then
+   `2 × 24` states per frame, not a sequence in `v`, and `341` should come out of it exactly
+   (the pad table's 7680 measured transitions are the evidence; `md` is the missing coordinate).
