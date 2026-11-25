@@ -1,0 +1,212 @@
+# S9 — "pc not in RAM" as the weaker no-ACE obligation (lead L6, part 2)
+
+*Follow-up to `notes/55-no-ace-scoping.md`, which scoped L6 into "two run hypotheses" (W: pc never
+enters RAM; S: pc is always an instruction start). The reader's point, and the starting point of this
+note: **W is the cheaper of the two, so it should be developed as a variant in its own right**, not
+just as the observational shadow of S.*
+
+## 0. Answer in one paragraph
+
+W (`pc < $2000` never happens) is the *right* weaker variant, but for a sharper reason than "it is
+easier to check": **ROM is immutable, so byte-level ACE requires pc in RAM.** You cannot execute a
+byte the game wrote unless pc is in $0000-$1FFF (or a cartridge-RAM page, and NROM has none). So W is
+*necessary* for "execute written bytes", while S ("every pc is an instruction start") is neither
+necessary nor sufficient for it (S can hold while the game writes to a RAM buffer it never runs, and
+can fail while nothing dangerous happens). Cheapness is a bonus: W is one band invariant on one
+register, and — as shown in §2 — at the only indirect jump in the ROM it collapses to a single
+*byte* test (`hi < $20`), which is where a corrupted dispatch index lands.
+
+The honest price, made explicit in §5: W alone is **not sufficient** for "no ACE", because
+(i) executing `$00`-filled RAM is a BRK detour into ROM data (`$FFF0`), not self-written code, and
+(ii) an address in `allRamPcs` can be reached with a byte the game *did* write but did not intend to
+run. So the theorem to aim at is a *conjunction*: W, plus "no pc in the enumerated RAM set is
+executed", plus the stack/return half (§5.4).
+
+## 1. The three pc classes (why W and S fail in different places)
+
+| class | example | writable? | W | S |
+|---|---|---|---|---|
+| `$8000-$FFFF`, an instruction start | `$8E04` | no | pass | pass |
+| `$8000-$FFFF`, mid-instruction | `$D3A2` entry (site `$D2E5`, `A=4`) | no | **pass** | fail |
+| `$2000-$7FFF` (PPU/APU/cartridge space; NROM: unmapped) | `$2020` | no | **pass** | fail |
+| `$0000-$1FFF` (RAM + mirrors) | `$00A9`, `$0747` | **yes** | fail | fail |
+
+So W is *strictly* weaker than S (`W_of_S` in §3), and its blind spot is precisely "run ROM garbage",
+which is unwritable and therefore cannot be *chosen* by the player — the property the no-ACE argument
+actually needs. The reverse inclusion fails (`W_not_S`), which is what makes W worth having as a
+separate target.
+
+## 2. The arithmetic: at the dispatch, W is one byte test
+
+`JumpEngine` (`$8E04-$8E16`, the ROM's only indirect jump) sets `pc = lo + 256*hi` for two ROM bytes
+read as `base+2A+1` / `base+2A+2`. With `lo < 256`:
+
+* `pc < $2000` ⟺ **`hi < $20`** (`target_ram_iff_hi`);
+* `pc < $8000` ⟺ `hi < $80` (the "left the ROM" test used in `notes/55`).
+
+These are different boundaries: `$20 ≤ hi < $80` is the *unwritable* gap. W does **not** flag it, and
+that is correct for ACE purposes — it is where `ScreenRoutineTask = $0F` sends pc (`$2020`).
+
+The ACE-critical case is `hi = $00`: the pc becomes the page-0 address `lo` (`target_ram_hi_zero`),
+i.e. exactly the "dispatch index corrupts a pointer into variable space" shape. A wild store reaching
+page 7 does the same one page up (`target_ram_page7`), and §4 shows that is *not* theoretical: 75 of
+the 333 RAM successors are page-7 addresses.
+
+## 3. Machine-checked: `NesMario/Bounds/RamPc.lean`
+
+8 theorems, `by decide`/`omega` only, no `sorry`; `#print axioms` shows `propext`, `Quot.sound` and
+(for the `omega`/`↔` proofs) `Classical.choice`, while pure-`decide` facts such as `allRamPcs_lt` are
+axiom-free. `lake build NesMario.Bounds.DispatchRam` passes (31 s):
+
+| theorem | statement |
+|---|---|
+| `inRam_iff` | `inRam pc = true ↔ pc < 0x2000` |
+| `target_ram_iff_hi` | `lo < 256 → hi < 256 → (inRam (target lo hi) = true ↔ hi < 32)` |
+| `target_not_ram_of_hi_ge` | `32 ≤ hi → inRam (target lo hi) = false` |
+| `target_ram_hi_zero` | `lo < 256 → inRam (target lo 0) = true` |
+| `target_ram_page7` | `lo < 256 → inRam (target lo 7) = true` |
+| `inRam_imp_not_inRom` | `inRam pc = true → inRom pc = false` |
+| `W_of_S` | S ⟹ W, given instruction starts are ROM addresses |
+| `W_not_S` | the converse fails (witness `$D3A2`) |
+
+`W`/`S` are predicates on an executed-pc list; the run-level link to `Machine` is the same open
+interface as note 55's I1 (`traceOf` / "pc sequence of the ROM run"), so these are the *arithmetic*
+facts a W-proof needs, not yet a statement about `NesMario.Machine`.
+
+## 4. Machine-checked: the RAM half of the dispatch map (`NesMario/Bounds/DispatchRam.lean`)
+
+`tools/jumpengine_ram_lean.py` enumerates all 18 sites × all 128 dispatch values (2304 slots) and
+emits, per site, the full 128-entry pc list, `sXXXX_ramIdx` (the `A` whose successor is in RAM), and
+`sXXXX_ramPcs` (the distinct RAM successors), with
+
+* `sXXXX_ram_iff (A : Fin 128) : inRam (sXXXX_pc A) = true ↔ A ∈ sXXXX_ramIdx`
+* `sXXXX_ram_mem : inRam (sXXXX_pc A) = true → sXXXX_pc A ∈ sXXXX_ramPcs`
+* `allRamPcs` — the union, `allRamPcs_lt : allLt allRamPcs 0x2000 = true`
+
+112 theorems, `by decide`, 31 s to build.
+
+**Totals.** 599 of 2304 dispatch slots land in RAM, at **333 distinct addresses** (134 of them in the
+`$0800-$1FFF` mirrors, so 199 distinct effective addresses). By page after mirroring:
+
+| page | 0 | 1 (stack) | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| addresses | 68 | 37 | 30 | 31 | 38 | 14 | 40 | 75 |
+
+Per site (`ram`/`io` = slots of 128 landing in `$0000-$1FFF` / `$2000-$7FFF`):
+
+| site | index | entries | ram | io | site | index | entries | ram | io |
+|---|---|---|---|---|---|---|---|---|---|
+| `$8215` | `OperMode` | 4 | 33 | 24 | `$B04C` | `GameEngineSubroutine` | 13 | 49 | 20 |
+| `$8234` | `OperMode_Task` | 4 | 47 | 27 | `$B34E` | `Y` (climb/slide) | 4 | 45 | 23 |
+| `$83A3` | `OperMode_Task` | 5 | 35 | 26 | `$BDBD` | block number | 9 | 25 | 34 |
+| `$856A` | `ScreenRoutineTask` | 15 | 34 | 33 | `$C27F` | `Y` (enemy type) | 55 | 16 | 18 |
+| `$921B` | `OperMode_Task` | 3 | 43 | 29 | `$C7A8` | `Enemy_ID-$12` | 8 | 26 | 34 |
+| `$92C8` | `AreaParserTaskNum-1` | 8 | 73 | 14 | `$C88F` | `Enemy_ID-$14` | 34 | 4 | 36 |
+| `$9664` | page-0 scratch | 47 | 22 | 21 | `$C907` | `Enemy_ID,x` | 21 | 23 | 29 |
+| `$9743` | `AreaStyle` | 5 | 25 | 43 | `$C987` | enemy slot | 7 | 40 | 21 |
+| `$AEDF` | `OperMode_Task` | 4 | 29 | 33 | `$D2E5` | `StarFlagTaskControl` | 5 | 30 | 27 |
+
+Two useful extremes: `$C88F` (`Enemy_ID-$14`) has only four RAM successors (`$00A9`, `$03D0`,
+`$0747`, `$16B5`), so a "W for this index is easy" argument is cheap; `$92C8` has 73, so it is the
+site to attack first if the enumeration is extended to a reachability proof.
+
+**The page-7 list is largely the game's own variables** (`$0706`, `$0708-$0709`, `$071C`, `$071F`,
+`$0722-$0723`, `$0725-$0727`, `$0729`, `$0730`, `$0733`, `$0736`, `$073C-$073D`, `$0747`,
+`$0770-$0775`, ...). That is the "dispatch to the address of the index byte itself" shape: the read
+`lo hi` bytes come from *other* routines' opcodes/operands, so `$07 xx` pairs are common. It also
+means the page-7 bound from `notes/55` §4 (clear loop `InitializeMemory $90CC` at load, not per NMI —
+that premise was wrong) cannot be reused as-is; the page-7 addresses are live, and 125/256 bytes in
+the band are not `{0,1,2}`-band-compatible.
+
+## 5. What W still has to prove (and where W alone is not enough)
+
+### 5.1 The forbidden set is finite and small
+
+Given `Dispatch.lean` (in-table entries are ROM) and `DispatchRam.lean`, a W-proof reduces to:
+
+> no executed pc is a member of `allRamPcs` (333 addresses, 199 effective), or of the analogous
+> out-of-ROM set for S (`$2000-$7FFF`), or is a stack-derived return address (§5.4).
+
+That is a much better target than "every pc is an instruction start": it is a per-address
+freedom-from-interference statement, and the addresses are known constants.
+
+### 5.2 Wild pc into cleared page 7 is a BRK detour, not ACE
+
+The NMI's clear loop zeroes page 7, and `$00` is `BRK`. `BRK` ignores `I` (unlike IRQ), pushes 3
+bytes and vectors through `$FFFE` = `$FFF0`, which is **data** (`$FFF0: 19 19 1a 1a 1c 1d ...`), so
+execution continues into ROM garbage. Consequences:
+
+* a W-violation that lands in the cleared band cannot execute written bytes (the byte is `$00`), so it
+  is a *robustness* bug, not an ACE primitive;
+* it corrupts three stack bytes and clobbers `sp`, which is why such excursions show up as S-*
+and* W-violations in the audit (§6) while still ending back in ROM;
+* the dangerous class is therefore **nonzero RAM bytes at `allRamPcs`**, i.e. the page-0/2-6 variables
+  and the page-1 stack data — not page 7.
+
+### 5.3 "pc in RAM" is necessary, not sufficient
+
+A dispatch index can land on a *variable* address whose value is a live game quantity (not attacker
+chosen). W then fails while no ACE happened. This is the mirror image of S's blind spot and is why the
+note 55/56 pairing is the right formulation: W catches "pc entered RAM", S catches "pc is nonsense";
+no-ACE needs *both* readings of a RAM entry, i.e. §5.2's case split on the byte actually executed.
+
+### 5.4 The return half (open)
+
+RTS takes its target from the stack, so W also needs: every pushed return address is a ROM address.
+The stack page is in `allRamPcs`-adjacent space (37 page-1 addresses are dispatch-reachable), and
+SMB uses `$0100-$01FF` as scratch in places (note 50's open `chaos99` frozen-path stack word), so this
+is a real obligation, not a formality. Cheap route: bound the two bytes pushed (`pc` of a `jsr` is
+always in ROM by the ROM layout) and show no game code writes a low byte above `$1F` into the active
+stack word; experimental route: the audit's S-check already covers it for every replayed movie.
+
+## 6. Runtime oracle: `tools/pc_audit.py` + `tools/cynes_trace/pc_audit.cpp`
+
+Streaming audit of a movie on the native cynes tracer (no per-instruction log):
+
+* three violation classes — `ram` (`pc < $2000`), `io` (`$2000-$7FFF`), `offmap` (ROM address that is
+  not an instruction start, from `tools/pc_map.py`, 10701 starts in `$8000-$F90C`);
+* `AUDIT_POKE=frame:addr:value` applies RAM pokes before a frame (positive controls);
+* `CYNES_FILL` pins cynes' random mapper fill so a movie replays identically across processes;
+* honours the movie's reset frames (the ACE `.bk2` resets at 0 and 19343), ignores FM2 command columns
+  (the verified `tools/replay.py` recipe replays the 4:54 movie without them).
+
+**Measured on the 4:54.032 TAS** (`happylee_4m54_032_official.fm2`, 17,868 frames, 171,367,607
+executed instructions): `min_pc=8000 max_pc=F90C ram=0 io=0 offmap=0 frozen_f=-1`. Both W and S hold on
+the fastest known route, with the wrap-around at the end of PRG (`$F90C`) and no JAM.
+
+**Positive controls** (same pads, one poke at frame 30):
+
+| poke | result |
+|---|---|
+| `$073C = $0F` (`ScreenRoutineTask`) | `io` violation at `pc=$2020` (the note 55 worked example) |
+| `$073C = $1B` | `ram` violation at `pc=$00A9`; the `prev` ring shows `$8E0A`-`$8E16` (`JumpEngine`), i.e. the dispatch target |
+| `$0746 = 4` (`StarFlagTaskControl`, guard `cmp #$05/bcs`) | `pc=$D3A2` — ROM, an instruction start, but the *fifth* index of a four-pair table: W and S both pass, semantics do not |
+
+**On the ACE movie.** `SMB_GameEndGlitch_ACE_TAS.bk2` is BizHawk `BizState 1.0`/`NesHawk` and, per
+`notes/37`, needs the JP revision ROM (MD5 `55898e37...`); on this ROM the replay desyncs (it loops
+1-1). The audit's `ram=0 io=0 offmap=0` on 19,830 frames therefore says nothing about the real ACE
+route — treating it as evidence would be a mistake. The tooling is ready for the JP ROM or a
+US-synced input log; until then the 4:54 TAS is the only clean positive datapoint.
+
+## 7. Next steps (ranked)
+
+1. **W2**: turn `allRamPcs` into an invariant — for each address class in §4 (page 0 variables, page 1
+   stack, page 7) prove "never executed" by the same band style as note 55 §4, starting with the
+   zero-cost classes (page 7 cleared ⇒ BRK, §5.2) and `$C88F`'s four-address set.
+2. **JP ROM**: re-run the ACE audit on the revision the `.bk2` was made for (or transcribe the route);
+   this is the only way to get a real ACE positive datapoint, and it validates §5.2 empirically.
+3. **RTS integrity** (§5.4): prove the pushed return address is in ROM; fuzz the stack page with pokes
+   to see whether an RTS into RAM is reachable at all in practice.
+4. **Connect to `Machine`**: the trace interface for `W`/`S` on `NesMario.Machine` (same open interface
+   as note 55's I1) so these become theorems about the ROM run rather than about a pc list.
+
+## 8. Artifacts added
+
+| path | what |
+|---|---|
+| `NesMario/Bounds/RamPc.lean` | W/S predicates + 8 arithmetic theorems (§3) |
+| `NesMario/Bounds/DispatchRam.lean` | generated: 18 sites × 128 slots, per-site RAM sets, `allRamPcs` (112 theorems) |
+| `tools/jumpengine_ram_lean.py` | generator for the above (prints the per-site table in §4) |
+| `tools/pc_audit.py` | movie → streaming W/S audit, resets honoured, `AUDIT_POKE` controls |
+| `tools/cynes_trace/pc_audit.cpp` | the native auditor (`ram`/`io`/`offmap`, ring of previous pcs) |
+| `tools/pc_map.py` | instruction-start map from `.cache/smb.txt` (10701 starts, `$8000-$F90C`) |
