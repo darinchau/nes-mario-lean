@@ -558,3 +558,50 @@ both real ROM behaviour, not trace noise: the `$0F0` mask on the entry frame (y 
 the jump frame, where `ProcJumping` sets state 1 *before* `X_Physics` so the same frame already
 runs `MovePlayerVertically` (y drops by `PlayerYSpdData[k]` immediately: -4 at xabs 2, -5 at
 xabs 40).  Fixing those took 7 mismatches to 0.
+
+### 12.2 The landing test is stricter than the snap, and it kills the 278 witness
+
+`DoFootCheck` ($dcf6) does not land on any contact.  Both foot cells are sampled
+(`BlockBufferColli_Feet`), coins/climbers are excluded, `Player_Y_Speed` must be non-negative
+(`$dd22-$dd24`), and then:
+
+    dd37  ldy $04                 ; low nybble of the coordinate returned by the collision routine
+    dd39  cpy #$05
+    dd3b  bcc LandPlyr            ; nybble < 5  -> land (y &= $f0)
+    dd41  jmp ImpedePlayerMove    ; otherwise   -> push the player back instead
+
+So a contact can either land the player or shove him out.  Which one happens depends on the
+low nybble of the *foot* coordinate, and the foot adder is the first entry of
+`BlockBuffer_Y_Adder` ($e3cc, `$04`), not the `$d` used in an earlier draft of this note.
+
+Because the fall speed is clamped to 4 px/frame, a player falling onto a 16-aligned block top
+satisfies `(y + 4) mod 16 <= 4 < 5` automatically -- landing is guaranteed, and the
+`ImpedePlayerMove` branch is unreachable for falls.  That is why `vertical.py` validates without
+ever modelling the impede path.  The lemma is in `NesMario/Endgame/Vertical.lean`.
+
+**Consequence for the DP.**  `GROUND` is only legal at a `y` that is a floor level, and the room
+has exactly three (`128`, `144`, `176` from the validated trace).  Running the §11 witness (the
+278 schedule that is free from index 21) through the validated vertical model:
+
+| index | mode | y on contact | floor? |
+|---|---|---|---|
+| 0, 1 | ground | 144 | yes |
+| 21, 22, 23 | ground | 141 (walk-off) / 75, 64 (if the fall were a jump) | no |
+| 31 | ground | 33 | no |
+
+It wants to stand in mid-air during the pipe descent.  So **278 is not merely unrealised, its
+horizontally-optimal witness is vertically impossible** -- the frame it claims is spent standing
+at a `y` the room has no floor for.  The remaining question is whether *another* schedule reaches
+278 while staying on the floor levels; that needs `y` inside the DP.
+
+Note on terrain extraction (recorded so it is not retried blindly): dumping the rolling
+`Block_Buffer_1/2` per frame and rebuilding an absolute map produced inconsistent cells (a
+dominant `$62` fill), and `MetatileBuffer` ($06a1) reads back as state, not a 13x16 map.  The
+reliable route is the RoomInfo/metatile decode from level data, or the macro-arc DP below.
+
+**Next build (designed, not implemented).**  Because the vertical dynamics inside an air run are
+deterministic given its start, the DP should be over *macro-actions*: from a ground state
+`(y, x, V, facing, md)` choose a jump arc (impulse index from `xabs`), integrate the arc with
+`vertical.vstep` while the horizontal DP runs inside it, and land only where `y` hits a floor
+level.  That removes the free-mode relaxation that produced 278 and is the honest way to settle
+278 vs 279.
