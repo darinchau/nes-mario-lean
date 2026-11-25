@@ -153,3 +153,39 @@ with the ROM's own order of operations — not a measured table with the directi
 Status of L4: **not closed.** Two candidate proofs failed for the same reason (the gate is not a
 function of the speed, and the direction state is not free), and §5's arithmetic is ready for
 either once the automaton is written.
+
+## 7. Closed: the DP over the three-byte automaton (2026-11-25)
+
+`tools/endgame/model84.py` reduces one room-4 frame to four bytes — `$57` (speed, clamped ≤ 24),
+`$0705` (fraction), `$45` (moving dir), `$33` (facing) — with three rules, all measured:
+
+1. a *real* skid (a held direction against the motion at speed < 11) zeroes the speed and the
+   frame advances 0: W16720 pad `03` goes 1.1875 → 0;
+2. friction is added only when a direction is held, and it is **doubled exactly when the
+   frame-start facing differs from the moving direction** — W16720 pad `01` is doubled even
+   though the pad *is* the moving direction, because `$33` still holds the previous frame's `3`;
+3. the clamp touches `$57` only, so the pair can sit at 24 + f/256, but the level advances by
+   `16·$57`.
+
+Fidelity checks:
+- `model84.py --check`: **0/30 mismatched frames** against the TAS ramp (pads, speed pair, `$45`,
+  `$33` all reproduced);
+- `bfs84.py --frames 30` (exhaustive over 8 pads, dedup on the motion state, 890 states at
+  frame 30): max Σ`$57` = **341**, the TAS's own value — the ramp is optimal;
+- `dp84.py` (all 256 pads from forced direction states) is uselessly loose (Δv = 304 at every
+  speed), which is why the automaton, not the forced table, is the right abstraction.
+
+`model84.py --dp`: the 30-frame optimum is **341** and
+
+    695 frames: 16301 units vs room 16325 → SHORT
+    696 frames: 16325 units vs room 16325 → OK
+
+so the room-4 leg is 696 frames, exactly the TAS's spend: **L4 closed**.
+
+Machine check: `NesMario/Endgame/L4DP.lean` states the automaton and `dpMax 30 = 341` is proved
+by `decide` (86 s build, kernel reduction, no `native_decide`).  Together with `l4_last_frame`
+in `NesMario/Endgame/Ramp84.lean` this yields 696 frames for the leg.
+
+Caveats: the automaton's fidelity is empirical (30/30 trajectory + single-step checks at
+W16719–W16737 + the 8-pad BFS); the 256-pad BFS is the remaining strengthening, and the entry
+state `(0, 0, md, face)` at 16719 rests on the pipe exit forcing `$57 = $0705 = 0`.
