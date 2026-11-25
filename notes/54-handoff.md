@@ -1,4 +1,10 @@
 # Handoff — state, leads, and where to resume
+> **L7 line closed** (see `59-assembled-bound.md`): the travel bound `routeLowerBoundRamp84` (11,735)
+> and the end-of-level rung `endLevelBound` (530) are now composed into `headline_bound = 12,265`
+> (gap 5,406), with the four pipe hand-offs discharged by `Handoff.handoffFrames_ge` and the
+> end-of-level `DelayToAreaEnd` refund by `EndLevel.flagTaskDelay_ge`. The leads below stay open:
+> L1 (final-room acceleration), L5 (trajectory facts), B2 (level-load reload).
+
 
 Written at user request (m01550) to park the project so work can continue in a separate worktree.
 HEAD = `ff1c170`, working tree clean, `origin/main` up to date. Nothing here is a live instruction: it is a
