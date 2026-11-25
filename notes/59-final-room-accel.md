@@ -469,3 +469,18 @@ That fixes the decomposition the right way round:
 
 That is the closure plan for 278: no new physics, one automaton on the mode sequence, then replay
 the witness if it survives.
+
+### 11.1 The arc automaton does not kill 278 (first run)
+
+`sched_eff` air runs of the TAS (start index, length): `(2,21) (25,13) (39,84) (124,33)
+(196,57) (255,24)` — the room is mostly long arcs, not hops.  Suffix DP from index 21 with a
+`runlen` automaton (a ground frame cannot close an air run shorter than `Lmin`):
+
+| `Lmin` | 1 | 4 | 8 | 10 | 13 | 18 | 21 |
+|---|---|---|---|---|---|---|---|
+| crossing | 278 | 278 | 278 | 278 | 278 | 278 | 279 |
+
+So the one-frame-hop explanation is wrong: 278 survives arcs as long as 18.  The remaining
+constraint is **landing geometry** — an arc must end on a floor at the `x` it reaches — which
+needs the room's metatile map (`notes/47` `RoomInfo`), not just arc lengths.  That is the next
+step, and until it is run, 278 stands as "horizontally feasible, physically unverified".
