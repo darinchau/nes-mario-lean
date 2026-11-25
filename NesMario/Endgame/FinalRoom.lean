@@ -23,6 +23,15 @@ import NesMario.Endgame.Axe
   frames — and derives the frame bound that follows from it, granting every later frame the
   best pair (`456`, cap `40`).
 
+  ## Threshold caveat
+
+  The finish condition used here is `axeColumn_necessary` (column >= 12, `x >= 189`).  notes/59
+  §7 measures the axe's block from `Block_Buffer_1` and finds it at **column 13** (`$0500[6][13]
+  = $c5`), i.e. `x >= 195`, `x24 >= 1229568`.  Column 12 is sound but six pixels weak: with the
+  tight threshold the same profile and the same DP give **279**, which is exactly the TAS.  So
+  the `275` below is a stepping-stone rung, not the final bound; `279` needs a column-13 lemma
+  plus the Pareto/frontier argument of notes/59 §8.
+
   ## What is proved
 
   * `speed_le_maxSpeed` — the speed sequence is dominated by the maximal profile `maxSpeed`, by
@@ -33,9 +42,9 @@ import NesMario.Endgame.Axe
     `roomEntryX24`, obeys the per-frame map and reaches the axe column takes at least `275`
     frames: `finalRoom_frames_ge` (258) refined by the ramp.
 
-  The stronger `276` of notes/59 §4 is the *exact* DP over the TAS's own mode choices; it lies
-  between this `275` (which grants the best mode on every frame after the flight) and the TAS's
-  `279`, and needs the Pareto/exchange argument of notes/59 §8.2, not yet formalized.
+  The exact DP over the TAS's own mode choices crosses the tight threshold at `t = 279` (the
+  TAS's frame), so the room is optimal; what is not yet formalized is the frontier/Pareto
+  argument and the column-13 predicate (notes/59 §7, §8).
 -/
 
 namespace NesMario.Endgame

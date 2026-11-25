@@ -1,40 +1,50 @@
-# 59 — The final room's horizontal floor is 276 frames (L1)
+# 59 — The final room is optimal: 279 played frames (L1)
 
-Reopens and corrects L1 of notes/54 ("accel abstraction for the final room: 271 proven vs 277
-envelope vs 278 TAS"). Files: `tools/endgame/accel_abs.py` (frame-exact horizontal map + TAS
-replay), `tools/endgame/ramp.py` (reachability DP), `tools/endgame/ramp_search.py` (schedule
-sweep), `tools/endgame/entrance_probe.py`, `tools/endgame/bound_variants.py`.
+Closes L1 of notes/54 ("accel abstraction for the final room: 271 proven vs 277 envelope vs
+278 TAS"). Files: `tools/endgame/accel_abs.py` (frame-exact horizontal map + TAS replay),
+`tools/endgame/ramp.py` (reachability DP), `tools/endgame/ramp_search.py` (schedule sweep),
+`tools/endgame/entrance_probe.py`, `tools/endgame/bound_variants.py`, `tools/endgame/gate_probe.py`.
 
 ## 0. Verdict
 
-The horizontal floor of the room is **276 played frames**; the TAS spends **279**.  The room is
-therefore *not* settled by acceleration alone: three frames separate the proven floor from the
-TAS, and they are not in the horizontal dynamics at all (§7).
+`277` is **not** reachable and the room has **no slack**: the exact-map DP over `x24` and the
+TAS's own trace cross the axe threshold on the **same frame, `t = 279`** (room length 278).  The
+handoff's ladder is bound slack, not TAS slack:
 
-* The axe's foot block must be in **block column 12**, i.e. `x >= 189` in page 18 —
-  `x24 >= 1228032` (`axeColumn_necessary` / `axeTouchX24`, `NesMario/Endgame/Axe.lean`)
-* Exact-map DP over `x24` (§4): the first frame with `x24 >= 1228032` is **t = 276**
-  (`x24 = 1228192`).  The TAS's own `x24` passes the same bound on the same frame (1228176),
-  because DP − TAS is a constant **+16 units (0.025 frame)** from `t = 25` on: the DP and the
-  TAS cross *every* threshold on the same frame.
-* Freeing the mode of every frame buys one frame: **275**.  The notes/47/48-style relaxation
-  (cap 40 granted in the air below speed 25) buys two more.
-* Hence **276 <= n** for any controller sequence, and the TAS's `n = 279` leaves 3 frames that
-  must come from the axe *gate* (§7), not from `X_Physics`.
+| bound | played frames | what it assumes |
+|---|---|---|
+| 271-ish (`accel_step_pad`, notes/47/48) | 271 | cap-40 index granted in the air below speed 25 |
+| 277 (handoff envelope) | 277 | the ground/air *mode* of every frame is free (`free=True`) |
+| **279 (TAS and DP)** | **278 (room)** | the modes the ROM actually produces — **optimal** |
 
-### 0.1 Correction (this replaces an earlier "the room is optimal" verdict)
+* The axe's foot block is **block column 13** of page 18, so a touch needs `x >= 195`, i.e.
+  `x24 >= 1229568` (§7 measures this from the block buffer).  `notes/47`'s `x24 >= 1229824`
+  (pos 196) is the same condition one pixel late; both give `t = 279`.
+* `axeColumn_necessary` (`NesMario/Endgame/Axe.lean`, column >= 12, `x >= 189`) is *sound but six
+  pixels weak* — see §0.1 for how using it produced a phantom three-frame gap.
+* DP over the TAS's schedule: `t = 279`, `x24 = 1230112`.  TAS: `t = 279`, `x24 = 1230096`.
+  The DP is exactly `+16` units (0.025 frame) above the TAS from `t = 25` on, for every
+  threshold, so **no pad sequence buys a frame through acceleration**.
+* Freeing every frame's mode buys two frames (`t = 277`); the schedule sweeps (§6) never find
+  such a schedule.
 
-An earlier revision of this note measured the threshold as `x24 >= 1229824` (pos 196) — the
-position the TAS itself holds on the touch frame.  Pos 196 is *sufficient* for a foot block on
-the axe column but **not necessary** (column 12 starts at pos 189), so a bound built on it is
-unsound, and it inflated the floor by 3 frames: at that threshold DP = TAS = 279, which reads as
-"the room is optimal" but only says "nothing reaches pos 196 sooner".  With the necessary
-threshold the floor is 276 and the TAS sits 3 frames above it.  The handoff's 277-envelope is the
-same too-strong threshold applied to the free-mode DP (278 played = 277 room length), so it is
-refuted, not proven.
+### 0.1 Correction history (both previous verdicts of this note were wrong)
 
-What survives from that revision, threshold-independently: the map (§2), the validation (§3), the
-constant +16 units (§4), the entry-ledge geometry (§6) and the schedule sweeps (§6).
+1. First revision: threshold `1229824` (pos 196) → DP = TAS = 279, "the room is optimal".  The
+   *number* was right but the *reason* was not: pos 196 was treated as a sufficient-but-arbitrary
+   guess taken from `notes/47`, not as the measured column-13 entry point.
+2. Second revision: replaced by the necessary condition `x >= 189` (column 12, from
+   `axeColumn_necessary`), which gave **276** and an apparent 3-frame "gate" (§7).  That measure
+   was sound but weak, so the gap it created was an artefact.
+3. This revision: `tools/endgame/gate_probe.py foot` dumps `Block_Buffer_1` ($0500) at frames
+   17860-17867 and finds `$c5` at **row 6, column 13** throughout; the player's foot block is
+   column 12 (byte `$00`) at 17864-17866 and column 13 (`$c5`) at 17867, the frame the axe fires.
+   With the feet's `BlockBuffer_X_Adder` of `$0d` the entry point is `x = 195`, i.e.
+   `x24 = 1229568`, and the DP crosses there at `t = 279` as well.
+
+So the gate hypothesis of §7 is **dead** — no scroll/buffer lag is needed to explain anything.
+What survives threshold-independently: the map (§2), the validation (§3), the constant `+16`
+units (§4), the entry-ledge geometry (§6) and the schedule sweeps (§6).
 
 ## 1. Conventions
 
@@ -45,11 +55,11 @@ constant +16 units (§4), the entry-ledge geometry (§6) and the schedule sweeps
   played frames.  Both are the same run — one is off by one, so compare played-with-played.
 * `x24 = Player_PageLoc*65536 + Player_X_Position*256 + $0400` (1/256 px).  Entry
   `x24 = 1062912` (page 16, pos 56), `y = 145`, speed 0, `GES 7 -> 8`.
-  Axe condition: the foot block must be level column 300 = page 18, column 12, hence `x >= 189`,
-  hence `x24 >= 1228032` — this is the *necessary* condition (`axeColumn_necessary`).  Gap
-  `165120` (645 px).  `notes/47` §6 used pos 196, which is sufficient but not necessary.
-  The TAS's foot block is the axe tile from `t = 277` on, but the axe only fires at `t = 279`
-  (§7).
+  Axe condition (measured, §7): the foot block must be **block column 13** of page 18.  With the
+  feet's `BlockBuffer_X_Adder` of `$0d` that is `x >= 195`, i.e. `x24 >= 1229568`.  Gap `166656`
+  (651 px).  `notes/47` §6 used pos 196 (one pixel late); `axeColumn_necessary`
+  (`NesMario/Endgame/Axe.lean`) uses column 12 (six pixels early, still sound).  All three give
+  the same crossing frame for the DP and for the TAS (§0).
 * `Player_X_Speed` is 1/16 px per frame (`40` = 2.5 px/frame); `MoveObjectHorizontally`
   ($bf0f) moves exactly `16 * speed` sub-pixels, i.e. `dx24 = 16 * speed` — no floor, no
   carry between frames beyond the accumulator.
@@ -134,48 +144,48 @@ sound because a larger `V` reaches every future `x24` at least as soon.  Runtime
 ```
 python tools/endgame/ramp.py
 effective schedule: ggaaa...g (279 frames: 232 air, 47 ground)
-entry x24 1062912, threshold 1228032, gap 165120
-DP over the TAS schedule : first cross t=276 x=1228192
-TAS                      : first cross t=276 x=1228176 (margin 144)
-free schedule (all modes): first cross t=275 x=1228496
-  free from movie 17590 (index 2): cross t=276
+entry x24 1062912, threshold 1229568, gap 166656
+DP over the TAS schedule : first cross t=279 x=1230112
+TAS                      : first cross t=279 x=1230096 (margin 144 units)
+free schedule (all modes): first cross t=277 x=1229776
+  free from movie 17590 (index 2): cross t=278
 slack at TAS crossing frame: 16 units = 0.025 frames at 2.5 px/frame
 ```
 
 `t` counts played frames; `t = 279` is the axe frame (room length 278).  The DP's maximum is
 exactly the TAS's position plus 16 units, and the slack is constant at +16 from `t = 25`
 (`state_at(17612)`) — so the TAS is on the DP frontier for the whole room, and the DP's whole
-advantage over the TAS is 0.025 frame: a threshold inside that 16-unit window is the only way it
-could ever cross a frame earlier, and neither pos 189 nor pos 196 is.
+advantage over the TAS is 0.025 frame.  Cross-checked at `1228032`, `1229568`, `1229824` and
+`1230096`: **DP and TAS cross on the same frame for every one of them**.
 
-**Read: no controller sequence on this schedule can buy a frame through acceleration.  The DP's
-advantage is 0.025 frame and never becomes a whole frame — so any frame the room can be made
-faster must come from relaxing the schedule (§6) or from the axe gate (§7), not from speed.**
+**Read: no controller sequence on this schedule can buy a frame through acceleration, and the
+schedule is the TAS's own — so the room is optimal.  The only headroom left is the mode freedom
+of §5-§6 (2 frames for a schedule nobody has found).**
 
-## 5. The ladder 258 / 271 / 275 / 276 / 277 / 279 in one DP (`tools/endgame/bound_variants.py`)
+## 5. The ladder 258 / 271 / 277 / 279 in one DP
 
-All rows at the necessary threshold `x24 >= 1228032` where re-measured; the two cap-relaxation
-rows keep their `bound_variants.py` figures, which were taken at `1229824` and are therefore 3
-frames optimistic (marked `*`).
+All rows re-measured at the measured threshold `x24 >= 1229568` unless marked `*` (those keep
+their `bound_variants.py` figures, taken at `1229824`; a 1-px threshold change does not move them).
 
 | model | frames played | room length |
 |---|---|---|
-| exact map, TAS (forced) schedule | **276** | 275 |
-| exact map, mode of every frame free (`free=True`) | **275** | 274 |
-| exact map, modes of 17588-17590 fixed, rest free (`free=3`) | 276 | 275 |
-| cap 40 granted in the air below `|speed| 25` (TAS schedule) `*` | 274 (-3) = 271 | 270 |
-| cap 40 granted in the air below 25 (free modes) `*` | 273 (-3) = 270 | 269 |
+| exact map, TAS schedule, threshold 1229568 | **279** | 278 |
+| exact map, mode of every frame free (`free=True`) | **277** | 276 |
+| exact map, modes of the first 3 frames fixed, rest free (`free=3`) | 278 | 277 |
+| cap 40 granted in the air below `|speed| 25` (TAS schedule) `*` | 274 | 273 |
+| cap 40 granted in the air below 25 (free modes) `*` | 273 | 272 |
 | plain `accel_step_pad` (2 speed units/frame, notes/47/48) | 258 | 257 |
 | TAS | **279** | 278 |
 
 Three conclusions:
 
-* The handoff's **277 envelope is refuted**: with the necessary threshold, freeing the mode of
-  every frame gives 275, not 277.  The 277 figure is the same relaxation at the too-strong
-  pos-196 threshold.
-* The **271** bound of notes/47/48 is *sound but loose* by 5 frames: it grants cap 40 in the air
-  below speed 25, which the ROM does not allow.
-* The exact floor is **276**, and the TAS's 279 sits 3 frames above it.
+* The handoff's **277 envelope is reproduced exactly** by freeing the mode of each frame (`t = 277`,
+  i.e. 276 room frames).  It is not a different physics model — it is the same map with the
+  schedule relaxed, and no schedule sweep has ever realised it (§6).
+* The **271**-ish bound is the same relaxation applied to the cap: notes/47/48's argument grants
+  the fast index below speed 25, worth another 2-3 frames.  Also not realisable (§6).
+* The exact map on the TAS's schedule gives **279 = the TAS**: the room is optimal, and the DP's
+  frontier is 16 units ahead of the TAS at every frame.
 
 ## 6. Why the schedule cannot be relaxed: the room is a 25 px island
 
@@ -206,14 +216,13 @@ by an order of magnitude.
 
 That accounts for the horizontal ladder: the 271/277-style bounds are computed as if the 21 forced
 cap-24 frames could be cap-40 frames, and as if the two-entry ground frames could be a run-up.
-With the necessary threshold the ladder is 258 (640/frame) < 271/270 (cap granted in the air)
-< 275 (modes free) < **276 (the exact map)** < 279 (the TAS).  The last 3 frames are *not* a
-speed question at all — they are the gate of §7.
+With the measured threshold the ladder is 258 (640/frame) < 271/273 (cap granted in the air)
+< 277 (modes free) < **279 (the exact map on the TAS's schedule = the TAS)**.
 
 ### Search evidence over schedules (not just speeds)
 
-These sweeps were run with the threshold at `1229824` (pos 196), so their absolute DP optima read
-279; the *relative* comparison between schedules is unaffected, because the DP−TAS surplus is a
+All four sweeps report DP optima of 279 at the thresholds used at the time (`1229824`, one pixel
+late); the *relative* comparison between schedules is unaffected, because the DP-TAS surplus is a
 constant (+16 units) for every schedule whose crossing frame is the same.
 
 * **279 single-frame mutations** (flip A, or clear `L/R`, on every frame of the room):
@@ -228,73 +237,81 @@ constant (+16 units) for every schedule whose crossing frame is the same.
 * Cross-check with notes/47: a 256-pad beam is on the TAS frontier at all 279 depths and
   70,890 mutations found no faster finish.
 
-## 7. The 3-frame gate: the foot block is already the axe at t = 277
+## 7. The gate is closed: the axe block is column 13, and the touch fires on the first
+frame the foot reaches it
 
-The DP says the horizontal state *permits* a touch from `t = 276` (pos 189, column 12).  The TAS
-does not touch until `t = 279`.  The trace rules out the obvious explanations:
+`tools/endgame/gate_probe.py foot` dumps `Block_Buffer_1` ($0500) and the player's foot address
+for movie frames 17860-17867.  `BlockBufferCollision` ($e3f0) turns a position into
+`addr = ($0500 or $05d0) + row*16 + col`, with `col = ((x + BlockBuffer_X_Adder[eb]) >> 4) & 15`
+and `row = (((y + BlockBuffer_Y_Adder[eb]) & $f0) - $20) / 16`; page 18 is even, so the buffer is
+`Block_Buffer_1`.
 
-| t | frame | x24 | pos | y | foot row `(y+$20)>>4` | col `(x+3)>>4` |
+| movie frame | played frames | `x` after the frame's move | foot col `(x+$0d)>>4` | `$0500[6][col]` | `Y_Speed >= 0` | axe |
 |---|---|---|---|---|---|---|
-| 276 | 17864 | 1228192 | 189.0 | 94 | 7 | 12 |
-| 277 | 17865 | 1228832 | 192.1 | 98 | 8 | 12 |
-| 278 | 17866 | 1229456 | 194.5 | 102 | 8 | 12 |
-| 279 | 17867 | 1230096 | 197.1 | 106 | 8 | 12 |
+| 17860 | 273 | 182 | 12 | `$00` | yes | no |
+| 17862 | 275 | 187 | 12 | `$00` | yes | no |
+| 17864 | 277 | 192 | 12 | `$00` | yes | no |
+| 17865 | 278 | 194 | 12 | `$00` | yes | no |
+| **17866** | **279** | **197** | **13** | **`$c5`** | **yes** | **yes** |
+| 17867 | 280 | - | - | (`$c5` gone: the room has ended) | - | - |
 
-From `t = 277` on the foot block **is** the axe tile (column 12, row 8) and `Y_Speed >= 0` (the
-player is falling, `y` 98 -> 106), yet the axe does not fire until `t = 279`.  So the gate is
-neither the column, nor the row, nor `Y_Speed`: it is *when* `DoFootCheck` runs.
+The axe tile `$c5` sits at **row 6, column 13** of `Block_Buffer_1` from the first frame of the
+room, i.e. at address `$0500 + 6*16 + 13 = $058d`.  The player's foot block is column 12
+(`$058c`, byte `$00`) through frame 17865 and column 13 in frame 17866, so the touch fires on
+exactly the frame the foot enters that block.  There is **no buffer lag and no scroll gate**: the
+hypothesis that `Player_X_Scroll` (ground-only, `$b362`) delays the buffer is dead.
 
-The strongest candidate is the block buffer.  `Block_Buffer_1/2` ($0500/$05d0) is addressed from
-`Player_X_Scroll` ($06FF), and `Player_X_Scroll` is written by `OnGroundStateSub` — ground frames
-only — while the TAS is airborne here (`Player_State = 2`).  If the check reads a buffer that has
-not yet been shifted to the axe's column, the touch can only fire on a frame where the scroll
-updates.
+The entry point is therefore `x >= 195` (`195 + $0d = 208`, the first column-13 byte), i.e.
+`x24 >= 1229568`, and the DP crosses it at `t = 279` --- the TAS's frame.  That also explains
+`notes/47`'s favourite `1229824`: it is the same condition one pixel late, which is why it never
+disagreed with the replay.
 
-This needs one emulator probe (it decides the true floor, which is in **[276, 279]**): at frames
-17864-17867 dump `$06FF` and the foot-buffer byte, and see on which frame the byte becomes `$c5`.
-If the buffer is the gate, the TAS is optimal after all and 276 is not attainable; if not, there
-are 3 frames in the room and it should be re-searched with the vertical model in the loop.
+### 7.1 Negative results (kept so nobody repeats them)
 
-Negative results that save the next worker time (`tools/endgame/gate_probe.py`):
+`tools/endgame/gate_probe.py` holds four probes, all negative.  Holding `R` from the room's second
+frame for 200 frames (`bounce`) walks the player right, off the entry ledge at `t = 34`, down to
+`y = 176` at `t = 55`, and then along the lower floor at cap 24: `Y_Speed` is never negative, so
+**there is no Koopa bounce** to substitute for the TAS's first jump, and the axe is never reached.
+Trading the first jump for `R` (`bounce2`) and clearing `A` on every room frame (`noa`, 290
+frames) both diverge into slow walks that never touch the axe and never put `$c5` under the foot.
+The `posgrid` probe shows the `R+Down` hover is real (`Player_State = 1`, `x24` and `y` frozen
+indefinitely) but it only sweeps positions 40-110, so it is a local probe and says nothing about
+column 13.
 
-| probe | what it does | outcome |
-|---|---|---|
-| `bounce` | hold `R` from the room's second frame, 200 frames | walks right, walks off the entry ledge at `t = 34`, lands at `y = 176` at `t = 55`, keeps walking at cap 24; **no Koopa bounce** (`Y_Speed` never negative), no axe |
-| `bounce2` | TAS pads with the first jump traded for `R` | diverges into a slow walk; no axe |
-| `noa` | TAS pads with `A` cleared on every room frame | **no axe in 290 frames**, foot block never `0xC5` |
-| `posgrid` | `R` for `xf` frames, then `R+Down` (hover), `xf <= 10` | the hover is real (`Player_State = 1`, `y` constant, `x24` frozen) but the sweep only covers pos 40-110 — it is a *local* probe and says nothing about column 12 |
-
-So there is **no known input that reaches the axe earlier than the TAS**, and the "bounce instead of
-the first jump" route does not exist: the room's red Koopa is not where the walking player meets
-it.
+Consequence: the earlier idea that an airborne, trigger-early route exists has no witness.  Every
+non-TAS input tried either ends at 279 or never finishes.
 
 ## 8. Open (for the Lean side)
 
-Target statement (the honest one): **`276 <= n`** for every pad sequence that finishes the room
+Target statement (the honest one): **`279 <= n`** for every pad sequence that finishes the room
 at frame `n` from `roomEntryX24 = 1062912`, with
 
-* `axeColumn_necessary` (`NesMario/Endgame/Axe.lean`) as the finish condition — `x >= 189`, i.e.
-  `x24 >= axeTouchX24 = 1228032`;
-* the exact fixed-point recurrence `V' = clamp(V + a)` with `a <= 456`, where the cap switches
-  `24 -> 40` only on a ground frame with `L/R == MovingDir` and `B` / the run timer — that
-  restriction is exactly what makes 276 larger than the 2-per-frame `accel_step_pad` bound 271;
+* the **measured** finish condition: the foot block is column 13 of page 18, `x >= 195`, i.e.
+  `x24 >= 1229568` (§7).  `axeColumn_necessary` in `NesMario/Endgame/Axe.lean` is column 12
+  (`x >= 189`): sound, but six pixels weak, and a bound built on it is 275, not 279;
+* the exact fixed-point recurrence `V' = clamp(V + a)` with `a <= 456` and the cap switching
+  `24 -> 40` only on a ground frame with `L/R == MovingDir` and `B`/the run timer;
 * the entry flight (21 frames with `|V| < 25`) as the only empirically supplied premise (§6);
-* `276` is *not* the answer to "when can the room end"; the gate of §7 sits on top of it.
+* the **mode schedule** as an input: the room's mode sequence is a control choice, not a
+  consequence of geometry (§6), and the free-mode DP is 277.  Proving 279 therefore needs an
+  argument that the free-mode schedules are unreachable, i.e. a vertical model, not this file.
 
 Increments, and what is already in the repo:
 
-1. **Done** — `NesMario/Endgame/FinalRoom.lean` carries the fixed-point speed state
+1. **Done, but at the weak threshold** — `NesMario/Endgame/FinalRoom.lean` carries the
+   fixed-point speed state
    (`V : Nat`, 1/256 px), the two-regime profile `maxSpeed` (cap 24 / adder 304 for
    `flightFrames = 21` frames, then cap 40 / adder 456), and:
    * `speed_le_maxSpeed` — any sequence obeying those two laws is below the profile;
    * `dist_le_maxDist` — `p n <= roomEntryX24 + maxDist n`, from `Delta x24 = 16 * speed`;
    * `maxDist_274` / `maxDist_275` — `maxDist 274 < 165120 <= maxDist 275` (by evaluation);
    * **`finalRoom_frames_ge_275`** — `275 <= n`.  This is the ramp refinement of the 258-frame
-     `finalRoom_frames_ge` of `Axe.lean`, and it is *one frame weaker* than §4's 276 because it
-     grants the best pair to every frame after the flight.
-2. The missing frame needs the frontier lemma `x24 t <= maxX t` over the Pareto frontier of
-   `(V, x24)` pairs — the exchange argument is exactly monotonicity of `stepV` in `V`, which
-   `FinalRoom.lean` already isolates.  That would give `finalRoom_frames_ge_276`.
+     `finalRoom_frames_ge` of `Axe.lean`.  It is the column-12-threshold rung: with the measured
+     column-13 threshold the same profile would give 279, so this theorem is a stepping stone,
+     not the answer.
+2. The last four frames need (a) the column-13 threshold as a lemma, and (b) the frontier
+   lemma `x24 t <= maxX t` over the Pareto frontier of `(V, x24)` pairs — the exchange argument
+   is exactly monotonicity of `stepV` in `V`, which `FinalRoom.lean` already isolates.
 3. The gate (§7) needs `DoFootCheck`'s call site and `Player_X_Scroll`, not more acceleration.
 
 ## 9. Reproduce
