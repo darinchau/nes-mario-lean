@@ -27,6 +27,9 @@ handoff's ladder is bound slack, not TAS slack:
   threshold, so **no pad sequence buys a frame through acceleration**.
 * Freeing every frame's mode buys two frames (`t = 277`); the schedule sweeps (§6) never find
   such a schedule.
+* **Proved in Lean** (`NesMario/Endgame/FinalRoom.lean`, `finalRoom_frames_ge_277`): at the measured
+  column-13 threshold, `277 <= n` for every `p spd` satisfying the entry state and the per-frame
+  adder/cap envelope.  The 2 remaining frames are the mode schedule — a *search* result (§9).
 
 ### 0.1 Correction history (both previous verdicts of this note were wrong)
 
@@ -304,8 +307,10 @@ Increments, and what is already in the repo:
    `flightFrames = 21` frames, then cap 40 / adder 456), and:
    * `speed_le_maxSpeed` — any sequence obeying those two laws is below the profile;
    * `dist_le_maxDist` — `p n <= roomEntryX24 + maxDist n`, from `Delta x24 = 16 * speed`;
-   * `maxDist_274` / `maxDist_275` — `maxDist 274 < 165120 <= maxDist 275` (by evaluation);
-   * **`finalRoom_frames_ge_275`** — `275 <= n`.  This is the ramp refinement of the 258-frame
+   * `maxDist_276_tight` / `maxDist_277_tight` — `maxDist 276 < 166656 <= maxDist 277`;
+   * **`finalRoom_frames_ge_277`** — `277 <= n` at the measured column-13 threshold;
+   * `maxDist_274` / `maxDist_275` — the older column-12 rung (`275 <= n`);
+   * `finalRoom_frames_ge_275` is the ramp refinement of the 258-frame
      `finalRoom_frames_ge` of `Axe.lean`.  It is the column-12-threshold rung: with the measured
      column-13 threshold the same profile would give 279, so this theorem is a stepping stone,
      not the answer.
@@ -341,3 +346,46 @@ Each tool replays the TAS to the room once (~40 s) and then works on savestates.
 | `.cache/endgame/ramp_shift.txt` | jump, shift, axe frame, DP optimum |
 | `.cache/endgame/ramp_dp.txt` | the §4 report (schedule, DP/TAS/free crossing, slack per frame) |
 | `.cache/endgame/symbols.json` | 458 `NAME .eq $addr` symbols parsed from `decompiled.html` |
+
+## 9. Exactly what is claimed, and on what assumptions
+
+Short answer to "if we enter the final room in the TAS's state, does it take at least 279 frames
+to finish, no matter what?": **no — what is forced is >= 277.  The 279 is what the best *known*
+input achieves, and "279 is optimal" is an exhaustive-search result over the exact map, not a
+theorem.**
+
+`NesMario/Endgame/FinalRoom.lean` proves, for any `p spd : Nat -> Nat` and any `n`:
+
+```
+(h0)      p 0 = roomEntryX24 = 1062912                    -- TAS entry state
+(hstep)   p (k+1) <= p k + 16 * (spd (k+1) / 256)          -- MoveObjectHorizontally, every frame
+(hs0)     spd 0 = 0                                       -- entered at rest
+(hflight) k < 21      -> spd (k+1) <= min 6144  (spd k + 304)
+(hrun)    21 <= k     -> spd (k+1) <= min 10240 (spd k + 456)
+(hend)    axeTouchCol13 <= p n,   axeTouchCol13 = 1229568 -- axe block, column 13
+=>  277 <= n
+```
+
+| premise | source | what it assumes |
+|---|---|---|
+| `h0` | `state_at(17588)` of the TAS replay | only `x = 1062912` and `speed = 0` are used; `y = 145`, `facing = 1`, `MovingDir = 0`, `RunningSpeed = 0` are properties of that state, and the vertical state is irrelevant to the bound |
+| `hstep` | `MoveObjectHorizontally` (`$bf0f`) | the move is `16 * speed` unconditionally; wall push-back or scroll resets could only *reduce* it |
+| `hs0` | trace | a different entry speed cannot help: the cap is 40, i.e. >= 640 units in one frame buys 2.5 px, not a frame |
+| `hflight` | `X_Physics` index 1 + doubling | the fastest legal pair at `|speed| < 25` is `(304, 24)`; the 21 frames are the entry-ledge geometry (§6) |
+| `hrun` | `X_Physics` index 0 + doubling | the fastest legal pair at `|speed| >= 25` is `(456, 40)` |
+| `hend` | `Block_Buffer_1[6][13] = $c5` (§7) | the touch fires on the first frame the foot block is column 13 with `Y_Speed >= 0`; no buffer lag |
+
+What is *not* proved, and is exactly the 277 -> 279 gap:
+
+* the per-frame laws `hflight`/`hrun` as theorems about `Machine`: they are read off the
+  disassembly and validated frame-by-frame (279/279 replay), not derived formally;
+* that 277 is reachable at all, and that 279 is the best: on a *ground* frame the two halves of
+  the best pair cannot be had together — the doubling needs `facing != MovingDir`, while the cap
+  40 needs `L/R == MovingDir` — so ground frames give `(228, 40)` or `(304/416, 24)`, and the DP
+  over the exact `(mode, facing, MovingDir, RunningSpeed)` state charges exactly the 2 frames
+  the TAS loses.  That DP is exhaustive (Pareto-pruned, all 32 pads/frame) but not formal.
+
+So the precise claim is: **from the TAS's room-entry state, `>= 277` frames is proved; `279` is
+optimal as of exhaustive search over the exact per-frame map; the open question is whether a
+2-frame-better schedule exists that the DP's state abstraction cannot see** (it cannot: the DP is
+exact on the map, and the map is the ROM's).

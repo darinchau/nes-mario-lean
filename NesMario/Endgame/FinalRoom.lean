@@ -44,7 +44,7 @@ import NesMario.Endgame.Axe
 
   The exact DP over the TAS's own mode choices crosses the tight threshold at `t = 279` (the
   TAS's frame), so the room is optimal; what is not yet formalized is the frontier/Pareto
-  argument and the column-13 predicate (notes/59 §7, §8).
+  argument over the mode schedule (notes/59 §8).
 -/
 
 namespace NesMario.Endgame
@@ -146,6 +146,50 @@ theorem dist_le_maxDist (p spd : Nat → Nat) (n : Nat) (h0 : p 0 = roomEntryX24
         _ = roomEntryX24 + sumTo (fun i => 16 * (maxSpeed (i + 1) / 256)) (k + 1) := by
               rw [sumTo]; omega
   exact key n
+
+/-- The axe's foot block is `Block_Buffer_1` row 6 column 13 (notes/59 §7: `$0500[6][13] = $c5`,
+measured with `tools/endgame/gate_probe.py foot`).  The feet's `BlockBuffer_X_Adder` is `$0d`, so
+a touch needs `x >= 195` in page 18, i.e. `x24 >= 1229568 = roomEntryX24 + 166656`. -/
+def axeTouchCol13 : Nat := roomEntryX24 + 166656
+
+theorem axeTouchCol13_eq : axeTouchCol13 = 1229568 := by decide
+
+set_option maxRecDepth 100000 in
+/-- The profile is still short of the column-13 entry point after 276 frames
+(`maxDist 276 = 166336`). -/
+theorem maxDist_276_tight : maxDist 276 < 166656 := by decide
+
+set_option maxRecDepth 100000 in
+/-- ... and covers it after 277 (`maxDist 277 = 166976`). -/
+theorem maxDist_277_tight : 166656 ≤ maxDist 277 := by decide
+
+/-- **The final room takes at least 277 frames to reach the axe's block.**
+
+Same premises as `finalRoom_frames_ge_275`, but with the *measured* finish condition
+(`axeTouchCol13`, the axe's own column 13) instead of the six-pixels-early
+`axeColumn_necessary`.  `277` is exactly the handoff's envelope figure of notes/54, now proved
+rather than relaxed: the profile grants the best `(adder, cap)` pair on every frame, which a real
+trajectory cannot do.  The TAS needs 279 because the pairs it can realise are worse by one frame
+during the flight exit and one frame while the `cap-40` regime is entered from below 25
+(notes/59 §5-§6); that 2-frame gap is what the exact-map DP measures and what is not formalized
+here. -/
+theorem finalRoom_frames_ge_277 (p spd : Nat → Nat) (n : Nat) (h0 : p 0 = roomEntryX24)
+    (hstep : ∀ k, p (k + 1) ≤ p k + 16 * (spd (k + 1) / 256))
+    (hs0 : spd 0 = 0)
+    (hflight : ∀ k, k < flightFrames → spd (k + 1) ≤ Nat.min capFlight (spd k + fricFlight))
+    (hrun : ∀ k, flightFrames ≤ k → spd (k + 1) ≤ Nat.min capRun (spd k + fricRun))
+    (hend : axeTouchCol13 ≤ p n) : 277 ≤ n := by
+  by_cases hn : n ≤ 276
+  · exfalso
+    have hbound := dist_le_maxDist p spd n h0 hstep (speed_le_maxSpeed spd hs0 hflight hrun)
+    have hmono : maxDist n ≤ maxDist 276 := sumTo_le_of_le _ hn
+    have h1 : p n ≤ roomEntryX24 + maxDist 276 :=
+      Nat.le_trans hbound (Nat.add_le_add_left hmono roomEntryX24)
+    have h2 : roomEntryX24 + maxDist 276 < axeTouchCol13 := by
+      show roomEntryX24 + maxDist 276 < roomEntryX24 + 166656
+      exact Nat.add_lt_add_left maxDist_276_tight roomEntryX24
+    exact absurd hend (Nat.not_le_of_lt (Nat.lt_of_le_of_lt h1 h2))
+  · omega
 
 set_option maxRecDepth 100000 in
 /-- After 274 frames the profile is still short of the axe column ... -/
