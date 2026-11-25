@@ -1,7 +1,14 @@
 # 57 — A coarser key (`hist`) and the cost of the fifth frame
 
-Status: `hist` key landed (EXPERIMENTAL). `pad2` re-proved M≤5 and `hist` M≤4 from clean output
-dirs; both frontier tables below are from those clean runs.
+Status: `hist` key landed (EXPERIMENTAL, **endgame-local** — see the correction below and notes/58).
+`pad2` re-proved M≤5 and `hist` M≤4 from clean output dirs; both frontier tables below are from
+those clean runs.
+
+> **Correction (notes/58).** The `hist` fuzz evidence below is all from the last 32 frames. Run
+> movie-wide (`keycheck --mode full`), `hist` diverges in 10/200 pairs at k=6 (first at frame
+> 17545) because engine subroutines 3/4/5/7/8 skip the `$B104` rewrite and `SaveAB $AF67` then copies
+> the stale `$000A` into the kept `$000D`. Use `dir` (`keep32` + drop `$000B/$000C` only) outside the
+> final room: it passes movie-wide at the same depth-2 frontier as `hist`.
 Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sound-pad-echo-key.md`.
 
 ## TL;DR

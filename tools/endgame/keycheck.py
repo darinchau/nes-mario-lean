@@ -27,8 +27,17 @@ What this tool does
     observables ``(OperMode, WorldNumber, x24, GamePauseStatus)``.  The key is
     sound for the horizon tested iff no pair diverges.
 
+``--mode full``  The same differential test, but sampled over the *whole run* (not just the
+    last 32 frames): the movie is replayed once into a grid of checkpoints, each
+    sampled frame is materialised from its grid point, and the perturbed pair is
+    played ``k`` frames forward.  This is what makes the `hist` key (which drops
+    `$000A-$000C`) testable outside the final room: those bytes are live *during*
+    every frame, so the question is whether anything reads them on any path.
+
 Usage
     python tools/endgame/keycheck.py --mode both --k 3 --samples 200 --jobs 4
+    python tools/endgame/keycheck.py --mode full --k 6 --samples 2000 --seed 3 \
+        --lo 200 --hi 17800 --jobs 20
 
 Nothing is written outside `.cache/endgame/keycheck/`.
 """
@@ -95,6 +104,12 @@ PLANS = {
     # keep32 + the derived button bytes $000A/$000B/$000C (pure functions of $06FC)
     'hist': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30),
              (AB, 0), (UD, 0), (LR, 0)],
+    # per-byte attribution: keep32 + exactly one of the three (isolates which is live)
+    'drop_ab': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30), (AB, 0)],
+    'drop_ud': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30), (UD, 0)],
+    'drop_lr': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30), (LR, 0)],
+    # keep32 + both directional copies, keeping $000A/$000D (the sound-looking variant)
+    'dir': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30), (UD, 0), (LR, 0)],
     # ... and $000D too (the *previous* frame's A/B -- expected to be live)
     'hist_prev': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30),
                   (AB, 0), (UD, 0), (LR, 0), (PREV, 0)],
@@ -105,8 +120,15 @@ KEYS = {
     'drop_bitmask': (_mk_key(PLANS['drop_bitmask']), PLANS['drop_bitmask']),
     'hist': (C.masked_key_hist, PLANS['hist']),
     'hist_prev': (_mk_key(PLANS['hist_prev']), PLANS['hist_prev']),
+    'drop_ab': (_mk_key(PLANS['drop_ab']), PLANS['drop_ab']),
+    'drop_ud': (_mk_key(PLANS['drop_ud']), PLANS['drop_ud']),
+    'drop_lr': (_mk_key(PLANS['drop_lr']), PLANS['drop_lr']),
+    'dir': (C.masked_key_dir, PLANS['dir']),
 }
 CHECK = ('legacy', 'keep32', 'hist', 'hist_prev')
+ALL = CHECK + ('drop_ab', 'drop_ud', 'drop_lr', 'dir')
+
+GRID_STEP = 1000          # checkpoint every N frames when materialising arbitrary frames
 
 # ------------------------------- workers ------------------------------------
 W = {}
@@ -116,6 +138,15 @@ def init(lo, hi):
     W['pads'] = C.pads()
     W['emu'] = Emu()
     W['win'] = C.window(lo, hi)
+    return len(W['win'])
+
+
+def init_full(path):
+    """Workers get their own `{frame: state}` dict (savestates are only ~13 KB)."""
+    W['pads'] = C.pads()
+    W['emu'] = Emu()
+    with np.load(path) as z:
+        W['win'] = {int(k): z[k] for k in z.files}
     return len(W['win'])
 
 
@@ -213,22 +244,15 @@ def control(frame=None):
 # ------------------------------- fuzz ---------------------------------------
 
 
-def fuzz(jobs, samples, k, npads, seed0=0):
-    rng = random.Random(seed0)
-    frames = list(range(LO + 1, HI - k + 1))
-    todo = []
-    for name in CHECK:
-        for _ in range(samples):
-            todo.append((name, rng.randrange(1 << 30), rng.choice(frames), k, npads))
-    with mp.Pool(jobs, initializer=init, initargs=(LO, HI)) as pool:
-        res = pool.map(fuzz_task, todo, chunksize=4)
+def _summarize(res, names=None):
+    names = names or CHECK
     summary = {}
-    for name in CHECK:
+    for name in names:
         rs = [r for r in res if r['key'] == name]
         merged = [r for r in rs if r['merged']]
         div = [r for r in merged if r['diverged']]
         summary[name] = dict(tested=len(rs), merged=len(merged), diverged=len(div),
-                             examples=div[:3])
+                             examples=[dict(frame=r['frame'], pads=r['pads']) for r in div[:3]])
         print('%-8s tested=%d merged=%d diverged=%d %s'
               % (name, len(rs), len(merged), len(div),
                  '' if not div else '| first: frame %d pads %s'
@@ -236,23 +260,107 @@ def fuzz(jobs, samples, k, npads, seed0=0):
     return summary
 
 
+def fuzz(jobs, samples, k, npads, seed0=0, names=None):
+    names = names or CHECK
+    rng = random.Random(seed0)
+    frames = list(range(LO + 1, HI - k + 1))
+    todo = []
+    for name in names:
+        for _ in range(samples):
+            todo.append((name, rng.randrange(1 << 30), rng.choice(frames), k, npads))
+    with mp.Pool(jobs, initializer=init, initargs=(LO, HI)) as pool:
+        res = pool.map(fuzz_task, todo, chunksize=4)
+    return _summarize(res, names)
+
+
+# ----------------------------- whole-movie fuzz -------------------------------
+
+
+def grid(hi, step=GRID_STEP, path=None):
+    """`{frame: state}` at multiples of `step`, `0 <= frame <= hi`, cached to npz."""
+    path = path or os.path.join(OUT, 'grid_%d.npz' % step)
+    if os.path.exists(path):
+        with np.load(path) as z:
+            return {int(k): z[k] for k in z.files}, path
+    ps = C.pads()
+    emu = Emu()
+    out = {}
+    for f in range(hi + 1):
+        if f % step == 0:
+            out[f] = emu.save()
+        if f < hi:
+            emu.step(ps[f])
+    os.makedirs(OUT, exist_ok=True)
+    np.savez(path, **{str(f): st for f, st in out.items()})
+    return out, path
+
+
+def state_at(grid_, frame, ps):
+    """Replay from the nearest grid point; same convention as `common.window`."""
+    g = frame - frame % GRID_STEP
+    emu = Emu()
+    emu.load(grid_[g])
+    for i in range(g, frame):
+        emu.step(ps[i])
+    return emu.save()
+
+
+def full(jobs, samples, k, npads, seed0, lo, hi, names=None):
+    names = names or CHECK
+    ps = C.pads()
+    hi = min(hi, len(ps) - k - 2)
+    g, _ = grid(hi)
+    rng = random.Random(seed0)
+    frames = sorted({rng.randrange(lo, hi) for _ in range(samples)})
+    states = {f: state_at(g, f, ps) for f in frames}     # serial, cheap from the grid
+    os.makedirs(OUT, exist_ok=True)
+    spath = os.path.join(OUT, 'full_%d_%d_k%d_s%d.npz' % (lo, hi, k, seed0))
+    np.savez_compressed(spath, **{str(f): st for f, st in states.items()})
+    todo = []
+    for name in names:
+        for _ in range(samples):
+            todo.append((name, rng.randrange(1 << 30), rng.choice(frames), k, npads))
+    with mp.Pool(jobs, initializer=init_full, initargs=(spath,)) as pool:
+        res = pool.map(fuzz_task, todo, chunksize=4)
+    print('sampled %d frames in [%d, %d), k=%d' % (len(frames), lo, hi, k))
+    return _summarize(res, names)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--mode', choices=['control', 'fuzz', 'both'], default='both')
+    ap.add_argument('--mode', choices=['control', 'fuzz', 'full', 'both'], default='both')
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 8) // 2))
     ap.add_argument('--samples', type=int, default=200)
     ap.add_argument('--k', type=int, default=3)
     ap.add_argument('--npads', type=float, default=0.5,
                     help='probability a continuation frame presses anything')
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--lo', type=int, default=200, help='full mode: first frame to sample')
+    ap.add_argument('--hi', type=int, default=17800, help='full mode: last frame to sample')
+    ap.add_argument('--keys', default='',
+                    help='comma list of key names (default: %s); "all" adds the '
+                         'per-byte attribution plans' % ','.join(CHECK))
     a = ap.parse_args()
+    names = [n for n in (a.keys or '').split(',') if n]
+    if not names:
+        names = list(CHECK)
+    elif names == ['all']:
+        names = list(ALL)
+    for n in names:
+        assert n in KEYS, n
     os.makedirs(OUT, exist_ok=True)
     report = {}
     if a.mode in ('control', 'both'):
         report['control'] = control()
     if a.mode in ('fuzz', 'both'):
-        report['fuzz'] = fuzz(a.jobs, a.samples, a.k, a.npads, a.seed)
-    path = os.path.join(OUT, 'keycheck_k%d.json' % a.k)
+        report['fuzz'] = fuzz(a.jobs, a.samples, a.k, a.npads, a.seed, names)
+    if a.mode == 'full':
+        report['full'] = full(a.jobs, a.samples, a.k, a.npads, a.seed, a.lo, a.hi, names)
+    if a.mode == 'full':
+        tag = '%d_%d_k%d_s%d' % (a.lo, a.hi, a.k, a.seed)
+    else:
+        tag = 'k%d_s%d' % (a.k, a.seed)
+    path = os.path.join(OUT, 'keycheck_%s_%s.json' % (a.mode, tag))
     with open(path, 'w') as fh:
         json.dump(report, fh, indent=1)
     print('wrote', os.path.relpath(path, C.ROOT))

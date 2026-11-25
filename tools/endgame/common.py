@@ -126,9 +126,11 @@ EDGE_KEEP = 0x30                    # Start_Button|Select_Button: live edge stat
 # `masked_key_hist` is experimental: keycheck 4-frame fuzz passes, no proof yet.
 AB, UD, LR, PREV = 0x000A, 0x000B, 0x000C, 0x000D
 HIST = (AB, UD, LR)
+DIRS = (UD, LR)                     # directional copies only; `$000A` kept (live early)
 _ECHO_OFF = [N.RAM_OFF + a for a in ECHO]
 _EDGE_OFF = [N.RAM_OFF + EDGE, N.RAM_OFF + EDGE + 1]
 _HIST_OFF = [N.RAM_OFF + a for a in HIST]
+_DIR_OFF = [N.RAM_OFF + a for a in DIRS]
 
 
 def _tb(st):
@@ -140,14 +142,14 @@ def _digest(b):
     return hashlib.blake2b(b, digest_size=16).digest()
 
 
-def _mask(st, edge_keep=EDGE_KEEP, hist=False):
+def _mask(st, edge_keep=EDGE_KEEP, hist=False, dirs=False):
     ba = bytearray(_tb(st))
     for o in _ECHO_OFF:
         ba[o] = 0
     for o in _EDGE_OFF:
         ba[o] &= edge_keep
-    if hist:
-        for o in _HIST_OFF:
+    if hist or dirs:
+        for o in (_HIST_OFF if hist else _DIR_OFF):
             ba[o] = 0
     return bytes(ba)
 
@@ -191,6 +193,19 @@ def masked_key_hist(st):
 def masked_key_legacy(st):
     """Pre-notes/56 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
     return _cached('legacy', st, lambda b: _mask(b, edge_keep=0))
+
+
+def masked_key_dir(st):
+    """`masked_key` plus the *directional* button copies `$000B/$000C` (EXPERIMENTAL).
+
+    Stronger than `masked_key_hist` in one specific way: it keeps `$000A` (and
+    therefore `$000D`, its `SaveAB $AF67` twin), because the full-run fuzz shows
+    `$000A` **is** live outside the final room -- engine subroutines 3/4/5/7/8
+    (pipe, death, end-of-level, entrance) skip the `$B104` rewrite, and `SaveAB`
+    then copies the stale byte into `$000D`, which the key does keep.  `$000B`
+    and `$000C` have no such propagator and pass the full-run fuzz.
+    """
+    return _cached('dir', st, lambda b: _mask(b, dirs=True))
 
 
 def trace(st):
@@ -246,5 +261,6 @@ def key_fingerprint(name):
     without bumping it.
     """
     spec = dict(name=name, echo=list(ECHO), edge=[EDGE, EDGE + 1], keep=EDGE_KEEP,
-                hist=list(HIST) if name == 'hist' else [])
+                hist=list(HIST) if name == 'hist' else [],
+                dirs=list(DIRS) if name == 'dir' else [])
     return hashlib.sha1(repr(sorted(spec.items())).encode()).hexdigest()[:16]
