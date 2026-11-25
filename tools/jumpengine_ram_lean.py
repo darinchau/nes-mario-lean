@@ -22,7 +22,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from jumpengine_tables import INDEX, load_rom, sites, target_at, label_starts, table_length  # noqa: E402
+from jumpengine_tables import (  # noqa: E402
+    INDEX, load_rom, rom_byte, sites, target_at, label_starts, table_length,
+)
 
 ROOT = os.path.join(HERE, '..')
 DEFAULT_OUT = os.path.join(ROOT, 'NesMario', 'Bounds', 'DispatchRam.lean')
@@ -64,6 +66,14 @@ def main():
 
     all_ram_sorted = sorted(all_ram)
     total_ram_slots = sum(len(d['ram_idx']) for d in site_data)
+
+    # Effective page classes: $0800-$1FFF are mirrors of $0000-$07FF.
+    def eff_page(pc):
+        return (pc % 0x800) // 0x100
+
+    page_pcs = {pg: [pc for pc in all_ram_sorted if eff_page(pc) == pg] for pg in range(8)}
+    eff_sorted = sorted({pc % 0x800 for pc in all_ram_sorted})
+    vec = rom_byte(prg, 0xFFFE) | (rom_byte(prg, 0xFFFF) << 8)
 
     out = []
     w = out.append
@@ -150,6 +160,87 @@ def main():
     w('')
     w('theorem allRamPcs_lt : allLt allRamPcs 0x2000 = true := by decide')
     w('')
+    w('/-- Effective page of a RAM address: `$0800-$1FFF` mirror `$0000-$07FF`. -/')
+    w('def effPage (pc : Nat) : Nat := (pc % 0x800) / 0x100')
+    w('')
+    w('/-- The members of a pc list that live on effective page `pg`. -/')
+    w('def pagePcs (l : List Nat) (pg : Nat) : List Nat :=')
+    w('  l.filter (fun x => effPage x == pg)')
+    w('')
+    w('/-- How many of the forbidden successors sit on each effective page.  Page 7 is the band')
+    w('    the NMI clears (so an executed `$00` there is `BRK` -> `$FFF0`, see `romVecFFFE`), and')
+    w('    page 1 is the stack (so a page-1 successor is a *written* byte if the stack word is). -/')
+    w('theorem allRamPcs_page_counts :')
+    w('    (pagePcs allRamPcs 0).length = %d ∧ (pagePcs allRamPcs 1).length = %d ∧'
+      % (len(page_pcs[0]), len(page_pcs[1])))
+    w('    (pagePcs allRamPcs 2).length = %d ∧ (pagePcs allRamPcs 3).length = %d ∧'
+      % (len(page_pcs[2]), len(page_pcs[3])))
+    w('    (pagePcs allRamPcs 4).length = %d ∧ (pagePcs allRamPcs 5).length = %d ∧'
+      % (len(page_pcs[4]), len(page_pcs[5])))
+    w('    (pagePcs allRamPcs 6).length = %d ∧ (pagePcs allRamPcs 7).length = %d := by decide'
+      % (len(page_pcs[6]), len(page_pcs[7])))
+    w('')
+
+    for pg in range(8):
+        xs = page_pcs[pg]
+        w(f'/-- The forbidden successors on effective page {pg} ({len(xs)} addresses). -/')
+        w(f'def allRamPcs_p{pg} : List Nat :=')
+        w('  [')
+        w(fmt_list(xs))
+        w('  ]')
+        w('')
+        w(f'theorem allRamPcs_p{pg}_eq : pagePcs allRamPcs {pg} = allRamPcs_p{pg} := by decide')
+        w('')
+        w(f'theorem allRamPcs_p{pg}_len : allRamPcs_p{pg}.length = {len(xs)} := by decide')
+        w('')
+        w(f'theorem allRamPcs_p{pg}_lt : allLt allRamPcs_p{pg} 0x2000 = true := by decide')
+        w('')
+        lo, hi = 0x100 * pg, 0x100 * pg + 0xFF
+        w(f'/-- Page {pg} band: every member sits in `$%03X-$%03X` modulo the `$0800` mirror. -/'
+          % (lo, hi))
+        w(f'theorem allRamPcs_p{pg}_band :')
+        w(f'    allRamPcs_p{pg}.all (fun x => 0x{lo:03X} ≤ x % 0x800 && x % 0x800 ≤ 0x{hi:03X}) '
+          f'= true :=')
+        w('  by decide')
+        w('')
+
+    w('/-- The eight page lists re-assemble `allRamPcs` exactly (membership form, so proofs can')
+    w('    peel it with `List.mem_append` one page at a time). -/')
+    w('theorem allRamPcs_parts_mem :')
+    w('    ∀ pc ∈ allRamPcs, ' + ' ∨ '.join(f'pc ∈ allRamPcs_p{pg}' for pg in range(8))
+      + ' := by')
+    w('  decide')
+    w('')
+    w('/-- Effective (mirror-collapsed) form of the forbidden set: %d addresses, all `<$800`.'
+      % len(eff_sorted))
+    w('    Every member of `allRamPcs` collapses into this list (`allRamPcs_eff_complete`). -/')
+    w('def allRamPcs_eff : List Nat :=')
+    w('  [')
+    w(fmt_list(eff_sorted))
+    w('  ]')
+    w('')
+    w(f'theorem allRamPcs_eff_len : allRamPcs_eff.length = {len(eff_sorted)} := by decide')
+    w('')
+    w('theorem allRamPcs_eff_lt : allLt allRamPcs_eff 0x800 = true := by decide')
+    w('')
+    w('/-- Every forbidden successor collapses into the effective set. -/')
+    w('theorem allRamPcs_eff_complete :')
+    w('    (allRamPcs.map (fun x => x % 0x800)).all (fun e => allRamPcs_eff.contains e) = true :=')
+    w('  by decide')
+    w('')
+    w('/-- `$FFFE/$FFFF` in `super-mario.nes`: `$F0 $FF`, i.e. `$FFF0`.  That is where `BRK`')
+    w('/-  (opcode `$00`) sends control, and `$FFF0` holds *data* (`19 19 1a 1a 1c 1d ...`), not an')
+    w('    instruction start: a page-7 wild pc that executes a cleared byte leaves RAM into ROM')
+    w('    garbage, so it cannot execute a byte the game wrote. -/')
+    w(f'def romVecFFFE : Nat := 0x{vec:04X}')
+    w('')
+    w('theorem romVecFFFE_rom : inRom romVecFFFE = true := by decide')
+    w('')
+    w('theorem romVecFFFE_not_rampc : romVecFFFE ∉ allRamPcs := by decide')
+    w('')
+    w('/-- `$FFF0` is inside the PRG window (`romVecFFFE_rom`), which is all a W-proof needs for')
+    w('    page 7: the byte executed there lives in ROM, so it is not a written byte. -/')
+    w('theorem romVecFFFE_inRomRom : 0x8000 ≤ romVecFFFE ∧ romVecFFFE ≤ 0xFFFF := by decide')
     w('/-- `allRamPcs` really is the union: every site\'s RAM successors are members. -/')
     for d in site_data:
         site = d['site']
