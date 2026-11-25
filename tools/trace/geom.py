@@ -2,7 +2,8 @@
 
 Facts established from the disassembly (see notes/54 handoff + this note):
   * Block buffer layout: 13 rows x 16 columns, row stride 16, one buffer per screen page:
-    `Block_Buffer_1 = $0500` (page A), `Block_Buffer_2 = $0600` (page B); the row for a sprite
+    `Block_Buffer_1 = $0500` (even page), `Block_Buffer_2 = $05d0` (odd page, NOT $0600 -- see
+    `BlockBufferAddr` at $9bdd); the buffers hold the *filtered metatiles*.  The row for a sprite
     foot at Y_Position y is `(y & $f0) - $20`, i.e. rows live at $0500 + 16*r + col.
   * The buffer is written by `AreaParserCore` ($94d9..) filtered by `BlockBuffLowBounds`
     ($10,$51,$88,$c0): a metatile is stored as-is iff >= bound[(m & $c0) >> 6], else as 0.
@@ -21,7 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from replay import boot, ROM  # noqa: E402
 from fm2 import parse_fm2  # noqa: E402
 
-BUFS = (0x0500, 0x0600)   # Block_Buffer_1 / Block_Buffer_2
+BUFS = (0x0500, 0x05D0)   # Block_Buffer_1 / Block_Buffer_2 (.cache/smb.asm:329-330)
 ROWS, COLS = 13, 16
 XPG, XPOS, YHIGH, YPOS, YMF, XMF = 0x006D, 0x0086, 0x00B5, 0x00CE, 0x0433, 0x0400
 XPAGE, YSCREEN = 0x006D, 0x00B5
@@ -64,7 +65,8 @@ def main():
         return nes[a]
 
     x = (rd(XPG) << 8) | rd(XPOS)
-    y = rd(YHIGH) * 240 + rd(YPOS)
+    ypos = rd(YPOS)                      # screen y, 0..239 (Y_High selects the vertical screen)
+    y = rd(YHIGH) * 240 + ypos
     left, vs = rd(SCREENLEFT), rd(VSCROLL)
     print(f"frame {args.frame} pad={m:02x} ges={rd(GES)} mode={rd(AMODE)} "
           f"state={rd(PSTATE)} vx={rd(PXSPD) - (256 if rd(PXSPD) > 127 else 0)} "
@@ -89,7 +91,7 @@ def main():
             for ox in (0, 15):
                 for oy in (0, 15):
                     col = ((sx0 + ox) >> 4) - bi * 16
-                    row = (y + oy - 32) >> 4
+                    row = (((ypos + oy) & 0xF0) - 0x20) >> 4
                     if row == r and 0 <= col < COLS and sx0 + ox >= 0:
                         mark[col] = 'P'
             print(f'  r{r:02d} y{32 + 16 * r:3d} |{cells}| ' + ''.join(mark))

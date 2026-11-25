@@ -15,7 +15,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from replay import boot, ROM  # noqa: E402
 from fm2 import parse_fm2  # noqa: E402
 
-BLOCK = 0x0500            # Block_Buffer_1, 13*32 tiles
+BLOCK = 0x0500            # Block_Buffer_1, 13 rows x 16 cols of filtered metatiles
+BLOCK2 = 0x05D0           # Block_Buffer_2 (odd screen page), NOT $0600
 META = 0x06A1             # MetatileBuffer, 13*16 metatiles
 XPG, XPOS = 0x006D, 0x0086
 YHIGH, YPOS = 0x00B5, 0x00CE
