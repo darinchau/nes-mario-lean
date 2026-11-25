@@ -144,8 +144,9 @@ slack at TAS crossing frame: 16 units = 0.025 frames at 2.5 px/frame
 
 `t` counts played frames; `t = 279` is the axe frame (room length 278).  The DP's maximum is
 exactly the TAS's position plus 16 units, and the slack is constant at +16 from `t = 25`
-(`state_at(17612)`) — so the TAS is on the DP frontier for the whole room, and **the DP and the
-TAS cross every threshold on the same frame**.
+(`state_at(17612)`) — so the TAS is on the DP frontier for the whole room, and the DP's whole
+advantage over the TAS is 0.025 frame: a threshold inside that 16-unit window is the only way it
+could ever cross a frame earlier, and neither pos 189 nor pos 196 is.
 
 **Read: no controller sequence on this schedule can buy a frame through acceleration.  The DP's
 advantage is 0.025 frame and never becomes a whole frame — so any frame the room can be made
