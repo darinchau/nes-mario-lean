@@ -151,7 +151,7 @@ masked_key._last = (None, None)
 
 
 def masked_key_legacy(st):
-    """Pre-notes/55 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
+    """Pre-notes/56 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
     ba = bytearray(_tb(st))
     for o in _ECHO_OFF + _EDGE_OFF:
         ba[o] = 0
