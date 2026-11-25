@@ -51,13 +51,27 @@ the underground (7056), delay/advance/hold-A pads around the pipe and the door (
 re-anchoring after a prefix change (13 202). All evaluate the true objective (`WorldNumber == 7`).
 Because every probe keeps the TAS's tail, this establishes **local optimality**, not optimality.
 
-## 4. Where a real gain could still be hiding
+## 4. The one window, tested and closed
 
-One window is large enough: the door's 22 frames. It is entirely in the 13-frame crawl, which means the
-gain would come from *contacting the door later and higher* — arriving with the box above the column's top
-instead of descending into it (the TAS arrives at frame 6785 with `Y_Pos = 151`, feet 167, descending at
-`vy = +4`). That is a jump-arc re-timing over frames 6740..6800, i.e. an approach-planning problem, not a
-local pad change. A planner over 2–3 jump arcs is the concrete test.
+The only window large enough was the door's 22 frames, and it was entirely in the 13-frame crawl: a gain
+would need contact later and *higher*, i.e. a box that passes above the column top instead of descending
+into it (the TAS arrives at frame 6785 with `Y_Pos = 151`, feet 167, `vy = +4`). `tools/route/arc42.py`
+tested that as an approach-planning problem: **12,915 runs** over four arc families, zero commits
+(`notes/63`). The geometry explains it:
+
+* the approach corridor has a **ceiling at `Y_Pos = 140` whose right edge is `x ≈ 457`**, and the column
+  face is at `466.75`, so there are **4 frames at 40 px/frame** to descend `140 → 127` (ten px);
+* the best arc arrives **one pixel too high** (`Y = 126` at `x = 466.75`), the contact forces `vx = 0`, and
+  it resolves **upwards onto the column top** (`Y = 112`) — the high corridor, not a pass; the minimum
+  wedge over all runs is **12** against the TAS's **28**, so no clean pass exists in this window;
+* the high corridor is a **dead end**: with one post-window jump it does reach the door early (**6920**
+  against 6995) at 40 px/frame, then runs into a wall at `x ≈ 788` and drops to the terrace at **speed 0**
+  (810 at frame 7005 against the TAS's 888.6).
+
+Two structural facts fell out and are worth keeping: family A (`A` held on the ground) is **dead** — the
+walk caps at 24 and never recovers; and **`B` held in the air truncates the arc at `Y = 140`**, a trap for
+any future arc search. So the door is worth ≤ 22 on paper, ~0 in practice, and the reason is a four-frame
+vertical slot against a one-pixel overshoot — not a phase or a pad choice.
 
 ## 5. Honest limits
 
@@ -72,6 +86,7 @@ local pad change. A planner over 2–3 jump arcs is the concrete test.
 ## 6. Reproduce
 
 ```
+python tools/route/arc42.py --help       # the 12,915-run door arc planner (notes/63)
 python tools/route/recheck55.py          # every number in notes/55 (prints ALL CLAIMS OK)
 python tools/lemtest/runall.py           # Lean model vs cynes, 12673/12673 states
 python tools/lemtest/door.py             # 195/195 door frames matched
@@ -83,7 +98,8 @@ lake build && grep -c sorry NesMario/Bounds/*.lean   # 0
 * **Certified:** 4-2 ≥ 1584; the TAS is within 97 frames; the stay-above and vine route families are worse
   by ≥ 59 and ≥ 267 respectively.
 * **Not certified:** no ≥ 13-frame gain exists. The bound cannot reach the threshold by structural means
-  (29 frames short in the best case), and the probes are local.
+  (29 frames short in the best case), and the probes are local. The one arc-sized window (§4) is now
+  tested and closed too, so the residual risk is diffuse per-frame slack rather than a single missed spot.
 * **Consequence for the objective:** if a ≥ 13-frame gain is found in that window, the 4:54.032 time moves,
   and the negative claim in the forum is wrong for a reason a search can demonstrate but a bound here
   cannot rule out.
