@@ -641,3 +641,34 @@ buffer).  `terrain.py` attempted the buffer route and could not isolate the floo
 room's `Block_Buffer_1` is dominated by the `$62` background tile, and reading the buffer at
 the wrong frame yields scraped status-bar bytes rather than terrain -- the axe tile (`$c5`,
 row 6 col 13) is visible but the floors are not.
+
+## 13. Terrain: two sources, and what they actually are
+
+**Source A, `Block_Buffer_1` ($0500) / `Block_Buffer_2` ($05d0)** -- the array
+`BlockBufferCollision` ($e3f0) reads, i.e. exactly what the player collides with.  It is *streamed*
+by the area parser as the screen scrolls, so **a single dump is stale**: comparing the standing
+frames at `17744..` against a dump taken at `17600` reports "no floor" under terrain that is
+present, because the page moved from 16 to 17 in between.  `tools/endgame/terrain3.py` dumps the
+active buffer **per frame** (279 dumps) and removes the staleness.
+
+**Source B, `MetatileBuffer` ($06a1)** -- the parser's working buffer.  It is **not** the room's
+map: it changes on every frame sampled (`22e6c5dd`, `85c81550`, `6f52c686`, ... at `17834`,
+`17836`, ...) and never equals `Block_Buffer_1`.  It holds the columns being written.  So the
+"room info metatiles" route needs the ROM area data, not this buffer; that is still open.
+
+**Closed-loop check** (this is the equivalence that matters, and it is decidable): with the
+per-frame dumps, the foot cell `cell(x + $0f, y + $24)` is solid on **50 of 53** grounded frames
+and empty on **221 of 226** airborne frames.  The three failures are explained: `17610`/`17611`
+(`y = 141`, not yet `y & $f0` settled), and `17783` (`x = 243`, the column wraps past `col 15`
+into the neighbouring screen's buffer).  So the buffer *does* generate the floor the physics
+obeys -- with an adder pair fitted as `(x += $0f, y += $24)` rather than assumed.
+
+Fitted, not derived: the exact `BlockBuffer_X_Adder`/`Y_Adder` table entries ($e3b0 / $e3cc) and
+the page-parity rule (`(page & 1)` selecting buffer 1 or 2) still need to be read off, which is
+what keeps this from being a proof of the terrain rather than a check of it.
+
+The room's floors are the `$62` and `$89` metatiles (`$62` on rows 11-12 of the entry screen,
+`$89` on row 8 of the last screen); the two `$12..$15` pillar pairs at columns 3-4 and 10-11 are
+the only solid set pieces.  There is no continuous floor: Mario's standing frames are the entry
+settle, the pillar tops and the `$89` floor -- consistent with `vertical.py`'s validated model,
+which needs no terrain at all.
