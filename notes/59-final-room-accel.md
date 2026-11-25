@@ -26,7 +26,8 @@ handoff's ladder is bound slack, not TAS slack:
   The DP is exactly `+16` units (0.025 frame) above the TAS from `t = 25` on, for every
   threshold, so **no pad sequence buys a frame through acceleration**.
 * Freeing every frame's mode buys two frames (`t = 277`); the schedule sweeps (§6) never find
-  such a schedule.
+  such a schedule.  Freeing only the frames after the ramp buys one (`t = 278`, §10) — which is
+  why 279 is *schedule-conditional* and Lean proves 277, not 279.
 * **Proved in Lean** (`NesMario/Endgame/FinalRoom.lean`, `finalRoom_frames_ge_277`): at the measured
   column-13 threshold, `277 <= n` for every `p spd` satisfying the entry state and the per-frame
   adder/cap envelope.  The 2 remaining frames are the mode schedule — a *search* result (§9).
@@ -389,3 +390,29 @@ So the precise claim is: **from the TAS's room-entry state, `>= 277` frames is p
 optimal as of exhaustive search over the exact per-frame map; the open question is whether a
 2-frame-better schedule exists that the DP's state abstraction cannot see** (it cannot: the DP is
 exact on the map, and the map is the ROM's).
+
+## 10. Why 279 cannot be lifted to a theorem (yet)
+
+The 277 of §8 is unconditional given the adder/cap envelope.  279 is **not**: it is exact only
+for the TAS's *mode schedule*.  Three DP runs at the measured threshold `x24 >= 1229568`:
+
+| schedule freedom | crossing |
+|---|---|
+| none (the TAS's schedule) | **279**, `x24 = 1230112` |
+| free from movie 17609 on (index 21) | **278**, `x24 = 1229728` |
+| free everywhere | **277**, `x24 = 1228496` |
+
+So the schedule is worth exactly 1 frame after the ramp and 2 frames in total.  A `>= 279`
+theorem has to rule out the 278 path, and that needs the **vertical** model: the 278 path differs
+from the TAS in *which frames are ground* after 17609, and no horizontal argument can exclude it
+(the horizontal map permits both modes at every frame).
+
+The 278 path most plausibly keeps the player grounded one frame longer at the ledge edge, i.e. it
+needs the off-ledge fall at movie 17613 delayed by one frame.  The ledge geometry is already
+Lean (`NesMario/Endgame/FinalRoom.lean`): ground ends at `standingR_x24 = 1090296`, the ledge
+edge is `standing_ledge_eq` (`x24 + 2784 = 1093080`, page 16, pos 174) and `no_survive_x24 =
+1093376`.  Formalizing that coupling (position at the edge -> first airborne frame -> the cap-24
+window) is the missing rung between 277 and 279.
+
+That is the honest state of the room: **277 proved**, **279 = TAS and DP-optimal for the TAS's
+schedule**, **278 possible in the horizontal abstraction and unproven in the game**.
