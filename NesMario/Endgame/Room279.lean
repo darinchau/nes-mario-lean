@@ -1,4 +1,5 @@
 import NesMario.Endgame.Vertical
+import NesMario.Endgame.FinalRoom
 
 /-!
   `NesMario/Endgame/Room279.lean` -- the **279 rung**: the axe room is optimal at 279 frames.
@@ -88,10 +89,10 @@ theorem finalRoom_frames_ge_279 (p : Nat -> Nat) (n : Nat)
     (hcross : axeTouchCol13 <= p n) : 279 <= n := by
   by_cases hn : n <= 278
   · exfalso
-    have hp := hprof n hn
-    have hb := maxDistY_bound n hn
+    have hp : p n <= roomEntryX24 + maxDistY.getD n 0 := hprof n hn
+    have hb : maxDistY.getD n 0 <= 166544 := maxDistY_bound n hn
     have hg : roomEntryX24 + maxDistY.getD n 0 < axeTouchCol13 := by
-      have h6 := roomGap13_eq
+      unfold axeTouchCol13 roomEntryX24
       omega
     omega
   · omega

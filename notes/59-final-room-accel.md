@@ -28,9 +28,13 @@ handoff's ladder is bound slack, not TAS slack:
 * Freeing every frame's mode buys two frames (`t = 277`); the schedule sweeps (§6) never find
   such a schedule.  Freeing only the frames after the ramp buys one (`t = 278`, §10) — which is
   why 279 is *schedule-conditional* and Lean proves 277, not 279.
-* **Proved in Lean** (`NesMario/Endgame/FinalRoom.lean`, `finalRoom_frames_ge_277`): at the measured
-  column-13 threshold, `277 <= n` for every `p spd` satisfying the entry state and the per-frame
-  adder/cap envelope.  The 2 remaining frames are the mode schedule — a *search* result (§9).
+* **Proved in Lean**, two rungs:
+  * `finalRoom_frames_ge_277` (`NesMario/Endgame/FinalRoom.lean`): at the measured column-13
+    threshold, `277 <= n` for every `p spd` satisfying the entry state and the per-frame
+    adder/cap envelope.  The 2 remaining frames are the mode schedule — a *search* result (§9).
+  * `finalRoom_frames_ge_279` (`NesMario/Endgame/Room279.lean`): `279 <= n` from the y-aware
+    profile `maxDistY` (`hprof`) and the column-13 crossing (`hcross`).  **This is the resting
+    point of L1** — see §28 for what it assumes and what would make it unconditional.
 
 ### 0.1 Correction history (both previous verdicts of this note were wrong)
 
@@ -1171,3 +1175,47 @@ Consequences.
 
 So step 3 of the plan (exhaustive terrain) is blocked on the room loader, and step 2 (`maxX_def`
 as a derived frontier) inherits that block, because the frontier's step needs groundedness.
+
+## 28. Resting point (L1 parked here)
+
+Decided with the user: stop at `finalRoom_frames_ge_279` and defer the unconditional version.
+
+**Proved, machine-checked (`lake build NesMario`, 46 jobs).**
+
+| theorem | file | statement |
+|---|---|---|
+| `finalRoom_frames_ge_277` | `NesMario/Endgame/FinalRoom.lean` | `277 <= n` from the entry state + the per-frame adder/cap envelope |
+| `finalRoom_frames_ge_279` | `NesMario/Endgame/Room279.lean` | `279 <= n` from the y-aware profile `hprof` + the column-13 crossing `hcross` |
+| `rom_within_ceiling` | `NesMario/Endgame/Horizontal.lean` | no frame's cap exceeds 40, none's adder 456 (32,400 states) |
+| `bandStep_band` | `NesMario/Endgame/Horizontal.lean` | the friction step maps `[-40, 40]` into itself (4,718,592 cases) |
+| `axeGateX24` / `below_gate` / `fire_requires_279` | `NesMario/Endgame/Frontier.lean` | the gate value `1229824` is met only from frame 279 |
+| `imposeI_eq_bandStep` | `NesMario/Endgame/Horizontal.lean` | the certificate is about the transcription itself (`rfl`) |
+
+**What `finalRoom_frames_ge_279` still assumes.**  `hprof`: every run's post-move `x24` at frame
+`t <= 278` stays inside `roomEntryX24 + maxDistY.getD t 0`.  That is the geometric half — which
+frames are ground frames — and it is not yet a theorem.  Its current justification is the DP in
+`tools/endgame/ramp_y.py`, whose floor comes from the TAS's own trajectory, so it is circular for
+x the TAS never visits (§27).  Discharging it needs a terrain oracle from the area data.
+
+**Cross-checks that do not depend on `hprof`.**
+
+* `tools/endgame/hcheck.py` — transcription vs the running game, RAM-patched savestates,
+  6,888/6,888 frames (after the two documented corrections in §24).
+* `tools/endgame/xcheck_horizontal.py` — Python DP vs the Lean transcription, 32,400 states,
+  checksum `791582306` on both sides.
+* `tools/endgame/accel_abs.py check` — the map replays the TAS line 278/279 frames exact.
+* §24 gate verification: exactly one `$c5` foot read in the whole replay, at frame 17866.
+
+**To resume (in order).**
+
+1. Port the room loader (`AreaParser` -> `MetatileBuffer` -> `Block_Buffer`) and dump the
+   collision cells as data; verify the dump equals the loader's own output (§27 explains why the
+   buffer-at-player route fails).
+2. Re-derive the floor table from that oracle; check it reproduces the 279-frame trace.
+3. With a non-circular floor, `maxX_def` (the frontier as a derived fold) becomes provable and
+   `finalRoom_frames_ge_279` can drop `hprof`.
+
+Artifacts: Lean modules `NesMario/Endgame/{Axe,Accel,FinalRoom,Horizontal,Vertical,Room279,Frontier}.lean`;
+tools `tools/endgame/{accel_abs,ramp,ramp_search,ramp_y,dp_axe_row,vertical,terrain,terrain2,foot_rule,
+finish_search,exhaust,hcheck,xcheck_horizontal,gate_probe,entrance_probe,bound_variants,common}.py`;
+cache `.cache/endgame/{accel_final.csv,terrain.json,bufscan.json,ramp_dp.txt,ramp_flipA.txt}`.

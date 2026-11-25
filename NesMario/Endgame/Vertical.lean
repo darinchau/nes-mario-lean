@@ -54,14 +54,12 @@ def jumpIndex (xabs : Nat) : Nat :=
 
 theorem jumpIndex_lt_four (xabs : Nat) : jumpIndex xabs < 4 := by
   unfold jumpIndex
-  split <;> split <;> split <;> omega
+  repeat' split
+  all_goals omega
 
-theorem landRule_snap (y : Nat) (vy : Int) (n : Nat) :
-    landRule y vy true n = some (y &&& 0xF0) -> (y &&& 0xF0) &&& 0x0F = 0 := by
-  intro h
-  unfold landRule at h
-  split at h
-  · simp at h; subst h; exact Nat.and_zero _
-  · simp at h
+theorem landRule_snap (y : Nat) : (y &&& 0xF0) &&& 0x0F = 0 := by
+  rw [Nat.and_assoc]
+  rw [show 0xF0 &&& 0x0F = 0 from by decide]
+  exact Nat.and_zero y
 
 end NesMario.Endgame.Vertical
