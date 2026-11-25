@@ -781,3 +781,30 @@ What is still a hypothesis is the *geometry* half of `hprof`: which frames are g
 which are airborne, and therefore which rows of `maxDistY` apply.  §15's ladder (276 in the DP,
 277 in Lean) exists for that reason and does not move: the arithmetic is now discharged, the
 schedule is not.
+
+## 17. The 40 cap is an invariant, not a domain fact
+
+Asked whether the speed bound can be proved rather than tabulated: yes, and it is cheaper than the
+domain check.  `ImposeFriction` clamps the integer part of `speed * 256 + moveforce` on every
+frame it runs, and on the frames it does not run (air with no L/R held, braking from a standstill)
+the value is untouched.  So the band is *preserved* by the step, and the room enters at speed 0.
+
+`NesMario/Endgame/Horizontal.lean` now carries the certificate:
+
+| theorem | statement | size |
+| --- | --- | --- |
+| `bandStep_band` | no friction step takes a speed in `[-40, 40]` outside it | every `(speed byte, moveforce byte)`, the four caps, the six doubled adders, the three branch outcomes -- 4,718,592 cases |
+| `imposeI_eq_bandStep` | the transcription is that function (`rfl`) | -- |
+
+Two things distinguish this from `rom_within_ceiling` (§16): it quantifies over **all** 256 speed
+bytes and all 256 moveforce bytes, not the room's 41x5 domain, so it says nothing about which
+speeds are reachable; and it is **schedule-free** -- the ground/air split and the pad stream do
+not appear, because the clamp does not care how the speed got there.  The induction is the
+trivial part: `speed_0 = 0 ∈ [-40, 40]`, and each frame either clamps into the band or leaves the
+value alone.
+
+**What it does not cover**, stated plainly: a routine *outside* the friction path writing
+`Player_X_Speed`.  In this room the only such writer is the axe handler (`$de1a`, writes 24); the
+springboard writes 0 and cannot fire here.  That is a ROM audit (`notes/59` §12.1), not yet a
+Lean theorem -- it is the third item on the assumption list, and the only one with no machine
+check behind it.
