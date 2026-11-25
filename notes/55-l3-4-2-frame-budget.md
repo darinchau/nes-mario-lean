@@ -92,6 +92,16 @@ frames of pipe approach.
 
 ### What the stall actually is
 
+> **Withdrawn geometry (see `notes/56-l3-4-2-proof-scope.md` §5).** The "solid column at
+> `x 480..511`, `y 144..191`, free above at `y 96..143`" below was read out of the RAM block buffer,
+> which is a *prefetch* window: at movie frame 6860 the buffer calls cells solid that the player walks
+> through at `v = 40`, `state = 0`, with no collision. The decoded ROM stream for area `0x41` has
+> **nothing solid at `x 480..511`** and zero objects with `kind >= 0x10`, and the sprite present at the
+> stall is `Enemy_ID = 0x2e` (`x 448 → 463`, `y 133 → 129`). The mechanism (`ImpedePlayerMove` push at
+> `x += 1`, `X_Speed := 0`, `SideCollisionTimer := $10`, measured over 6785–6842) stands; the *terrain*
+> reading and the "`y 96–143` window" do not. Terrain premises must come from `tools/route/rommap.py`
+> (`decode_area`), never from `$0500`/`$05d0`.
+
 `ImpedePlayerMove $df4b` is the routine that runs on a *horizontal* solid collision. On the stall
 frames the collision bookkeeping is unambiguous:
 
@@ -179,6 +189,17 @@ this trajectory is faster". It does **not** rule out a genuinely different route
 (the jump-over), because such a route needs the *whole* downstream input to be re-derived. The one
 thing the `adv` row does establish: deleting up to 4 frames near 6702 still commits at 7723, so the
 pipe-approach press window is ≥4 frames wide and the leg is not tight at the mouth.
+
+## Do the transitions quantize? No
+
+The 617 forced frames are four counter-driven hand-offs (`ChangeAreaTimer = $30` plus per-frame load
+counters), none of which reads the 21-frame interval timer. Measured by inserting `k` idle frames at
+movie frame `t` and reading the commit frame (`python tools/route/shift42.py --mode delay --start 7173
+--end 7176 --k 1 4 --top 40`): `commit = 7723 + k + (t - 7173)` for all 16 runs — linear in `k`, never
+on the `21m` grid. So a `k`-frame gain inside 4-2 is a `k`-frame gain at the 8-1 warp pipe, and the
+bound may be stated in level frames. The 21-frame quantization lives only in level-end hand-offs and is
+already formalized (`NesMario/Bounds/Timer.lean`). GES never takes the value `1` in `6043..7723`, so no
+vine is on this route. Details: `notes/56-l3-4-2-proof-scope.md` §1.
 
 ## Warp room: the rightward excursion
 
