@@ -1,6 +1,7 @@
 # 57 — A coarser key (`hist`) and the cost of the fifth frame
 
-Status: `hist` key landed (EXPERIMENTAL); M=4 verified on both keys from clean output dirs; M=5 verified with `pad2`.
+Status: `hist` key landed (EXPERIMENTAL). `pad2` re-proved M≤5 and `hist` M≤4 from clean output
+dirs; both frontier tables below are from those clean runs.
 Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sound-pad-echo-key.md`.
 
 ## TL;DR
@@ -44,6 +45,13 @@ Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sou
   Each `M` starts from `root = A - M` (`bfs2.run`), so the same `d` is a *different* level for a
   different `M`: at `d=2` the bases `A-4` and `A-5` give 8 608 and 8 512 for `pad2` (0.99×), which
   is real state difference, not nondeterminism. Compare `|R_d|` only at equal `M`.
+* **The certificate at 5 frames** (`pad2`, clean dir, `.cache/endgame/logs/m5_pad2_verify.log`):
+  `M=5 PROVED` in 1 740 s — depth 3 `2 179 072 → 58 944`, terminal `15 089 664 → 189 632 distinct`,
+  `0 goal`, `x24max = 1 229 456`. So the last **5** frames of the TAS are optimal with no prune and
+  no echo assumption. Frontier growth `|R_d|` = 256, 8 608, 58 944, 189 632 → ×33.6, ×6.85, ×3.22;
+  at the measured 10.3 k exp/s that projects `cost(6) = 65.9 M ≈ 1.8 h` and `cost(7) ≈ 220 M ≈ 6 h`.
+  `hist`'s 0.34× frontier is what moves those walls, with `pad2` re-run at the same `M` as the
+  certificate.
 
   The ratio *shrinks with depth*, which is why this matters for 5+ frames: the frontier is mostly
   pairs of paths that differ only in the pad pressed on the last frame or two.
@@ -152,8 +160,7 @@ python tools/endgame/alphabet.py --samples 8 --jobs 8
 
 ## 6. Pending
 
-* `pad2 --m 5` re-run in a clean dir for the certificate; `hist --m 5` for the wall-clock
-  comparison. M=6 starts at depth 4 (`256·58 944` = 15.1 M) and its terminal (`256·|R_4|`) is the
-  hour-scale step.
+* `hist --m 5` for the wall-clock comparison at equal `jobs` (expect ~0.3× the 1 740 s `pad2`
+  terminal), then `pad2 --m 6`: 65.9 M expansions, ~1.8 h, with the M=5 part caches already warm.
 * `hist` needs either a proof that `$000A-$000C` are recomputed on every path that reads them, or a
   much wider fuzz (outside the final room, all animation states) before it can carry a PROVED label.
