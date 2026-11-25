@@ -1105,3 +1105,18 @@ The Lean statement therefore has to be `fire_at_step t -> 278 <= t` (equivalentl
 `t + 1 >= 279`), not `279 <= t`.  `Frontier.lean`'s `finish_requires_279` uses `getD (t - 1)`,
 which pairs with the room's frame number rather than the step count; the numerals reconcile only
 after this shift, and the shift is the reason the earlier draft read as one frame away.
+
+## 25. The current `finish_requires_279` threshold is the wrong one (equivalence fails)
+
+The reindexing `t = s + 1` is trivial (`omega`), so the two *shapes* are the same statement.  But the
+threshold is not: `Frontier.axeTouchX24 = 1229824` is **above** the value at which the axe actually
+fires (pre-move `x24 = 1229456`, and the fire test needs only `>= 1229184`, §24).  So no fire frame
+ever satisfies `1229824 <= x24 t`, and `finish_requires_279` constrains a threshold nobody crosses --
+it is vacuous exactly where it should bite.  The bound at the fire frame (`maxX.getD 277 = 1229456`)
+also sits above `1229184`, so the pairing has to be `x24 at frame t <= maxX.getD (t - 2)` with
+threshold `1229184`; then index 276 (`1228816 < 1229184`) excludes frame 278 and index 277 admits
+frame 279, which is the claim.
+
+To assemble:  `axeGateX24 := 1229184`,  `below_gate : forall i, i < 277 -> maxX.getD i 0 < axeGateX24`
+(`decide`),  `fire_requires_279 : fire_at t -> 279 <= t`,  and keep the old theorem as the weaker
+statement it is.
