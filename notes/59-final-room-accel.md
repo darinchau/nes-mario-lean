@@ -878,8 +878,20 @@ That window starts on the ground run before the last jump, so it already covers 
 final jump — same takeoff, later takeoff, no jump, different jump index.  None of them start the
 fall any earlier than the TAS's, and the finished state is identical.
 
-**Full room** (`17588 .. 17872`), beam 200: same picture as far as it has run, `delta = +0`
-at every frame, which is expected because the TAS's own line is the widest line in the beam.
+**Full room** (`17588 .. 17872`), beam 200, 279 frames, completed:
+
+| quantity | result |
+|---|---|
+| frames where the beam beat the TAS's `x24` | **2 of 279**, both by `+16` units |
+| where | `t = 25` (frame 17612) and `t = 26` (frame 17613) |
+| earliest touch | **`t = 279`**, frame 17866, pad `$00`, `x24 = 1230096`, `y = 110` |
+
+That `+16` is the same 16 units the DP reported as constant slack, now measured against the
+console rather than a model: a line exists that is 0.06 px ahead at `t = 26`, and the beam then
+stays exactly on the TAS's `x24` for the remaining 253 frames.  The lead is never converted.  So
+the room's played length is 279 for every line in the searched set, and the room has **no frame to
+give** -- the 277/278 readings were artefacts of a map that let a line be faster than the console
+allows.
 
 ### 19.1 What this does and does not establish
 
