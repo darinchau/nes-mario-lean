@@ -137,9 +137,13 @@ M=5: PROVED   [1740s]  depth2 8512 distinct (base A-5), depth3 2179072 succ / 58
                        terminal 15089664 succ / 189632 distinct / 0 goal / x24max=1229456
 ```
 
-The M=5 line was produced twice, from two different output dirs (`m6_pad2_v2.log` at 2021 s under
-heavier load, `m5_pad2_verify.log` at 1740 s): same 189 632 / 0 goal / x24max, so the terminal pass
-is reproducible and the checkpoint caches agree with a from-scratch computation.
+The M<=4 lines were resumed from the checkpoints of the immediately preceding clean `--m 4` run
+(`python tools/endgame/bfs2.py --m 4 --jobs 20 --key pad2`, fresh directory: 5 m 25 s, depth 2 =
+8 608, terminal = 2 203 648 / 58 688 / 0 goal — same numbers), so the only wall-clock figure here
+that measures emulation rather than checkpoint I/O is the 1 740 s M=5 line. The M=5 line was produced
+twice, from two different output dirs (`m6_pad2_v2.log` at 2021 s under heavier load,
+`m5_pad2_verify.log` at 1740 s): same 189 632 / 0 goal / x24max, so the terminal pass is reproducible
+and the checkpoint caches agree with a from-scratch computation.
 
 M=4 is the L4 deliverable: with the corrected key the four-frame negative is a real negative (no
 prune, no ACE assumption, only the key audit). It also *bounds* the next level: the terminal pass
