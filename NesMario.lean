@@ -13,3 +13,4 @@ import NesMario.Bounds.DispatchRam
 import NesMario.Bounds.RamPcRefine
 import NesMario.Bounds.StackPage
 import NesMario.Bounds.StackDiscipline
+import NesMario.Bounds.Hcov

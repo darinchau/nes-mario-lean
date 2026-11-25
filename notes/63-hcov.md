@@ -50,3 +50,17 @@ or unreachable — which is exactly what `W_iff_avoids` consumes.
    predicate over the trace, with `push`/`pop` lemmas reused from `StackDiscipline`.
 3. Pointer dominance: `$06:$07` as a variable (`note 54` §4) with the store-freedom of (3);
    this closes the `$06:$07` route and leaves only the dispatch enumeration.
+
+## Lean status (`NesMario/Bounds/Hcov.lean`, 6 theorems)
+
+* `HCov tr := ∀ pc ∈ tr, inRam pc = true → pc ∈ allRamPcs` (`HCov_iff` definitional).
+* `HCov_filter` — the RAM part of a trace is a sub-list of `allRamPcs`
+  (`subset (tr.filter inRam) allRamPcs = true`), so the enumeration in `DispatchRam.lean` bounds
+  every RAM pc a run can have.
+* `HCov_of_no_ram_pc` — an empty RAM part (the audit's `ram=0`) implies `HCov` vacuously.
+* `W_of_HCov` — `hcov` + avoidance gives `W` (this is `W_of_avoids` in note-63 vocabulary);
+  `W_false_of_HCov_mem` — one member of `allRamPcs` in the trace kills `W`.
+
+Consequence: for the 4:54.032 run, `pc_audit` measured `ram=0`, so `HCov` and `W` hold there with
+no stack argument at all (`HCov_of_no_ram_pc`). `hcov` is load-bearing only for the all-inputs
+statement, where a RAM pc can arrive from the dispatch without the audit ever seeing one.
