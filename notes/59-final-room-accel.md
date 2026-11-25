@@ -605,3 +605,39 @@ deterministic given its start, the DP should be over *macro-actions*: from a gro
 `vertical.vstep` while the horizontal DP runs inside it, and land only where `y` hits a floor
 level.  That removes the free-mode relaxation that produced 278 and is the honest way to settle
 278 vs 279.
+
+### 12.3 The y-aware DP: the schedule slack does not survive the floor
+
+`tools/endgame/ramp_y.py` adds y to the §11 DP.  State is `(V, facing, moving_dir, x24, y, vy,
+mf, dummy, jump-index)`; the horizontal step is `ramp.step_map`, the vertical step is
+`vertical.vstep`, and a frame may run ground rules only when the player is standing on an
+attested floor segment at his own height.  Three modelling points, each one forced by the ROM:
+
+* **Jump frames use air rules.**  `ProcJumping` (`$b4b7`) sets `Player_State = 1` *before*
+  `X_Physics` (`$b51c`), so the jump frame already takes the air index for its cap and adder.
+* **The load frame is not playable.**  `17588` runs under `AutoControlPlayer` (`$b0e6`); the
+  DP forces the TAS's pad there.
+* **`facing`/`moving_dir` must be the DP's own.**  Feeding the trace's values in is an oracle
+  for the doubled friction adder and inflates the reachable position by two frames (276 ->
+  275); the corrected DP reproduces the TAS's own line exactly.
+
+Result, with floors taken from the TAS's grounded frames only (six segments: `y = 144` on
+`1062912..1062928` and `1067520..1067936`, `y = 176` on `1075856..1076496` and
+`1130256..1130896`, `y = 128` on `1152016..1176976` and `1213456..1214736`):
+
+| model | first frame at the axe threshold | x24 after 279 frames |
+| --- | --- | --- |
+| horizontal, TAS schedule (§4) | 276 | 1230112 |
+| horizontal, free schedule (§10) | 277 | 1228496 |
+| **y-aware (this DP)** | **276** | **1230096** |
+| TAS | 276 | 1230096 |
+
+So the y-aware optimum *is* the TAS's line: the `278` schedule of §10 needs the player to be
+airborne where its fresh ground phases are, and the climb that would require is the one
+`five_air_frames_insufficient` rules out (`NesMario/Endgame/Vertical.lean`, 42 jobs, no
+axioms beyond `propext`/`Quot.sound`).  The room is optimal at 279 for this floor model; the
+residual gap to a proof is that the floor is a *model* (attested segments, not the block
+buffer).  `terrain.py` attempted the buffer route and could not isolate the floor there: the
+room's `Block_Buffer_1` is dominated by the `$62` background tile, and reading the buffer at
+the wrong frame yields scraped status-bar bytes rather than terrain -- the axe tile (`$c5`,
+row 6 col 13) is visible but the floors are not.
