@@ -708,32 +708,35 @@ ROM's own 279 frames; the connection model-to-ROM is empirical.**
 
 ## 15. Domain check: the map against the ROM, exhaustively
 
-The physics is a fixed function of the console state, so `ramp.step_map` can be checked at every
-state the room can put the player in, not only along the TAS's trajectory.  `tools/endgame/hcheck.py`
-patches RAM inside a savestate taken at `17750` (inside the 40-frame ground run at `y = 128`), so
-the player stays grounded, then steps one frame and compares the horizontal outputs with the model:
+The physics is a fixed function of console state, so `ramp.step_map` can be checked at *every*
+state the room can put the player in rather than along the TAS's trajectory.  `tools/endgame/hcheck.py`
+patches RAM inside a savestate taken at `17750` (inside the 40-frame ground run at `y = 128`, so the
+player stays grounded), steps one frame, and compares the horizontal outputs:
 
     (Player_X_Speed, Player_X_MoveForce, x24, PlayerFacingDir, Player_MovingDir)
 
-over `speed 0..40`, `mf in {0, 96, 192, 240}`, `facing in {1,2}`, `md in {1,2}` and the seven
-direction pads -- **4592 cases**.
+over `speed 0..40` x `mf in {0, 96, 192, 240}` x `facing in {1,2}` x `md in {0,1,2}` x the seven
+direction pads:
 
-    agree 3936 / 4592        mismatch 656 / 4592        all still grounded
+    base   6888 / 6888 exact
 
-Every mismatch is at `x_abs in {0,1}` with `facing == moving_dir`, and the pattern is one branch:
+**A correction.**  The first run reported 656 mismatches, all at `x_abs in {0,1}` with
+`facing == moving_dir`, and I read them as a branch bug in the `ChkRFast` routing.  They were the
+harness: the savestate carried a non-zero `RunningTimer` (`$0783`) while `step_map` takes no
+`RunningTimer` at all, so the ROM sat on index 0 (adder `$e4`) and the model on index 1 (`$98`).
+Zeroing `$0783` and `PlayerChangeSizeFlag` (`$070b`) made all 656 disappear -- there is no branch
+bug.  The lesson is mechanical: **a comparison harness must zero every RAM input the model does
+not take, or it measures itself.**
 
-| state | ROM | model |
+**Inputs the model deliberately does not take**, run as diagnostics:
+
+| variant | agree | reading |
 | --- | --- | --- |
-| `x_abs = 0`, `lr == md`, no `B`, `RunningTimer = 0` | adder `$e4` = 228 (index 0) | adder `$98` = 152 (index 1) |
+| `RunningSpeed` (`$0703`) = 40 | 2312 / 6888 | ROM takes index 2 (adder 208 in the sub-33 regime); the model cannot, so it under-accelerates |
+| `GES` = 7 | 5 / 6888 | the pad is replaced by `AutoControlPlayer` (`$b0e6`); no comparison is meaningful |
+| water (`area` = 0) | 3912 / 6888 | the model's water caps are wrong; unreachable in room 8-4 |
 
-So the ROM stays on index 0 in the "running" branch and only *descends* to index 1/2 in the
-`ChkRFast` path taken when `Left_Right_Buttons != Player_MovingDir`; `accel_abs.x_physics` sends the
-equal-direction case to `ChkRFast` too when `A_B_Buttons` has no `B` and `RunningTimer` is zero.
-The TAS never exposes this because its `lr == md` frames all carry `B` (`0x41`) or are already at
-`x_abs >= 25`.
-
-Direction of the error: the model applies the **smaller** adder (152 < 228), so `ramp_y.py`
-under-estimates reach on those states.  The DP's maximal path never brakes and never holds a
-sub-33 speed while pressing the direction it is already moving, so the profile is unaffected --
-argued from the DP's own optimum, not yet re-run with the corrected branch.  Either way the
-inequality `hprof` is preserved in the conservative direction.
+Neither gap moves the DP: its best line holds `B`, which sets `RunningTimer` and therefore index 0
+(adder 228, cap 40) -- and index 0 dominates both index 1 and index 2 in adder *and* cap, while
+`RunningSpeed` only ever selects index 2.  So the 276 / 279 figures are unchanged, and the model is
+exact on the finite ground domain that this room uses.

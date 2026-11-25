@@ -66,10 +66,16 @@ def main():
     st0, info = patch()
     print('patched-from state:', {k: (v if isinstance(v, int) else '...') for k, v in info.items()})
     emu = Emu()
-    stats = {'ground': 0, 'mismatch': 0, 'cases': 0, 'nonground': 0}
-    first = []
-    for hi, mf, facing, md, pad in itertools.product(
-            range(0, 41), (0, 96, 192, 240), (1, 2), (1, 2),
+    # `step_map` takes (V, facing, md, mode, pad, ges, area) only: it has no `RunningTimer`
+    # and no `RunningSpeed`, so those are held at 0 for the equivalence run.  The other entries
+    # are diagnostics for the inputs the model does not take, printed with their reading.
+    VARIANTS = [('base', {}, 'g'), ('rspeed40', {'rspeed': 40}, 'g'),
+                ('ges7', {'ges': 7}, 'g'), ('area0', {'area': 0}, 'g')]
+    for name, extra, mode in VARIANTS:
+      stats = {'agree': 0, 'mismatch': 0, 'cases': 0, 'nonground': 0}
+      first = []
+      for hi, mf, facing, md, pad in itertools.product(
+            range(0, 41), (0, 96, 192, 240), (1, 2), (0, 1, 2),
             (0x01, 0x02, 0x03, 0x40, 0x41, 0x42, 0x43)):
         st = bytearray(st0)
         base = N.RAM_OFF
@@ -82,6 +88,11 @@ def main():
         wr(0x33, facing)
         wr(0x45, md)
         wr(0x703, 0)
+        wr(0x783, 0)          # RunningTimer: an input `step_map` does not take
+        wr(0x70B, 0)
+        for k, v in extra.items():
+            wr({'rspeed': 0x703, 'ges': 0x0E, 'area': 0x74E, 'state': 0x1D,
+                'md': 0x45}[k], v)
         wr(0x1D, 0)
         emu.load(np.asarray(st, dtype=np.uint8))
         before = (int(emu.r(0x6D)) * 65536 + int(emu.r(0x86)) * 256 + int(emu.r(0x400)))
@@ -90,14 +101,16 @@ def main():
         spd2, mf2 = int(emu.r(0x57)), int(emu.r(0x705))
         f2, m2, st2 = int(emu.r(0x33)), int(emu.r(0x45)), int(emu.r(0x1D))
         dx = after - before
-        v2, fm2, mm2, s2 = ramp.step_map(((hi << 8) | mf, facing, md), 'g', pad, info['ges'], info['area'])
+        ges = extra.get('ges', info['ges'])
+        area = extra.get('area', info['area'])
+        v2, fm2, mm2, s2 = ramp.step_map(((hi << 8) | mf, facing, md), mode, pad, ges, area)
         stats['cases'] += 1
         if st2 != 0:
             stats['nonground'] += 1
         ok = (spd2 == (v2 >> 8) and mf2 == (v2 & 0xFF) and dx == 16 * s2
               and f2 == fm2 and m2 == mm2)
         if ok:
-            stats['ground'] += 1
+            stats['agree'] += 1
         else:
             stats['mismatch'] += 1
             if len(first) < 25:
@@ -105,9 +118,13 @@ def main():
                                   rom=dict(speed=spd2, mf=mf2, dx=dx, facing=f2, md=m2, state=st2),
                                   model=dict(speed=v2 >> 8, mf=v2 & 0xFF, dx=16 * s2,
                                              facing=fm2, md=mm2)))
-    print(stats)
-    for f in first:
-        print(' ', f)
+      note = {'base': 'model domain: exact',
+              'rspeed40': 'model has no RunningSpeed input -> index 2 unreachable for it',
+              'ges7': 'GES 7 pads are replaced by AutoControlPlayer -> not comparable',
+              'area0': 'water caps are wrong in the model; unreachable in room 8-4'}[name]
+      print(f'{name:9s} {mode} {stats}   {note}')
+      for f in first[:4]:
+        print('   ', f)
 
 
 if __name__ == '__main__':
