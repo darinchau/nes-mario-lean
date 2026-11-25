@@ -1140,3 +1140,34 @@ against a pre-move `x24` and is retracted; the note's arithmetic there was simpl
   with `x24` read as the post-move value.
 
 Build: `lake build NesMario.Endgame.Frontier` green (3 jobs).
+
+## 27. The floor is not in the block buffer (terrain blocker, found 2026-xx)
+
+Dumping both block buffers at several frames of the TAS run (`.cache/endgame/bufscan.json`,
+frames 17700/17740/17780/17800/17830/17866) shows, at the frames where the player is running on
+the room floor (`y = 144`, `Player_State = 0`), that the *only* nonzero metatiles are
+
+* `buf1` row 0 `$62` (all columns) -- `y + $20` in [32, 47],
+* `buf1` row 8 `$89` (all columns) -- `y + $20` in [160, 175], i.e. `y` in [128, 143],
+* `buf2` rows 1-2 and 8-12 `$62` on the columns already parsed.
+
+`y = 144` puts the box bottom at `y + $20 = 176`, which is **row 9 -- all zeros**.  So the cell
+under the player's feet is *not* a solid block-buffer metatile, and the "solid foot cell ⇔
+grounded" premise used by `dp_axe_row.py` / `ramp_y.py` is invalid: `Player_State` is a state the
+game *carries*, cleared by a landing and set again only by a jump or by the fall trigger
+(`$dc8c`), not re-derived from the buffer each frame.
+
+Consequences.
+
+1. `ramp_y.floors()` measures the floor from the *TAS's own* trajectory.  That is sound for
+   counting frames the TAS spends grounded, and unsound for any x the TAS never visits -- exactly
+   the shape of circularity the `hprof` hypothesis was supposed to avoid.
+2. A terrain oracle must therefore come from the area data (`AreaParser` -> `MetatileBuffer` ->
+   `Block_Buffer`), not from the block buffer at the player.  Two attempts at reading the buffer
+   directly (§13) failed for this same reason: the buffer does not contain the floor rows.
+3. The axe observation in §24 survives: at frame 17866 the `$c5` cell *is* read (row 6, col 13)
+   and the tile is removed by the axe handler in the same frame, which is why the post-frame dump
+   shows row 6 = 0.
+
+So step 3 of the plan (exhaustive terrain) is blocked on the room loader, and step 2 (`maxX_def`
+as a derived frontier) inherits that block, because the frontier's step needs groundedness.

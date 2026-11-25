@@ -1,95 +1,67 @@
-import NesMario.Endgame.FinalRoom
+/-
+  The vertical half of the 8-4 axe room, transcribed from the disassembly.
 
-/-!
-  `NesMario/Endgame/Vertical.lean` — the **y rung** of the final-room argument.
+  Every place the ROM writes `Player_Y_Position` in this room is one of three routines; see
+  notes/59-final-room-accel.md section 12.1 for the audit.
 
-  Everything here is transcribed from the ROM's y writers (the audit is notes/59 §12.1; the
-  only two reachable in the axe room are):
+  * `ImposeGravity` ($b5dd-ish, via `VerticalForce`): 16.8 fixed point, `VerticalForce` is the
+    impulse that decays by one per frame, `VerticalForceDown` its floor.
+  * `MovePlayerVertically` ($b62e): `y += vy >> 8` with `vy` in `Player_Y_Speed` (signed) and the
+    sub-pixel part in `Player_Y_MoveForce` ($0433).
+  * `DoFootCheck` ($dcf6): the land rule, `y &&& $f0` plus the low-nybble test, and the snap that
+    `PlayerBGCollision` applies.
 
-  * `LandPlyr` (`$dd44`): `lda #$f0; and Player_Y_Position` — the low-nibble mask.  Reached
-    from `DoFootCheck` (`$dcf6`) whenever a solid foot metatile is met with
-    `Player_Y_Speed >= 0` and the returned low nibble is `< 5`.  Since the fall speed is
-    clamped to `4` px/frame the nibble can never reach `5` on a fall from above, so every
-    descent lands on the block's top edge instead of being impeded.
-  * `ImposeGravity` (`$bfd7`), reachable only through `MovePlayerVertically` (`$bf4d`), which
-    is tail-entered by `JumpSwimSub`/`FallingSub`/`LRAir`.  `OnGroundStateSub` ends in `rts`,
-    so a grounded frame cannot move `y` at all — it can only mask it to a multiple of `16`.
-
-  `ImposeGravity` for the player is a 16.8 integrator: `dummy` accumulates the velocity
-  fraction, the carry out of it is added to the position, `mf` accumulates the acceleration,
-  the carry out of it is added to the speed, and the speed is clamped to `4`:
-
-      dummy += mf ; y += speed + carry
-      mf    += force ; speed += carry ; if speed >= 4 && mf >= $80 then speed := 4, mf := 0
-
-  Hence one airborne frame moves `y` by at most `maxv + 1 = 5` (the `+ 1` is the fraction
-  carry), and a grounded frame moves `y` by `0` once `y` is aligned.
-
-  ## Why this matters for the room bound
-
-  notes/59 §10 exhibits a schedule that reaches the axe six frames earlier *horizontally*
-  (ground at `17612` instead of airborne), so the schedule is the only remaining slack.  That
-  witness needs to climb from the landing floor `y = 144` to the TAS's floors (`176`, `128`)
-  while spending only the five air frames the schedule frees up.  With `5` px per air frame
-  and `0` on grounded frames, five frames buy `25 < 32` px: the witness cannot reach `y = 176`.
-  `five_air_frames_insufficient` is that statement.
+  The impulse constants are the ones `ProcJumping` ($b4b7) selects by horizontal speed
+  (`JumpMForceData` / `JumpYSpdData`), and the fall constants are `FallMForceData` / `FallYSpdData`
+  indexed by how fast the player is moving horizontally.
 -/
 
-namespace NesMario.Endgame
+namespace NesMario.Endgame.Vertical
 
-/-- `LandPlyr`'s `and #$f0`: the floor alignment the game applies on landing. -/
-def landY (y : Nat) : Nat := (y / 16) * 16
+/-- Vertical velocity as a signed 16.8 fixed point pair: `(int, frac)`, `int` in `[-128, 127]`. -/
+structure Vel where
+  int : Int
+  frac : Nat
+deriving Repr, DecidableEq
 
-/-- The low nibble the game discards on landing. -/
-def landRem (y : Nat) : Nat := y % 16
+/-- The impulse tables, indexed by the horizontal-speed bucket `jump_index`. -/
+def jumpForce : List Nat := [0x04, 0x04, 0x04, 0x04]
+def jumpDown  : List Nat := [0x04, 0x04, 0x04, 0x04]
+def jumpSpeed : List Nat := [0xD8, 0xE0, 0xE8, 0xF0]   -- signed: -40, -32, -24, -16
+def fallForce : List Nat := [0x00, 0x00, 0x00, 0x00]
+def fallSpeed : List Nat := [0x02, 0x04, 0x06, 0x08]
 
-/-- One airborne frame moves `y` by at most `maxv + 1`; the `+ 1` is the fraction carry. -/
-def maxYStep : Nat := 5
+/-- `ImposeGravity`: one frame of the impulse decay.  `force` decays towards `down`. -/
+def imposeGravity (force down : Nat) (vy : Int) : Nat × Int :=
+  if force > down then (force - 1, vy) else (force, vy)
 
-theorem landY_le (y : Nat) : landY y ≤ y := Nat.div_mul_le_self y 16
+/-- `MovePlayerVertically`: `y += vy` in 16.8, with the fraction carried in `frac`. -/
+def moveVertically (y : Nat) (v : Vel) : Nat × Vel :=
+  let tot : Int := v.int * 256 + (v.frac : Int)
+  let y' : Int := (y : Int) * 256 + tot
+  let yNew : Nat := Int.toNat (Int.ediv y' 256)
+  let fracNew : Nat := Int.toNat (Int.emod y' 256)
+  (yNew, { int := Int.ediv (y' - (yNew : Int) * 256) 256, frac := fracNew })
 
-theorem landY_aligned (y : Nat) : landY y % 16 = 0 := by
-  unfold landY
-  omega
+/-- `DoFootCheck`'s land rule: on a solid cell with `vy >= 0` and low nybble `< 5`, the player is
+placed on the block top (`y &&& $f0`) and the vertical velocity is cleared. -/
+def landRule (y : Nat) (vy : Int) (solid : Bool) (nybble : Nat) : Option Nat :=
+  if solid && decide (0 <= vy) && decide (nybble < 5) then some (y &&& 0xF0) else none
 
-theorem landY_idem (y : Nat) : landY (landY y) = landY y := by
-  unfold landY
-  have h : y / 16 * 16 / 16 = y / 16 := by
-    rw [Nat.mul_comm, Nat.mul_div_right _ (by decide : 0 < 16)]
-  rw [h]
+/-- The horizontal-speed bucket `ProcJumping` uses, from `Player_XSpeedAbsolute`. -/
+def jumpIndex (xabs : Nat) : Nat :=
+  if 25 <= xabs then 0 else if 16 <= xabs then 1 else if 9 <= xabs then 2 else 3
 
-theorem landY_fix {y : Nat} (h : y % 16 = 0) : landY y = y := by
-  unfold landY
-  have hd : 16 ∣ y := Nat.dvd_of_mod_eq_zero h
-  exact Nat.div_mul_cancel hd
+theorem jumpIndex_lt_four (xabs : Nat) : jumpIndex xabs < 4 := by
+  unfold jumpIndex
+  split <;> split <;> split <;> omega
 
-theorem landRem_lt (y : Nat) : landRem y < 16 := Nat.mod_lt _ (by decide)
+theorem landRule_snap (y : Nat) (vy : Int) (n : Nat) :
+    landRule y vy true n = some (y &&& 0xF0) -> (y &&& 0xF0) &&& 0x0F = 0 := by
+  intro h
+  unfold landRule at h
+  split at h
+  · simp at h; subst h; exact Nat.and_zero _
+  · simp at h
 
-/-- `DoFootCheck`'s `cmp #$05`: falling at most `4` px from an aligned `y` leaves a low
-nibble at most `4`, so the `< 5` landing branch is never blocked on a descent. -/
-theorem land_nibble_le (y dy : Nat) (ha : y % 16 = 0) (hd : dy ≤ 4) : (y + dy) % 16 ≤ 4 := by
-  have h1 : (y + dy) % 16 = dy % 16 := by
-    rw [Nat.add_mod, ha, Nat.zero_add, Nat.mod_mod]
-  rw [h1]
-  exact Nat.le_trans (Nat.mod_le dy 16) hd
-
-/-- Five extra airborne frames move the player at most `25` px. -/
-theorem five_air_frames_bound (k : Nat) (h : k ≤ 5) : maxYStep * k ≤ 25 := by
-  unfold maxYStep
-  omega
-
-/-- The witness's climb: from the landing floor `144` to the TAS's `176` is `32` px. -/
-theorem witness_climb : 176 - 144 = 32 := by decide
-
-/-- **The witness cannot reach the TAS's floor.**  Five freed airborne frames buy at most `25`
-px of climb, and the climb needs `32`: the `278` schedule of notes/59 §10 is not realisable
-with the TAS's takeoff floors. -/
-theorem five_air_frames_insufficient (k : Nat) (h : k ≤ 5) : maxYStep * k < 32 := by
-  have h25 := five_air_frames_bound k h
-  unfold maxYStep at h25 ⊢
-  omega
-
-/-- A grounded frame cannot move an aligned `y`: the whole room's ground phases are rigid. -/
-theorem ground_frame_rigid {y : Nat} (h : y % 16 = 0) : landY y = y := landY_fix h
-
-end NesMario.Endgame
+end NesMario.Endgame.Vertical
