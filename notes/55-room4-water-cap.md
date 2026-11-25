@@ -1,5 +1,10 @@
 # 55 — 8-4 room 4: the water cap is 24, and what a saved frame is actually worth
 
+> **Superseded (bound + cap proof):** see [56-room4-cap-proof.md](56-room4-cap-proof.md).
+> The cap-24 argument here is replaced by an induction over the `$0057` writers, and the room-4
+> floor here (681) was cap-40 arithmetic on `x24` units; the certified floor is **690** frames.
+> The room-transition result (a saved frame propagates 1:1) still stands.
+
 Lead **L2** of [54-handoff.md](54-handoff.md): "room 4 is water, so the cap is 24, not 40; the
 bound becomes 681 (691 with the speed-up at the start) against the TAS's 696 … before searching,
 test whether a frame saved there reaches the axe."  This note answers all three parts, and
