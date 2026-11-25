@@ -49,7 +49,7 @@ MAX_RIGHT = [0x28, 0x18, 0x10, 0x0C]     # index 3 = `$b446`, reachable via GES 
 FRICTION = [0xE4, 0x98, 0xD0]            # 228, 152, 208
 
 ROOM_LO, ROOM_HI = CTRL_17588, AXE_FRAME + 1
-THRESH_X24 = 1229824
+THRESH_X24 = 1228032   # x >= 189 in page 18: `axeColumn_necessary` (NesMario/Endgame/Axe.lean)
 ENTRY_X24 = 1062912
 GAP = THRESH_X24 - ENTRY_X24
 CSV = os.path.join(CACHE, 'endgame', 'accel_final.csv')
