@@ -127,3 +127,29 @@ Consequences:
    `movingdir := facing` (`$b5ba`), which is what makes the next skid a non-skid. The DP is then
    `2 × 24` states per frame, not a sequence in `v`, and `341` should come out of it exactly
    (the pad table's 7680 measured transitions are the evidence; `md` is the missing coordinate).
+
+## 6. The DP, and why it is not closed yet
+
+`tools/endgame/dp84.py` builds the gate table the DP needs by *forcing* the direction bytes and
+measuring all 256 pads (`--build`), then runs the 30-frame DP (`--dp`).
+
+Two corrections to §1 worth recording: `PlayerFacingDir` is **`$33`** and `Player_MovingDir` is
+**`$45`** (`.cache/smb.asm:116,123`), and in the TAS's own ramp `PlayerFacingDir` stays `0` while
+`Player_MovingDir` goes `0 -> 1` at 16720 — the ramp's first two doubled frames are `facing(0) !=
+md(0/1)`, and the singles from 16722 on happen with *identical* `(facing, md)` to the doubled
+frames, so the friction add alone does not explain them (the reset must land after the add, i.e.
+`GetPlayerAnimSpeed` is called later in the frame than `ImposeFriction`).
+
+Measured forced-state table: `Δv = 304` at **every** `s = 0..23`, `152` at `s = 24`. Sound as an
+upper bound over direction states, but useless: the 30-frame DP then allows `480` units (TAS
+`341`) and the floor collapses to the pure cap bound (`16464 ≥ 16325`).
+
+So the DP cannot be closed with the state `(s, md, facing)` *freely quantised*: the pairs that
+double every frame are not reachable, because `facing` is written only by `LRWater` (`$b3aa`) and
+`md` only by `SetMoveDir` (`$b14a`) and the `RunningSpeed` crossing. Closing L4 needs that
+pad-driven automaton (three writers plus the reset), i.e. transitions `(s, f, md, facing, pad)`
+with the ROM's own order of operations — not a measured table with the direction bytes pinned.
+
+Status of L4: **not closed.** Two candidate proofs failed for the same reason (the gate is not a
+function of the speed, and the direction state is not free), and §5's arithmetic is ready for
+either once the automaton is written.
