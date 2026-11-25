@@ -135,7 +135,17 @@ Note these loads are *not* part of the travel legs: the legs start at the spawn 
 
 ## 6. Next steps, ranked
 
-Measured `ges 5` phases (`.cache/trace.csv`, `sftask` = `StarFlagTaskControl`), frames per phase:
+> **Update (`notes/61`):** the three cheap end-of-level candidates listed here were investigated and
+> came back negative — the title/`Start` wait is not forced (`DemoTimer` is never decremented), the
+> castle walk is 1 frame on 8-2 (flagpole→castle is only 64 px in the level data), and `ges 4`
+> occurs once in the whole run. What remains unconditional is already in the bound.
+
+1. **`hK`** — route canonicity; the only hypothesis that can invalidate every number above.
+2. **L5** — promote `hadv`/`hstep` to lemmas about `Step`: the largest remaining travel gap.
+3. **Section-level `secSub` coverage** — `EightFour`'s section distances come from the section
+   starts; a per-section argument would make the `hcover` facts ROM-level.
+
+Measured `ges 5` phases (`sftask` = `StarFlagTaskControl`), frames per phase, for the record:
 
 | level | walk (0) | timer payout (2) | fireworks (3) | `DelayToAreaEnd` (4) | done (5) |
 |---|---|---|---|---|---|
@@ -144,23 +154,6 @@ Measured `ges 5` phases (`.cache/trace.csv`, `sftask` = `StarFlagTaskControl`), 
 | 8-1 | 126 | 201 | 32 | 109 | 2 |
 | 8-2 | 1 | 339 | 32 | 108 | 2 |
 | 8-3 | 112 | 245 | 32 | 117 | 2 |
-
-Phase 3 (flag raise / fireworks) is a constant **32** on all five flagpoles — a cheap candidate
-rung (5 × 32 = 160) once the routine that lifts the `FlagpoleFlagObject` from `$91` to `$72` is
-identified (notes/58 deferred it for exactly this reason). Phase 0 is the `AutoControlPlayer` walk
-to the castle door (`PlayerEndLevel` `$b2ca` forces `#$01` = right, then waits for
-`Player_CollisionBits` d0), a positional leg from the flagpole x to the castle door x; 8-2's
-one-frame walk shows the door bit can already be set when `ges 5` starts (its castle sits next to
-the flagpole), so that rung needs the per-level castle geometry.
-
-1. **`Areachange` walk** — `PlayerEndLevel`'s tail (`ges 5`, castle walk) is still unbounded apart
-   from `endLevelBound`; `AutoControlPlayer` moves the player at 1 px/frame for the walk to the
-   castle door, and the `Areachange` trigger then starts the *next* load. The castle walk length
-   per level is a positional tail (like the `DelayToAreaEnd`/`RaiseFlag` phases of notes/58).
-2. **L5** — promote `hadv`/`hstep` to lemmas about `Step`: the largest remaining travel gap.
-3. **Section-level `secSub` coverage** — `EightFour`'s section distances come from the section
-   starts; a per-section argument would make the `hcover` facts ROM-level.
-4. **`hK`** — route canonicity; the only hypothesis that can invalidate every number above.
 
 ## 7. Reproduction
 
