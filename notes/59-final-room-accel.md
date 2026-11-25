@@ -407,12 +407,30 @@ theorem has to rule out the 278 path, and that needs the **vertical** model: the
 from the TAS in *which frames are ground* after 17609, and no horizontal argument can exclude it
 (the horizontal map permits both modes at every frame).
 
-The 278 path most plausibly keeps the player grounded one frame longer at the ledge edge, i.e. it
-needs the off-ledge fall at movie 17613 delayed by one frame.  The ledge geometry is already
-Lean (`NesMario/Endgame/FinalRoom.lean`): ground ends at `standingR_x24 = 1090296`, the ledge
-edge is `standing_ledge_eq` (`x24 + 2784 = 1093080`, page 16, pos 174) and `no_survive_x24 =
-1093376`.  Formalizing that coupling (position at the edge -> first airborne frame -> the cap-24
-window) is the missing rung between 277 and 279.
+What the 278 schedule actually changes, from the DP's own witness path (47 differing frames):
+
+* it makes **standing frames airborne** (`dp=a` where the TAS has `state=0`, e.g. movies
+  17745-17783 at `y = 128`) — i.e. it jumps from standing floors, which is a legal action and
+  the reason 278 is not a pure artefact;
+* every other difference is a *tie*: at `speed = 40` both modes give `dx24 = 640`, and the cap
+  discards the excess adder, so the mode is free there.
+
+Two checks bound how physical the 278 is:
+
+| constraint added to the DP | crossing |
+|---|---|
+| none (free modes from movie 17609) | 278 |
+| airborne frames (indices 21, 22, 31) pinned to air | 278 |
+| standing frames may not become air | 278 |
+| both of the above | 278 |
+| everything free from the entry frame on | 279 |
+
+So 278 survives every mode constraint I can justify from the trace — it is a *horizontal*
+schedule that only uses legal actions.  It is **not** a method: each such schedule changes the
+vertical timeline (a jump from a standing floor has to land on that same floor with the same
+horizontal rhythm), and the 72 jump-shift and 13 delay sweeps of §6 found no input sequence that
+realises it.  Turning the 278 schedule into a route is a vertical search, not an acceleration
+question.
 
 That is the honest state of the room: **277 proved**, **279 = TAS and DP-optimal for the TAS's
-schedule**, **278 possible in the horizontal abstraction and unproven in the game**.
+schedule**, **278 horizontally feasible (legal modes only) and unrealised in the game**.
