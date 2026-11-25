@@ -696,6 +696,12 @@ def script(args):
             if nes[RAM["GES"]] == 1:
                 print("  ** GES=1 (vine autoclimb) at frame %d, y=%d\n"
                       % (f, nes[RAM["Player_Y_Position"]]))
+            if args.dump_buffer:
+                for spec in str(args.dump_buffer).replace(" ", "").split(","):
+                    if spec and f == int(spec):
+                        print(" == frame %d  x24=%d  page=%d  VineHeight=%d" %
+                              (f, _x24(nes), nes[0x006D], nes[RAM["VineHeight"]]))
+                        _show_buffer(nes)
             if _x24(nes) == 1348:
                 print("  ** x24=1348 at frame %d" % f)
                 break
