@@ -672,3 +672,36 @@ The room's floors are the `$62` and `$89` metatiles (`$62` on rows 11-12 of the 
 the only solid set pieces.  There is no continuous floor: Mario's standing frames are the entry
 settle, the pillar tops and the `$89` floor -- consistent with `vertical.py`'s validated model,
 which needs no terrain at all.
+
+## 14. What is unconditionally true, and what is not
+
+`finalRoom_frames_ge_279` is a **conditional** theorem.  Its statement is
+
+    hprof  : ∀ t, t ≤ 278 → p t ≤ roomEntryX24 + maxDistY.getD t 0
+    hcross : axeTouchCol13 ≤ p n
+    ⊢ 279 ≤ n
+
+so the machine-checked part is: *given* that the player's horizontal position never exceeds the
+computed profile, no run reaches the axe block before frame 279.  What is proved unconditionally
+is the arithmetic — `maxDistY` has 280 entries, `maxDistY.getD 278 0 = 166544 < 166656`, and
+`166656 ≤ maxDistY.getD 279 0 = 167184` — plus the `all`-check `maxDistY_check` that no entry up
+to frame 278 exceeds `166544`.
+
+Everything physical lives inside `hprof`, i.e. still assumed:
+
+1. the entry state `roomEntryX24 = 1062912` with speed 0, facing `1`, moving dir `0`, `y = 144`
+   (taken from the TAS's `state_at(17588)`, so the bound is *given the TAS entry state*);
+2. the horizontal map of §2-§3 (index selection from `x_abs`/`Player_State`, the doubled friction
+   adder when facing differs from the moving direction, the 24/40 caps, `Δx24 = 16 · speed`);
+3. `ramp_y.py`'s DP as the producer of `maxDistY` — the table is checked, the *recurrence* is not;
+4. the vertical model of §12 (`vertical.py`, validated 278/278 frames against the trace) and the
+   attested-floor convention for where standing is allowed;
+5. that the finish condition is the column-13 axe block (`axeTouchCol13`); reaching any weaker
+   condition only takes longer, so this is the strong form.
+
+Making 279 unconditional means deriving (1)-(4) from a `Machine` semantics: `X_Physics` ($b51c),
+`ImposeFriction` ($b5cc), `MoveObjectHorizontally` ($bf0f), `ImposeGravity` ($d5c8) and
+`BlockBufferCollision` ($e3f0) as Lean functions, the profile as an **inductive invariant** over
+the transition relation, and the entry-state lemma from `PlayerRdy` (`$b0d3`).  Until then the
+correct one-line status is: **279 is optimal for the model; the model is validated against the
+ROM's own 279 frames; the connection model-to-ROM is empirical.**
