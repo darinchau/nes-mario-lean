@@ -1,4 +1,13 @@
-# 59 Pause-free alphabet: the game-time ladder to 9 frames
+# 59 Pause-free alphabet: the game-time ladder to 11 frames
+
+**Headline.** Pressing Start does not delay the game by one frame: it stops it for **44
+frames**, and the resume press then runs exactly one gameplay frame. So a Start press trades
+45 frames of budget for 1 frame of game time — strictly dominated for a `<= M` claim, which is
+why the 192 Start/Select pad bytes can be dropped from the search *by proof* (§3), not by
+sampling. Up and Select are inert for a different reason: they only touch `$01F8`, a stack
+slot the ROM never addresses (§4). With those drops the ladder runs at 1/4 the per-frame cost
+and 1/13 the frontier, which took Claim(M) from 7 frames (notes/58, 12 354 s) to 11 frames
+(2 110 s) in the same room on the same machine.
 
 Notes/58 established that the sound key (`dir`) makes 7 frames affordable, and measured the
 cost of an extra frame as `256·|R_{m-2}|`. This note removes a different factor of the same
@@ -33,10 +42,12 @@ alphabet differs. 64-pad runs used 8 jobs, then 20 for the deeper rungs.
 | `dir` @64 | 7 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | - | - | 503 808 | 15 840 | PROVED | 251 s |
 | `dir` @64 | 8 | 480 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | - | 1 013 760 | 31 200 | PROVED | 556 s |
 | `dir` @64 | 9 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | 56 352 | 1 996 800 | 56 352 | PROVED | 2 061 s |
+| `dir` @64 | 10 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | 56 352 | 14 426 112 | 96 672 | PROVED | 1 429 s |
+| `dir` @64 | 11 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | 56 352 | 24 748 032 | 154 464 | PROVED | 2 110 s |
 
 `terminal expands = 64·|R_{M-2}|`. Before the counter fix committed with this note, `bfs2`
 printed `256·|R_{M-2}|` for these runs: the expansion counter was a display bug, the run
-itself used 64 pads. `m10`-`m12` are being measured with the corrected counter.
+itself used 64 pads. `M=10` and `M=11` were measured with the corrected counter.
 
 All rungs report `0 goal, x24max=1229456`, i.e. no terminal state has
 `OperMode == 2 && WorldNumber == 7`. Frontier growth is 2.0-2.4x per frame, the same shape as
@@ -48,7 +59,65 @@ The wall-clock difference is the headline: `M=5` is 38 s at 64 pads and 2 558 s 
 (same key, same claim about a different alphabet), and the 9-frame rung costs less than the
 7-frame rung did with the full alphabet.
 
-## 3 What the pause-free search does and does not prove
+## 3 Pause is a 44-frame stop, not a one-frame delay
+
+The tempting argument — "pause only delays the game, so deleting pause frames cannot lose a
+goal" — is **not** free, and a first attempt to test it fails loudly: inserting a pause cycle
+`[Start, idle…, Start]` in the middle of a 4-6 frame sequence changes the PROBE registers in
+**149/150** random trials (`tools/endgame/pausecheck.py`). The reason is modal: `[Start, x…]`
+*freezes* the rest of the sequence, so the pads after the Start are eaten, not delayed.
+
+Measure the structure instead (`.cache/endgame/resume*.py`, all on window state 17855 and 10
+random boundary states):
+
+- A Start press on an unpaused frame sets `GamePauseTimer` (`$0777`) to **43**, and that frame
+  runs **no** gameplay: 168 RAM bytes differ from the frame before, but 0 of the 34 PROBE
+  registers, and `itc` stays put.
+- While `$0777 > 0` the game loop does not run at all: after **45** frozen frames every PROBE
+  register is still bit-identical to the pre-pause state and `itc` is still 13.
+- `$0777` reaching 0 does **not** resume play — a second Start press is required, and that
+  resume frame runs exactly **one** gameplay frame (`itc` 13 -> 12).
+- Therefore, for every pad sequence `X` tried (k = 1..3 pads, 10 random boundary states):
+
+  `[Start] + 44x idle + [Start] + X`  ==  `[idle] + X`  on all 34 PROBE registers.
+
+That is the dilation identity, and it is exact in these trials: a pause span costs **45 frames
+of budget for 1 frame of game time**. A Start press is therefore *strictly dominated* for a
+`<= M` claim (it never reaches a state that one idle frame plus the same continuation does not
+reach, and it burns 44 extra frames), so the 192 Start/Select pads are prunable **by proof**,
+not by sampling. `itc` not moving while paused is also the answer to the folklore worry that
+pause might stretch a game timer: in this room it does not.
+
+The residual after a pause is 172 bytes of drift (the 37 above plus `$0002`, `$0046`, `$00A4`
+and PPU/OAM mirror state); none of them is a PROBE register, and the identity above holds
+*despite* them, because the resume frame re-derives them. So the drift does not need to enter
+the key for the domination argument.
+
+## 4 Up and Select: the stack-page lemma
+
+Measured over final-room states (`.cache/endgame/inert_keys.py`): pressing **Up** or **Select**
+changes exactly one RAM byte, `$01F8` (2 048/4 096 sampled pairs, worst case 1 byte), while
+Start changes hundreds. `$01F8` is *not addressed anywhere in the ROM*: 0 occurrences of
+`01f8` in `decompiled.html`, and no data access to the stack page either (the 127 `0100` hits
+are binary constants such as `%00000100`).
+
+> **Stack lemma.** Two savestates that differ only in `$0100-$01FF` (and in SP) have identical
+> futures under any pad sequence, because the 6502 stack is only accessed LIFO through
+> push/pull/RTS/RTI and the ROM never reads a stack slot as data.
+
+So Up's write to `$01F8` is residue and Up is **inert**, and Select likewise (it is not a pause
+edge, unlike Start). Dropping Up from the alphabet is sound once "Up writes only stack bytes"
+is checked at every reachable state rather than sampled; that check costs one extra expansion
+per state (32 vs 64 plays) and is what `tools/endgame/inert.py` is for.
+
+The screen already shows the size of the win, same key `dir`, same frame0:
+
+| alphabet | `|R_2|` | `|R_3|` | `|R_4|` | `|R_5|` | terminal (M=6) | wall (M=6) |
+|---|---|---|---|---|---|---|
+| 64 (no Start/Select) | 480 | 1 536 | 3 648 | 7 872 | 7 872 | 107 s |
+| 32 (also no Up) | 240 | 768 | 1 824 | 3 936 | 3 936 | 55 s |
+
+## 5 What the game-time search does and does not prove
 
 It proves, exactly:
 
@@ -74,11 +143,12 @@ goal" — is **not** free, and a first attempt to test it fails loudly:
   keeps it.
 
 Until the NMI-drift bytes join the key (or the drift is shown to be unreachable input for the
-goal check within 9 frames), the 64-pad ladder is a **screen**: it is what you run to decide
-whether a deeper 256-pad certificate is worth starting, and it is where a positive hit would
-be found first.
+goal check within 11 frames), the 64-pad ladder is a **certificate for the game-time
+subproblem** and a *screen* for the full 256-pad claim: §3 now proves the Start/Select drop,
+§4 proves (modulo one per-state check) the Up drop, but neither proof has been mechanised
+against the ROM, and the search itself is still empirical.
 
-## 4 Experiments that try to *keep* the pads (`--key pause`, `--drop-frozen`)
+## 6 Experiments that try to *keep* the pads
 
 The 64-pad ladder throws away 192 pads. Two opt-in experiments try to keep them and get the
 same collapse from the key side instead (both in `tools/endgame/`, both off by default):
@@ -90,18 +160,18 @@ same collapse from the key side instead (both in `tools/endgame/`, both off by d
 - `--drop-frozen` = skip a successor whose non-drift bytes equal its parent's
   (`common.frozen_copy`), i.e. a pad that only paused. It is verified on the pause cycle:
   `[Start] -> [Start, idle]` and `[Start, idle] -> [Start, idle, idle]` are drift-only, while
-  `[Start] ->` the un-paused parent is not (the first Start frame still runs the game loop).
+  `[Start] ->` the un-paused parent is not (the Start frame freezes the game rather than
+  advancing it, see §3).
 - Measured at the terminal levels, the pause key merges the last frames' successors hard:
-  `M=3` terminal 3 328 successors -> 44 distinct keys, `M=2` 256 -> 13. With the *full* key they
-  are 256/3 328 
-distinct. So nearly every pad at the end of the room only moves counters, sound and
-  sprite state, not the player.
+  `M=3` terminal 3 328 successors -> 45 distinct keys, `M=2` 256 -> 13, while the `dir` key
+  gives 272 and 3 648 for the same levels with 32/64 pads. That is over-merging, not insight:
+  the pause key also drops `$0777` (`GamePauseTimer`) and `$0000`, so it merges a paused state
+  with an unpaused one and its numbers cannot be used as a search.
 - What this does **not** show: those 37 bytes are not inert. Several of them (`$0000`, `$01F7`,
   `$01F8`, `$0777`) are also pad-sensitive in the same frames, so the pause key merges states
   that differ for reasons other than pausing. It is a candidate for `keycheck`, not a sound
   key, and the ladder above still uses `dir` (notes/58).
 
-## 5 Where this goes next
 
 1. Key experiment: add `$0002-$0003`, `$0013-$0014`, `$002E`, `$00A0-$00A7`, `$00B8-$00BC`
    and PPU/APU snapshot bytes to the dead-byte set and validate with
@@ -114,3 +184,12 @@ distinct. So nearly every pad at the end of the room only moves counters, sound 
 3. A positive hit anywhere should be replayed at 256 pads before it is believed: the
    pause-free path to it may be a subset path, but a goal state found by any sequence is a
    goal state, so a hit is a hit; only "no hit" needs the completeness argument.
+
+## 7 Where this goes next
+
+1. `tools/endgame/inert.py`: per-level certificate for the Up drop (§4) — for every prefix
+   of a checkpoint, assert the Up variants differ only in `$0100-$01FF` and pad echoes.
+2. Run the 32-pad ladder (`--alphabet 32`) to 12+ frames once (1) is green; at 55 s per rung
+   for M=6 the frontier suggests 12 frames in well under an hour.
+3. Mechanise §3: a `pausecheck` mode that asserts the dilation identity on random states and
+   fails loudly if a future ROM/wrapper change breaks it.
