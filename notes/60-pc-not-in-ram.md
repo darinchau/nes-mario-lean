@@ -85,8 +85,9 @@ emits, per site, the full 128-entry pc list, `sXXXX_ramIdx` (the `A` whose succe
 
 112 theorems, `by decide`, 31 s to build.
 
-**Totals.** 599 of 2304 dispatch slots land in RAM, at **333 distinct addresses** (134 of them in the
-`$0800-$1FFF` mirrors, so 199 distinct effective addresses). By page after mirroring:
+**Totals.** 599 of 2304 dispatch slots land in RAM, at **333 distinct addresses**: 199 below `$0800`
+and 134 in the `$0800-$1FFF` mirrors, i.e. **280 distinct effective addresses**. By page after
+mirroring:
 
 | page | 0 | 1 (stack) | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
@@ -124,7 +125,7 @@ the band are not `{0,1,2}`-band-compatible.
 
 Given `Dispatch.lean` (in-table entries are ROM) and `DispatchRam.lean`, a W-proof reduces to:
 
-> no executed pc is a member of `allRamPcs` (333 addresses, 199 effective), or of the analogous
+> no executed pc is a member of `allRamPcs` (333 addresses, 280 effective), or of the analogous
 > out-of-ROM set for S (`$2000-$7FFF`), or is a stack-derived return address (§5.4).
 
 That is a much better target than "every pc is an instruction start": it is a per-address
