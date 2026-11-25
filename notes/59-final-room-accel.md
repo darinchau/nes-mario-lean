@@ -705,3 +705,35 @@ Making 279 unconditional means deriving (1)-(4) from a `Machine` semantics: `X_P
 the transition relation, and the entry-state lemma from `PlayerRdy` (`$b0d3`).  Until then the
 correct one-line status is: **279 is optimal for the model; the model is validated against the
 ROM's own 279 frames; the connection model-to-ROM is empirical.**
+
+## 15. Domain check: the map against the ROM, exhaustively
+
+The physics is a fixed function of the console state, so `ramp.step_map` can be checked at every
+state the room can put the player in, not only along the TAS's trajectory.  `tools/endgame/hcheck.py`
+patches RAM inside a savestate taken at `17750` (inside the 40-frame ground run at `y = 128`), so
+the player stays grounded, then steps one frame and compares the horizontal outputs with the model:
+
+    (Player_X_Speed, Player_X_MoveForce, x24, PlayerFacingDir, Player_MovingDir)
+
+over `speed 0..40`, `mf in {0, 96, 192, 240}`, `facing in {1,2}`, `md in {1,2}` and the seven
+direction pads -- **4592 cases**.
+
+    agree 3936 / 4592        mismatch 656 / 4592        all still grounded
+
+Every mismatch is at `x_abs in {0,1}` with `facing == moving_dir`, and the pattern is one branch:
+
+| state | ROM | model |
+| --- | --- | --- |
+| `x_abs = 0`, `lr == md`, no `B`, `RunningTimer = 0` | adder `$e4` = 228 (index 0) | adder `$98` = 152 (index 1) |
+
+So the ROM stays on index 0 in the "running" branch and only *descends* to index 1/2 in the
+`ChkRFast` path taken when `Left_Right_Buttons != Player_MovingDir`; `accel_abs.x_physics` sends the
+equal-direction case to `ChkRFast` too when `A_B_Buttons` has no `B` and `RunningTimer` is zero.
+The TAS never exposes this because its `lr == md` frames all carry `B` (`0x41`) or are already at
+`x_abs >= 25`.
+
+Direction of the error: the model applies the **smaller** adder (152 < 228), so `ramp_y.py`
+under-estimates reach on those states.  The DP's maximal path never brakes and never holds a
+sub-33 speed while pressing the direction it is already moving, so the profile is unaffected --
+argued from the DP's own optimum, not yet re-run with the corrected branch.  Either way the
+inequality `hprof` is preserved in the conservative direction.
