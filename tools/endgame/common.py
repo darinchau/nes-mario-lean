@@ -114,24 +114,48 @@ def full_key(st):
 # right after the PPU/APU housekeeping), and nothing else in the state is derived
 # from them (`A_B_Buttons` $000A is recomputed at $B104-$B117 from the fresh
 # value; `PreviousA_B_Buttons` $000D is history and is *not* masked).
-# Masking them lets the BFS merge states that differ only in the raw pad byte
-# they were reached with.  Checked empirically by `tools/endgame/mask_test.py`.
-ECHO = (0x06FC, 0x06FD, 0x074A)     # SavedJoypad1Bits, SavedJoypad2Bits, JoypadBitMask
+ECHO = (0x06FC, 0x06FD)             # SavedJoypad1Bits/2Bits: write-before-read, dead
+EDGE = 0x074A                       # JoypadBitMask (x=1 -> $074B)
+EDGE_KEEP = 0x30                    # Start_Button|Select_Button: live edge state
 _ECHO_OFF = [N.RAM_OFF + a for a in ECHO]
+_EDGE_OFF = [N.RAM_OFF + EDGE, N.RAM_OFF + EDGE + 1]
+
+
+def _tb(st):
+    """Raw savestate bytes, for numpy arrays *and* bytearray/bytes inputs."""
+    return st.tobytes() if hasattr(st, 'tobytes') else bytes(st)
 
 
 def masked_key(st):
-    """Dedupe key ignoring the pad-echo bytes (see `ECHO`)."""
-    b = st.tobytes()
+    """Dedupe key: drop the dead pad echo, keep only the live Start/Select bits.
+
+    `$074A/$074B` is read at exactly one instruction, `$8E81 and #%00110000`,
+    *before* it is conditionally rewritten at `$8E8E`, i.e. it holds the previous
+    frame's Start/Select buttons for edge detection.  Only bits 4-5 can be seen,
+    so the key keeps exactly those two bits and drops the (unobservable) dpad/A/B
+    bits of the old pad.  Zeroing `$074A` entirely (the pre-notes/55 mask)
+    merges states that pause differently.
+    """
+    b = _tb(st)
     if b != masked_key._last[0]:
         ba = bytearray(b)
         for o in _ECHO_OFF:
             ba[o] = 0
+        for o in _EDGE_OFF:
+            ba[o] &= EDGE_KEEP
         masked_key._last = (b, hashlib.blake2b(bytes(ba), digest_size=16).digest())
     return masked_key._last[1]
 
 
 masked_key._last = (None, None)
+
+
+def masked_key_legacy(st):
+    """Pre-notes/55 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
+    ba = bytearray(_tb(st))
+    for o in _ECHO_OFF + _EDGE_OFF:
+        ba[o] = 0
+    return hashlib.blake2b(bytes(ba), digest_size=16).digest()
 
 
 def trace(st):
