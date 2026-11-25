@@ -1120,3 +1120,23 @@ frame 279, which is the claim.
 To assemble:  `axeGateX24 := 1229184`,  `below_gate : forall i, i < 277 -> maxX.getD i 0 < axeGateX24`
 (`decide`),  `fire_requires_279 : fire_at t -> 279 <= t`,  and keep the old theorem as the weaker
 statement it is.
+
+## 26. Correction: SS25 was wrong, and the original threshold was right
+
+The gate reads the **post-move** `x24`, not the pre-move one.  `x_post = (x24 + 16*speed) >> 8`, and
+column 13 needs `x_post >= 196`, i.e. `x24_post >= 18*65536 + 196*256 = 1229824` -- which is exactly
+`Frontier.axeTouchX24`, and exactly the value the fire frame has (1230096).  So
+`finish_requires_279`'s threshold was never vacuous: it is the post-move quantity, and the frontier
+index `t - 1` is the same quantity one frame later.  SS25's "1229184" came from using `196*256`
+against a pre-move `x24` and is retracted; the note's arithmetic there was simply wrong.
+
+`Frontier.lean` now names the quantity and closes the chain:
+
+* `axeGateX24 := 1229824` with `axeGateX24_eq : 18*65536 + 196*256`;
+* `below_gate` / `below_gate'` : every frontier entry below index 278 is `< axeGateX24` (`decide`,
+  278 entries) -- so frame 278 (entry 277 = 1229456) cannot fire;
+* `gate_at_279 : axeGateX24 <= maxX.getD 278 0` -- frame 279 (entry 278 = 1230096) can;
+* `fire_requires_279 : (forall t >= 1, x24 t <= maxX.getD (t-1) 0) -> axeGateX24 <= x24 t -> 279 <= t`,
+  with `x24` read as the post-move value.
+
+Build: `lake build NesMario.Endgame.Frontier` green (3 jobs).
