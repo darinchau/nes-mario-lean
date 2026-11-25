@@ -48,10 +48,9 @@ absent; `notes/56` §2 lists them).
 
 Consequence, stated plainly:
 
-* **Certified:** 4-2 ≥ 1584 frames; the TAS is within 97 frames of optimal, and 100 % of the *avoidable*
-  slack in its 4-2 segment is at the vertical door (the only other sub-cap frames are the 48-frame
-  acceleration ramp, 8 + 5 + 3 + 4 + 6 frames of one-pixel hiccups at `v = 38..39`, i.e. ≈ 2 frames of
-  travel in total).
+* **Certified:** 4-2 ≥ 1584 frames; the TAS is within 97 frames of optimal. The slack is **diffuse**: the
+  door is worth at most 22 of the 63 underground frames (§6), the rest is spread over the acceleration
+  ramp (48 frames of ramp where the bound allows a 20-frame one) and the 26 one-pixel hop frames.
 * **Not certified:** "no 4-2 gain of ≥ 13 frames exists". The 31 118 exhaustive/local probes
   (`notes/55` § searches) found nothing, but they inherit the TAS's tail, so they establish *no small
   local improvement*, not optimality.
@@ -79,3 +78,32 @@ locality. So a 4-2 sub-lower-bound does not have to be conditioned on ACE being 
 is a different objective, not a shortcut on this one. (`tools/route/ace_scope.py` was an attempt to
 replay `SMB_GameEndGlitch_ACE_TAS.bk2` through cynes; it desyncs against the NES ROM for the
 Second-Quest reason above and was removed rather than shipped broken.)
+
+## 6. Round 2 — the door lemma (`notes/61-l3-door-lean.md`, `NesMario/Bounds/Door.lean`)
+
+Proved, axioms `[propext, Quot.sound]`, `lake build` clean:
+
+| theorem | statement | frames |
+| --- | --- | --- |
+| `door_cost_floor` | from `v = 0` to cap speed on any run | **≥ 20** |
+| `crawlMeasured_floor` | the measured 13-px crawl + re-acceleration | **33** |
+| `doorMinLocal_eq` | local door minimum (`decide`) | **33** |
+| `modeA_total` | clip a 76-px column (`76` crawl) + re-accel | **≥ 96** |
+| `modeB_seq` | rise 9 + cross `D = 268` above the lane | **≥ 117** |
+
+Measured reference: the TAS's door region is **55** frames (first blocked frame 6785 → first cap-speed
+frame 6843; the coordinator's earlier table said 6840, the trace says 6843 — 3 frames, reconciled here).
+
+What the lemma buys, in order of strength:
+
+1. **A route family is dead by proof, not by search.** "Get above the lane and stay above it" costs
+   `≥ 117`, i.e. `≥ 59` worse than the TAS's 55. No search is needed to dismiss it.
+2. **The door cannot be free.** Any transit clips the column, and re-acceleration is `≥ 20` frames.
+3. **The door is worth at most 22 frames** (55 − 33), and all of it is in the 13-frame crawl; the 20-frame
+   re-acceleration is proved forced. So a ≥ 13-frame gain is **not excluded** by this bound, but it would
+   have to be a near-total elimination of the crawl — i.e. contact later and higher, not faster recovery.
+4. The leg bound itself stays **1584**: the crawl is only 13 px, so the distance term already covers it.
+
+Honest limit: `door_step` is conditional ("if the push fires then advance ≤ 256 subpx"); the "it fires"
+bridge is the observation plus `PlatformCollisionFlag = 0`, not a proof. `PlayerBGCollision $dc64` is
+still the missing organ.
