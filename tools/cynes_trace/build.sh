@@ -35,3 +35,11 @@ ${CXX:-g++} -O2 -std=c++17 -I"$OUT/src" -o "$OUT/cynes_trace.exe" \
     "$OUT/src/mapper.cpp" "$OUT/src/save_state.cpp"
 
 echo "built $OUT/cynes_trace.exe"
+
+# Whole-run pc audit (`python tools/pc_audit.py`): same patched sources, streaming checker.
+${CXX:-g++} -O2 -std=c++17 -I"$OUT/src" -o "$OUT/pc_audit.exe" \
+    "$ROOT/tools/cynes_trace/pc_audit.cpp" \
+    "$OUT/src/apu.cpp" "$OUT/src/cpu.cpp" "$OUT/src/nes.cpp" "$OUT/src/ppu.cpp" \
+    "$OUT/src/mapper.cpp" "$OUT/src/save_state.cpp"
+
+echo "built $OUT/pc_audit.exe"
