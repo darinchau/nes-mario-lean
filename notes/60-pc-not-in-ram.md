@@ -128,13 +128,28 @@ the band are not `{0,1,2}`-band-compatible.
 
 ### 5.1 The forbidden set is finite and small
 
-Given `Dispatch.lean` (in-table entries are ROM) and `DispatchRam.lean`, a W-proof reduces to:
+**Machine-checked** in `NesMario/Bounds/RamPcRefine.lean` (12 theorems, `propext`/`Quot.sound` only):
+
+| theorem | statement |
+|---|---|
+| `ram_of_mem_allRamPcs` | `pc ∈ allRamPcs → inRam pc = true` (no side conditions) |
+| `W_eq_false_of_mem` | one member of `allRamPcs` in the trace already gives `W tr = false` |
+| `W_iff_avoids` | `W tr = true ↔ ∀ pc ∈ tr, pc ∉ allRamPcs` (given the dispatch-map premise `hcov`) |
+| `W_of_avoids` | the directed form used by the class proofs |
+| `avoid_of_parts` | avoiding `allRamPcs_p0..p7` avoids `allRamPcs` |
+| `page7_in_cleared_band` | `pc ∈ allRamPcs_p7 → $700 ≤ pc % $800 ≤ $7FF` |
+| `page1_in_stack_band` | `pc ∈ allRamPcs_p1 → $100 ≤ pc % $800 ≤ $1FF` |
+| `sC88F_ramPcs_subset` | the narrowest site's four successors, spelled out |
+
+Given `Dispatch.lean` (in-table entries are ROM) and `DispatchRam.lean`, a W-proof therefore reduces to:
 
 > no executed pc is a member of `allRamPcs` (333 addresses, 280 effective), or of the analogous
 > out-of-ROM set for S (`$2000-$7FFF`), or is a stack-derived return address (§5.4).
 
 That is a much better target than "every pc is an instruction start": it is a per-address
-freedom-from-interference statement, and the addresses are known constants.
+freedom-from-interference statement, and the addresses are known constants. The one hypothesis
+`W_iff_avoids` needs is `hcov` — "every RAM pc in the run is a dispatch successor" — i.e. exactly the
+RTS/BRK half of §5.4; without it a non-dispatch RAM pc could violate W while avoiding `allRamPcs`.
 
 ### 5.2 Wild pc into cleared page 7 is a BRK detour, not ACE
 
@@ -206,9 +221,10 @@ US-synced input log; until then the 4:54 TAS is the only clean positive datapoin
 
 ## 7. Next steps (ranked)
 
-1. **W2**: turn `allRamPcs` into an invariant — for each address class in §4 (page 0 variables, page 1
-   stack, page 7) prove "never executed" by the same band style as note 55 §4, starting with the
-   zero-cost classes (page 7 cleared ⇒ BRK, §5.2) and `$C88F`'s four-address set.
+1. **W2 (in progress)**: the reduction is proven (§5.1). What remains per class is the *byte*
+   invariant — page 7 (`$00` ⇒ `BRK` ⇒ `$FFF0`), page 1 (stack contents), page 0 (which variable is
+   live) — plus `hcov` (§5.4). Next concrete targets: `$C88F`'s four addresses (`$00A9`, `$03D0`,
+   `$0747`, `$16B5`) and the page-7 band, which needs no dynamic facts at all.
 2. **JP ROM**: re-run the ACE audit on the revision the `.bk2` was made for (or transcribe the route);
    this is the only way to get a real ACE positive datapoint, and it validates §5.2 empirically.
 3. **RTS integrity** (§5.4): prove the pushed return address is in ROM; fuzz the stack page with pokes
@@ -221,6 +237,7 @@ US-synced input log; until then the 4:54 TAS is the only clean positive datapoin
 | path | what |
 |---|---|
 | `NesMario/Bounds/RamPc.lean` | W/S predicates + 8 arithmetic theorems (§3) |
+| `NesMario/Bounds/RamPcRefine.lean` | the reduction `W ↔ avoids allRamPcs`, page-band invariants, `$C88F` set (12 theorems) |
 | `NesMario/Bounds/DispatchRam.lean` | generated: 18 sites × 128 slots, per-site RAM sets, page classes, `allRamPcs`/`allRamPcs_eff` (152 theorems) |
 | `tools/jumpengine_ram_lean.py` | generator for the above (prints the per-site table in §4) |
 | `tools/pc_audit.py` | movie → streaming W/S audit, resets honoured, `AUDIT_POKE` controls |

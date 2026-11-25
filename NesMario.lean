@@ -9,3 +9,5 @@ import NesMario.Proofs.Reach
 import NesMario.Proofs.NonInterference
 import NesMario.Endgame.Axe
 import NesMario.Proofs.StepCong
+import NesMario.Bounds.DispatchRam
+import NesMario.Bounds.RamPcRefine
