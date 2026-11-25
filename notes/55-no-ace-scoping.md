@@ -15,6 +15,10 @@ movie. What this ROM actually gives you instead is much sharper than the handoff
 Both halves of that sentence are new relative to `notes/54` (which assumed an NMI could race the pointer, and that
 page 7 above `$076F` was inert). §4 shows the page-7 premise is measurably false.
 
+> Follow-up: the weaker runtime obligation **W (`pc` never in RAM)** is developed in
+> `notes/60-pc-not-in-ram.md` — it is what a byte-level ACE argument actually needs (ROM is immutable),
+> and `NesMario/Bounds/{RamPc,DispatchRam}.lean` enumerate the 333 RAM successors of the dispatch.
+
 ## 1. The executive structure (why there is no race)
 
 | fact | evidence |
