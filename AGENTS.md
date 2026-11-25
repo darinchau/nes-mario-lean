@@ -29,5 +29,4 @@ End your answer with a ## Summary section, placed last, with a line (---) above 
 - Decide: Decisions I need to make. Question numbered, then options laid out as (a), (b), ...
 - Risks: Things worth flagging
 - Git: Always. Commits you have made in this step.
-- S3: Things that we have archived this step.
 - Acronyms: Always. Acronyms used.
