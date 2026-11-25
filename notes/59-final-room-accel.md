@@ -484,3 +484,33 @@ So the one-frame-hop explanation is wrong: 278 survives arcs as long as 18.  The
 constraint is **landing geometry** — an arc must end on a floor at the `x` it reaches — which
 needs the room's metatile map (`notes/47` `RoomInfo`), not just arc lengths.  That is the next
 step, and until it is run, 278 stands as "horizontally feasible, physically unverified".
+
+## 12. The vertical model (next rung, spec only)
+
+`y` must be modelled from the ROM, not read off the trace (a trace-driven `y` would make any DP
+result circular).  The routines and state to cover, and the behaviours that must not be
+simplified away:
+
+* **Motion**: `VerticalForce`/`VerticalForceDown` ($070A), `Player_Y_Speed` ($0CF),
+  `Player_Y_MoveForce` ($0401), `Player_Y_Position` ($0CE); `Player_State` 0/1/2 and
+  `FallingSub`/`JumpSwimSub`/`LRAir` (the same dispatch the horizontal map uses).  Per frame
+  `y' = y + vy/256`, `vy' = clamp(vy + g)` with the jump impulse from `ProcJumping`.
+* **Terrain**: the floor/ceiling test is `BlockBufferCollision` ($e3f0) on the *player* buffer
+  (page parity selects `Block_Buffer_1/2`, `$0500`/`$05d0`), with the down/up adders from
+  `BlockBuffer_Y_Adder` — the same table family as the `$0d` foot adder measured in §7.
+* **The snap-up / clip behaviours** (the reason this is not a pure parabola): when a downwards
+  step would put the feet inside a solid block the game moves the player to the block's top and
+  zeroes `Player_Y_Speed`; a jump that falls a few pixels short therefore *lands*, and a jump
+  that clips a block corner can push the player up a full block.  Head bumps are the mirror case
+  and can also advance `y`.
+* **Interruptions**: wall push-back ($b81f/$b833) and the `DisableCollisionDet` frames of the
+  pipe descent.
+
+Plan: (1) spec the vertical state machine from the disassembly as a table; (2) implement
+`vstep(y, vy, vyf, blocks)` in `tools/endgame/vertical.py`; (3) validate it on all 279 frames of
+the TAS room (gates unmapped metatiles as errors, as `accel_abs.check` does for `speed`);
+(4) only then put `(y, vy)` into the DP state and re-run §11; (5) formalize `vstep` in
+`NesMario/Endgame/Vertical.lean` with the snap-up rule as an explicit hypothesis, so that a proof
+does not silently assume free flight.
+
+Until (3) passes, the 278 of §10-§11 stays "horizontally feasible, physically unverified".
