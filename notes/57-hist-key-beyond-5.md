@@ -1,6 +1,6 @@
 # 57 — A coarser key (`hist`) and the cost of the fifth frame
 
-Status: `hist` key landed (EXPERIMENTAL), M=4 re-proved in one level pass, M=5 running both ways.
+Status: `hist` key landed (EXPERIMENTAL); M=4 verified on both keys from clean output dirs; M=5 verified with `pad2`.
 Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sound-pad-echo-key.md`.
 
 ## TL;DR
@@ -17,19 +17,22 @@ Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sou
   The pair (`hist` passes, `hist_prev` fails) is a controlled experiment that confirms the
   read-before-write reading of the disassembly rather than assuming it.
 * Evidence, `tools/endgame/keycheck.py --mode fuzz` (`merged` = pairs with identical key,
-  `diverged` = those that then behave differently), 60 pairs per cell unless noted:
+  `diverged` = those that then behave differently), 60 pairs per cell, `--seed 1`:
 
-  | key | k=4 | k=6 (80) | k=8 | k=12 |
+  | key | k=4 | k=6 | k=8 | k=12 |
   |---|---|---|---|---|
-  | `legacy` (notes/47 mask, `$074A` zeroed) | 4 | 5 | 1 | 2 |
+  | `legacy` (notes/47 mask, `$074A` zeroed) | 14 | 13 | 11 | 11 |
   | `keep32` (notes/56 fix) | 0 | 0 | 0 | 0 |
   | `hist` (`$000A-$000C` also dropped) | **0** | **0** | **0** | **0** |
-  | `hist_prev` (`$000D` also dropped) | 3 | 3 | 4 | 2 |
+  | `hist_prev` (`$000D` also dropped) | 3 | 0 | 1 | 2 |
 
-  `hist_prev` failing at every horizon is the point: it shows the fuzz has the power to catch a
-  one-byte over-merge even when the divergence takes several frames to surface, so `hist` passing
-  is evidence, not a vacuous result. `control` additionally asserts that each plan's byte set is
-  exactly the mask the key applies, so key and test cannot drift apart.
+  A wider run (`--k 8 --samples 160 --seed 2`) gives `hist` 0/160 and `hist_prev` 2/160. The
+  negative control is therefore *low-rate*: a single `hist_prev` zero at one horizon (k=6) is noise,
+  and the power of the test is the aggregate, i.e. `hist_prev` fires in 8 of 300 pairs across the
+  five runs while `hist` fires in 0 of 300. Read `hist`'s zeros as "over-merge rate below ~1 % per
+  pair at these horizons", not as a proof; the disassembly argument in §1 is the actual reason to
+  believe it, and `pad2` is the certificate. `control` additionally asserts that each plan's byte
+  set is exactly the mask the key applies, so key and test cannot drift apart.
 * BFS frontier with the sound key vs `hist` (same window, same emulator):
 
   | depth `d` | `|R_d|` pad2 | `|R_d|` hist | ratio |
@@ -37,6 +40,10 @@ Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sou
   | 1 | 256 | 256 | 1.00 |
   | 2 | 8 608 | 5 280 | 0.61 |
   | 3 | 58 944 | 20 032 | 0.34 |
+
+  Each `M` starts from `root = A - M` (`bfs2.run`), so the same `d` is a *different* level for a
+  different `M`: at `d=2` the bases `A-4` and `A-5` give 8 608 and 8 512 for `pad2` (0.99×), which
+  is real state difference, not nondeterminism. Compare `|R_d|` only at equal `M`.
 
   The ratio *shrinks with depth*, which is why this matters for 5+ frames: the frontier is mostly
   pairs of paths that differ only in the pad pressed on the last frame or two.
