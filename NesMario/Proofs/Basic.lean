@@ -9,14 +9,14 @@ all: any failure of the frame abstraction is a failure of `abs`-sufficiency (the
 reading a field that `abs` forgets), which is stage 1 in `notes/45-abs-commutation-proof.md`.
 
 This file collects the structural facts the later stages use:
-`abs_eq_iff` (the exact field list of `abs`), `withPipe`/`abs_withPipe` (the 21 PPU pipeline fields
-that `abs` forgets), and `concretize_fields`.
+`abs_eq_iff` (the exact 77-field list of `abs`), the seven fields it forgets, and
+`concretize_fields`.
 -/
 namespace NesMario
 
 /-! ## The field list of `abs` -/
 
-/-- `abs` identifies exactly the machines that agree on its 57 fields. -/
+/-- `abs` identifies exactly the machines that agree on its 77 fields. -/
 theorem abs_eq_iff (n n' : Nes) :
     abs n = abs n' ↔
     n.ram = n'.ram
@@ -75,28 +75,43 @@ theorem abs_eq_iff (n n' : Nes) :
     ∧ n.dc0 = n'.dc0
     ∧ n.dc1 = n'.dc1
     ∧ n.dc2 = n'.dc2
-    ∧ n.oamPtr = n'.oamPtr := by
+    ∧ n.bd0 = n'.bd0
+    ∧ n.bd1 = n'.bd1
+    ∧ n.bd2 = n'.bd2
+    ∧ n.bd3 = n'.bd3
+    ∧ n.bs0 = n'.bs0
+    ∧ n.bs1 = n'.bs1
+    ∧ n.bs2 = n'.bs2
+    ∧ n.bs3 = n'.bs3
+    ∧ n.fgData = n'.fgData
+    ∧ n.fgSh = n'.fgSh
+    ∧ n.fgAttr = n'.fgAttr
+    ∧ n.fgPos = n'.fgPos
+    ∧ n.fgDp = n'.fgDp
+    ∧ n.fgCount = n'.fgCount
+    ∧ n.fgCountNext = n'.fgCountNext
+    ∧ n.oamPtr = n'.oamPtr
+    ∧ n.fgRdDelay = n'.fgRdDelay
+    ∧ n.fgAddr = n'.fgAddr
+    ∧ n.zeroLine = n'.zeroLine
+    ∧ n.zeroShould = n'.zeroShould
+    ∧ n.evalStep = n'.evalStep := by
   simp only [abs, GameState.mk.injEq]
 
-/-! ## The fields `abs` forgets -/
+/-! ## The fields `abs` forgets
 
-/-- The 21 PPU pixel-pipeline fields that `abs` forgets: the background shifters and latches, the
-foreground scan buffers and the sprite-evaluation state machine.  `withPipe n p` overwrites them
-all with the values taken from `p`. -/
-def withPipe (n p : Nes) : Nes :=
-  { n with bd0 := p.bd0, bd1 := p.bd1, bd2 := p.bd2, bd3 := p.bd3, bs0 := p.bs0, bs1 := p.bs1, bs2 := p.bs2, bs3 := p.bs3, fgData := p.fgData, fgSh := p.fgSh, fgAttr := p.fgAttr, fgPos := p.fgPos, fgDp := p.fgDp, fgCount := p.fgCount, fgCountNext := p.fgCountNext, fgRdDelay := p.fgRdDelay, fgAddr := p.fgAddr, zeroLine := p.zeroLine, zeroShould := p.zeroShould, evalStep := p.evalStep }
+`abs` forgets exactly seven fields, and only these:
 
-/-- Overwriting the pipeline fields does not change the abstract state. -/
-theorem abs_withPipe (n p : Nes) : abs (withPipe n p) = abs n := by
-  simp only [withPipe, abs]
+* `prg`/`chr` — the ROM; equality is a hypothesis of `step_respects_abs`;
+* `cyc`/`fault` — written but never read (`Nes.clean`/`Junky`, `NesMario/Proofs/StepCong.lean`);
+* `pad1` — overwritten by `step` before any read;
+* `frameReady`/`frozen` — frame-boundary invariants (false in every reachable state, stage 2).
 
-theorem withPipe_self (n : Nes) : withPipe n n = n := by
-  simp [withPipe]
-
-/-- Reading a pipeline field back after `withPipe`. -/
-theorem withPipe_bd0 (n p : Nes) : (withPipe n p).bd0 = p.bd0 := by simp [withPipe]
-theorem withPipe_bs0 (n p : Nes) : (withPipe n p).bs0 = p.bs0 := by simp [withPipe]
-theorem withPipe_fgSh (n p : Nes) : (withPipe n p).fgSh = p.fgSh := by simp [withPipe]
+The 20 PPU pixel-pipeline fields used to be forgotten here; they are now carried by `GameState`
+(they are read by `Ppu.tick`, and `zeroHit`/`overflow` are architectural), so the `withPipe`
+lemmas of the S8 branch are superseded: the sharp stage-1 statement is `step_clean_abs` /
+`next_eq_abs_step` in `NesMario/Proofs/Stage1.lean`, whose residual hypothesis is exactly
+`CongF (step pad)` — "`step` does not read `cyc` or `fault`". See `notes/61-l5-stage1-close.md`. -/
 
 /-! ## Stage 0: the abstract step is the abstraction of the concrete step -/
 
