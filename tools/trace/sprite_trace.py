@@ -47,9 +47,10 @@ Slot geometry, from the equates in `.cache/smb.asm`:
     GameEngineSubroutine $0e, OperMode $0770, AltEntranceControl $0752,
     PlatformCollisionFlag $03a2, Block_ResidualCounter $03f0
 
-Cell conventions: positions are printed as `page.x.sub` decimals (x24 = page<<16 |
-x<<8 | subpixel, so 114688 = page 1, x 192, subpixel 0 = world x 448.000); speeds
-are signed bytes (16ths of a pixel per frame); SPR is the OAM data offset.
+Cell conventions: positions are printed as 24-bit fixed point, 1/256 pixel.  x24 =
+page<<16 | x<<8 | subpixel, so 114688 = page 1, x 192, subpixel 0 = world x 448.000.
+y24 = y<<8 | subpixel (Y_HighPos is a separate 0/1 flag, printed as `yhi`).  Speeds
+are signed bytes (1/16 pixel per frame); SPR is the OAM data offset.
 
 Usage
   python tools/trace/sprite_trace.py --f0 6600 --f1 7150 --spawns
@@ -120,7 +121,12 @@ def x24(f):
 
 
 def y24(f):
-    return (f['yhi'] << 16) | (f['y'] << 8) | f['ymf']
+    """y<<8 | subpixel -- the vertical position inside the playfield, 1/256 px.
+
+    SprObject_Y_HighPos ($b5/$b6) is NOT a high byte of this value: it is a 0/1 flag
+    ("above the top of the screen" / on-screen) and is printed separately as `yhi`.
+    """
+    return (f['y'] << 8) | f['ymf']
 
 
 def ctx(nes):
@@ -129,10 +135,10 @@ def ctx(nes):
 
 TAB_COLS = ['frame', 'pad', 'AreaPtr', 'AreaType', 'PwrUp', 'EnemyData', 'EDOfs',
             'EOPage', 'EOSel', 'ObjOfs', 'ScrLeft', 'ScrRight', 'ScrRightPg',
-            'MarX24', 'MarY24', 'MarXS', 'MarYS', 'MarState', 'ScT', 'CollBits',
+            'MarX24', 'MarY24', 'MarYHi', 'MarXS', 'MarYS', 'MarState', 'ScT', 'CollBits',
             'GES', 'PlatFlag']
-SLOT_COLS = ['flag', 'id', 'state', 'x24', 'y24', 'xs', 'ys', 'dir', 'bbox',
-             'attr', 'spr', 'off']
+SLOT_COLS = ['flag', 'id', 'state', 'x24', 'y24', 'yhi', 'xs', 'ys', 'dir',
+             'bbox', 'attr', 'spr', 'off']
 
 
 def table_row(f, m, c, pl, slots, interest):
@@ -144,13 +150,14 @@ def table_row(f, m, c, pl, slots, interest):
              '%d' % c['EnemyObjectPageSel'], '%d' % c['ObjectOffset'],
              '%d' % c['ScreenLeft_X_Pos'], '%d' % c['ScreenRight_X_Pos'],
              '%d' % c['ScreenRight_PageLoc'], '%d' % x24(mar), '%d' % y24(mar),
+             '%d' % mar['yhi'],
              '%d' % s8(mar['xs']), '%d' % s8(mar['ys']), '%d' % mar['state'],
              '0x%02x' % c['SideCollisionTimer'], '0x%02x' % c['CollisionBits'],
              '%d' % c['GES'], '0x%02x' % c['PlatformCollisionFlag']]
     for s in interest:
         fl = slots[s]
         cells += ['%d' % fl['flag'], '0x%02x' % fl['id'], '%d' % fl['state'],
-                  '%d' % x24(fl), '%d' % y24(fl), '%d' % s8(fl['xs']),
+                  '%d' % x24(fl), '%d' % y24(fl), '%d' % fl['yhi'], '%d' % s8(fl['xs']),
                   '%d' % s8(fl['ys']), '%d' % fl['dir'], '%d' % fl['bbox'],
                   '0x%02x' % fl['attrib'], '0x%02x' % fl['spr'], '0x%02x' % fl['offscr']]
     return cells
