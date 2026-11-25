@@ -23,7 +23,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from common import OPER_MODE, replay_to                      # noqa: E402
-from accel_abs import read, R, D                              # noqa: E402
+from accel_abs import read, R, D
+from common import pads                              # noqa: E402
 
 ROOM = 17588            # movie frame of the room's first pad
 AXE_COL, AXE_ROW = 12, 8
@@ -116,6 +117,49 @@ def bounce2(n=120):
     print("axe frame (played frames):", axe)
 
 
+BUF1, BUF2 = 0x0500, 0x05D0     # Block_Buffer_1/2, row-major 13x16 (asm 9bdd, 9be1)
+
+
+def foot_probe(f0=17860, f1=17868):
+    """The decisive read: which block-buffer byte does `DoFootCheck` see?
+
+    `BlockBufferCollision` ($e3f0) turns the player's position into
+    `addr = ($0500 | $05D0) + row*16 + col`, `col = ((xlow + $e3b0[eb]) >> 4) & 15`,
+    `row = ((y + $e3cc[eb]) & $f0 - $20) / 16`, and returns `($06),y`.  The axe sits at
+    page 18 (even page -> buffer 1), screen row 8 (buffer row 6), column 12.
+    """
+    emu, _st = replay_to(f0)
+    XA = [0x08, 0x03, 0x0c, 0x02, 0x02, 0x0d, 0x0d, 0x08, 0x03, 0x0c, 0x02, 0x02, 0x0d, 0x0d,
+          0x08, 0x03, 0x0c, 0x02, 0x02, 0x0d, 0x0d, 0x08, 0x00, 0x10, 0x04, 0x14, 0x04, 0x04]
+    YA = [0x04, 0x20, 0x20, 0x08, 0x18, 0x08, 0x18, 0x02, 0x20, 0x20, 0x08, 0x18, 0x08, 0x18,
+          0x12, 0x20, 0x20, 0x18, 0x18, 0x18, 0x18, 0x18, 0x14, 0x14, 0x06, 0x06, 0x08, 0x10]
+    print(f"{'frame':>6} {'x24':>9} {'pos':>7} {'y':>4} {'eb':>3} {'xscroll':>8} "
+          f"{'relx':>5} {'screenR':>7} | {'buf1$056C':>9} {'buf1 C5 row/col':>16}")
+    for f in range(f0, f1):
+        x = emu.r(0x0086); page = emu.r(0x006D); y = emu.r(0x00CE)
+        eb = emu.r(0x00EB)
+        xs = emu.r(0x06FF); relx = emu.r(0x03AD); scr = emu.r(0x071D)
+        x24 = page * 65536 + x * 256 + emu.r(0x0400)
+        xa = (XA[eb % len(XA)] + x) & 0xFF
+        ya = ((y + YA[eb % len(YA)]) & 0xF0) - 0x20
+        ya &= 0xFF
+        col = ((page & 1) << 4 | (xa >> 4)) & 0x1F
+        base = BUF2 if (col >> 4) else BUF1
+        off = ya + (col & 0x0F)
+        byte = emu.r(base + off)
+        b1 = [emu.r(BUF1 + i) for i in range(208)]
+        b2 = [emu.r(BUF2 + i) for i in range(208)]
+        hits = [(('B1' if not (i // 208) else 'B2'), (i % 208) // 16, (i % 208) % 16)
+                for i, v in enumerate(b1 + b2) if v == 0xC5]
+        row6 = ' '.join(f"{v:02x}" for v in b1[6 * 16:7 * 16])
+        print(f"{f:>6} {x24:>9} {x24 / 256 - 4096:>7.1f} {y:>4} {eb:>3} "
+              f"{xs:>8} {relx:>5} {scr:>7} | {byte:>9x} "
+              f"{('B1' if base == BUF1 else 'B2') + f' r{ya // 16} c{col & 15}={byte:02x}':>16} "
+              f"| C5 at {hits}")
+        print(f"       buf1 row6: {row6}")
+        emu.step(pads()[f])
+
+
 def noa(n=290):
     """The TAS pads with `A` cleared on every room frame (all jumps suppressed)."""
     from common import pads
@@ -149,5 +193,7 @@ if __name__ == '__main__':
         bounce2()
     elif what == 'noa':
         noa()
+    elif what == 'foot':
+        foot_probe()
     else:
         bounce()
