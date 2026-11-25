@@ -125,16 +125,21 @@ survived an 8-frame horizon with no mismatch. Reports land in `.cache/endgame/ke
 
 ## 4. Re-run with the fixed key (M ≤ 6)
 
-Log `.cache/endgame/logs/m6_pad2_v2.log`, command
-`python tools/endgame/bfs2.py --m 6 --jobs 20 --key pad2`, cache `bfs2/pad2_v2/`:
+Log `.cache/endgame/logs/m5_pad2_verify.log` (clean output dir), command
+`python tools/endgame/bfs2.py --m 5 --jobs 20 --key pad2`:
 
 ```
-M=2: PROVED   [2s]                     (key-independent)
-M=3: PROVED   [19s]    depth2 8608 distinct,  terminal 65536 succ / 8608 distinct / 0 goal
-M=4: PROVED   [244s]   depth2 8608 distinct,  terminal 2203648 succ / 58688 distinct
-                                      / 0 goal / x24max=1229456
-M=5: running           depth1 256, depth2 65536 -> 8512 distinct (base A-5, hence the small delta)
+M=2: PROVED   [0s]                     (key-independent)
+M=3: PROVED   [0s]     depth2 8608 distinct,  terminal 65536 succ / 8608 distinct / 0 goal
+M=4: PROVED   [4s]     depth2 8608 distinct,  terminal 2203648 succ / 58688 distinct
+                                       / 0 goal / x24max=1229456
+M=5: PROVED   [1740s]  depth2 8512 distinct (base A-5), depth3 2179072 succ / 58944 distinct,
+                       terminal 15089664 succ / 189632 distinct / 0 goal / x24max=1229456
 ```
+
+The M=5 line was produced twice, from two different output dirs (`m6_pad2_v2.log` at 2021 s under
+heavier load, `m5_pad2_verify.log` at 1740 s): same 189 632 / 0 goal / x24max, so the terminal pass
+is reproducible and the checkpoint caches agree with a from-scratch computation.
 
 M=4 is the L4 deliverable: with the corrected key the four-frame negative is a real negative (no
 prune, no ACE assumption, only the key audit). It also *bounds* the next level: the terminal pass
@@ -152,18 +157,24 @@ terminal test. Hence
 cost(m) = 256 · (|R_0| + |R_1| + … + |R_{m-2}|),      cost(m+1) - cost(m) = 256 · |R_{m-2}|
 ```
 
-with `|R_0| = 1`, `|R_1| = 256`, `|R_2| = 8608`, `|R_3| = 58688` (the last from the M=4 terminal
-count). One extra frame is *exactly* one more level of size `|R_{m-2}|`. `256^m` never appears: the
-dedupe key is what turns a tree into a DAG. So the answer to "can we do 5, or 8, or 12?" is entirely:
-**how fast does `|R_d|` grow?** Measure it, do not guess it — every run prints the distinct count per
-level.
+with `|R_0| = 1`, `|R_1| = 256`, `|R_2| = 8608`, `|R_3| = 58688`, `|R_4| = 189632` (each from the
+terminal count of the run that reaches it). One extra frame is *exactly* one more level of size
+`|R_{m-2}|`. `256^m` never appears: the dedupe key is what turns a tree into a DAG. So the answer to
+"can we do 5, or 8, or 12?" is entirely: **how fast does `|R_d|` grow?** Measure it, do not guess it
+— every run prints the distinct count per level.
 
 | `d` | `|R_d|` | growth | source |
 |---|---|---|---|
 | 1 | 256 | — | every run |
-| 2 | 8608 / 8512 | ×33.6 | M=3/M=4, M=5 (base frame differs by 1) |
-| 3 | 58688 | ×6.8 | M=4 terminal |
-| 4 | pending | ×? | M=5 terminal / M=6 depth 4 |
+| 2 | 8608 / 8512 | ×33.6 | base `A-4` / base `A-5` |
+| 3 | 58944 | ×6.85 | M=5 depth 3 (base `A-5`) |
+| 4 | 189632 | ×3.22 | M=5 terminal (base `A-5`) |
+| 5 | ~0.5-0.6 M | ×2.5-3 (predicted) | M=6 terminal, not run |
+
+Projection at the measured 10.3 k expansions/s (20 jobs): `cost(6) = 256·(1+256+8512+58944+189632)
+= 65.9 M ≈ 1.8 h`, and `cost(7) ≈ 65.9 M + 256·|R_5| ≈ 220 M ≈ 6 h`. That is the practical wall:
+5 frames is a coffee break, 6 is an evening, 7 is overnight, 8 needs the frontier growth to keep
+falling or the `hist` key (below).
 
 Predicted shape: from a frozen base, the state after `d` frames is a function of the last couple of
 input frames plus the animation phase (the base pins the PPU/APU phase). The `2^(8d)` input words
