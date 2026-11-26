@@ -49,6 +49,7 @@ import NesMario.Bounds.Handoff
 import NesMario.Bounds.Jump
 import NesMario.Bounds.Level
 import NesMario.Bounds.Load
+import NesMario.Bounds.Parser
 import NesMario.Bounds.Physics
 import NesMario.Bounds.RamPc
 import NesMario.Bounds.Route
