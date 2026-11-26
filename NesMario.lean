@@ -15,3 +15,4 @@ import NesMario.Bounds.StackPage
 import NesMario.Bounds.StackDiscipline
 import NesMario.Bounds.Hcov
 import NesMario.Bounds.ZeroPage
+import NesMario.Bounds.WriterEntry

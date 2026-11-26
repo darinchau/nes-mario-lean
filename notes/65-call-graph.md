@@ -47,14 +47,38 @@ Machine-checked in `NesMario/Bounds/CallGraph.lean` (generated, 585 nodes):
 | `noEntry_len` | `1` (`unref_e392@$E392`) |
 | `writerNodes_len` | `29` |
 
+## Composition with the dispatch tables (`NesMario/Bounds/WriterEntry.lean`)
+
+`tools/callgraph_lean.py` intersects the two relations: for every writer block and every `jsr
+JumpEngine` site it enumerates the `A` values whose successor lands inside that block, and proves
+each enumeration by `decide` over `List.finRange 128` (32 theorems, e.g. `entry_MushroomLedge_9778_9743`).
+
+| quantity | value |
+|---|---|
+| (writer block, site) pairs with any dispatch entry | 32 |
+| **off-table** entries (`A >= table length`) landing inside a writer block | **44** |
+| sites supplying off-table entries | `$C27F`, `$C7A8`, `$C88F`, `$C907`, `$C987`, `$B04C`, `$B34E`, `$9664` |
+
+Those 44 pairs are the precise answer to "what does a garbage index buy an attacker here": it does
+not leave ROM, but it enters a `$06`/`$07`-owning block at a wrong `A`.  Three clusters matter:
+
+- `$C27F` (stale `Y`, unbounded): `A = 59..117` lands in `TerMTile@$947E` and `DecodeAreaData@$9595`.
+- `$C7A8`/`$C88F`/`$C907`/`$C987` (Enemy_ID-derived): `A = 31..123` lands in `ProcFirebar`,
+  `TerMTile`, and `JumpEngine@$8E04` itself — i.e. a wild dispatch *republishing* `$06`/`$07`.
+- `$B04C`/`$B34E`/`$9664`: `A = 83..93` lands in `RenderAreaGraphics@$88AE` / `TerMTile`.
+
+`unref_e392@$E392` is confirmed dead by the listing's own annotation (`;supposedly used once`,
+`;probably used in early...`), i.e. the one unentered block is a legacy stub that jumps to
+`ResJmpM` — no hidden entry.
+
 ## What this does *not* do
 
 It does not give dominance for any single writer, because "reachable by the relation" is not
 "executed with a reachable index".  The remaining step for `hcov` is to compose this relation with
 the index bounds of note 64: a writer block is only dangerous if an entry exists **and** the
-entering dispatch index is off-table.  For the 29 writer blocks the interesting case is the one
-with a dispatch entry and no direct caller (`MushroomLedge@$9778`, entered by `AreaStyleObject@$9740`,
-whose table is 5 entries).
+entering dispatch index is off-table.  The 44 off-table pairs above are exactly that composition,
+but they are *possibilities*, not reachable states: each needs its site's index to be unbounded,
+which is what note 64's guard census decides per site (2/18 bounded today).
 
 Lesson recorded: a call graph for this ROM must be at block granularity; both label-level variants
 produced confidently wrong answers (`0 callers` for routines that a jump table enters).
