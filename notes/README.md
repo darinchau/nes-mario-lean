@@ -58,3 +58,4 @@ software-verification task. One file per topic; newest findings first inside eac
 - Cite addresses/state symbols from `decompiled.html` (e.g. `$0700` object slots, `Player_X_Position`)
   rather than informal level descriptions.
 - Timings in TAS frames (60.0988 Hz) unless stated otherwise; 4:54.032 = target.
+| 67 | `67-guard-vs-table.md` | guard bounds vs table lengths: 2/18 in-table; `WriterObligation.lean` |
