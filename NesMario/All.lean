@@ -39,6 +39,7 @@ import NesMario.Gen.Run
 import NesMario.Gen.Micro
 import NesMario.Bounds.Accel
 import NesMario.Bounds.Assembled
+import NesMario.Bounds.Blocks
 import NesMario.Bounds.Dispatch
 import NesMario.Bounds.DispatchRam
 import NesMario.Bounds.Door
