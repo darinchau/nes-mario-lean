@@ -124,3 +124,21 @@ unclassified transfer or as a `dispatch` landing outside the enumerated targets.
 
 Still open: the same check over the 4.41-billion-instruction benchmark (457,902 frames, 94 dispatch
 values, all in-table).
+
+### Second test bed: the coverage benchmark
+
+`smb1_206remaining.bk2` (457,902 frames, 4,413,287,872 instructions, 19 resets) re-run with the same
+instrumentation:
+
+```
+AUDIT frames=457902 instr=4413287872 min_pc=8000 max_pc=F90C ram=0 io=0 offmap=0
+COVER marks=6302
+XFERS n=1807
+cover_check: blocks=585 executed=389 predicted=584 executed_not_predicted=0  writers=21/29
+xfer_check : transfers=1807 intra=576 edge=716 return=433 dispatch=81 interrupt=1 unknown=0
+```
+
+So the relation holds on both beds with no missing edge: 0 unexplained executed blocks and 0
+unexplained transfers, over 1,807 distinct transitions and 389 executed blocks. The two movies
+exercise *different* halves of the ROM — the 4:54 route executes 477 blocks and all 29 writer blocks,
+the benchmark only 389 blocks and 21 writers — which is why both are worth keeping.
