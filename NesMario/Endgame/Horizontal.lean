@@ -16,6 +16,11 @@ The transcription is the trusted artefact: read it next to the disassembly.
 -/
 import NesMario.Endgame.Room279
 
+-- `rom_le_profile` replays the room's 32,400 states in the kernel, which needs deep recursion
+-- (and wall time: 1m52s, spent once per build and cached in the `.olean`).
+set_option maxRecDepth 500000
+set_option maxHeartbeats 4000000
+
 namespace NesMario.Endgame
 
 /-- Two's-complement interpretation of a byte (`Player_X_Speed`). -/
@@ -176,39 +181,93 @@ def rooms (spds : List Int) (mfs : List Nat) : List HState :=
 def roomDomain : List HState :=
   rooms (List.map (fun (i : Nat) => (i : Int) - 40) (List.range 81)) [0, 64, 128, 192, 240]
 
-/-- The DP's ceiling for the same frame: `(cap, adder)` from the branch signature alone. -/
+/-- The DP's ceiling for the same frame: `(cap, adder)` from the branch signature alone.
+
+Stated with the propositional connectives (`∧`, `∨`) on purpose.  The ROM's `X_Physics` tests
+`State = 0`, then `AreaType = 0`, then `Left_Right_Buttons = MovingDir`, then the A button and
+`RunningTimer`, and each of those tests is a branch; a `Bool` rendition (`&&`, `||`) computes the
+same function but forces every proof about it to reason through `decide`, so the connectives
+below are `Prop` and `rom_le_profile` can case on them directly. -/
 def profileCap (s : HState) : Int :=
   if s.state = 0 then
-    if s.lr = s.md && (s.ab &&& 0x40 ≠ 0 ∨ s.rtmr ≠ 0) then 40 else 24
+    if s.lr = s.md ∧ (s.ab &&& 0x40 ≠ 0 ∨ s.rtmr ≠ 0) then 40 else 24
   else if s.xabs ≥ 0x19 then 40 else 24
 
-/-- The DP's adder ceiling; the narrow band has two choices, `$98` and `$d0`. -/
+/-- The DP's adder ceiling; the narrow band has two choices, `$98` and `$d0`.
+
+The condition is `X_Physics`'s "wide" signature -- state 0 with the buttons matching the travel
+direction (`lr = md`, and either the A button or a live `RunningTimer`), or any airborne state
+past the running threshold `$19`.  Both give cap index 0 and adder index `$00`.  It is written
+inline rather than as a named `Prop` so that `Decidable` still synthesises for it. -/
 def profileAdd (s : HState) : Nat :=
-  let wide := s.state = 0 && s.lr = s.md && (s.ab &&& 0x40 ≠ 0 ∨ s.rtmr ≠ 0) ∨
-    s.state ≠ 0 && s.xabs ≥ 0x19
-  let add := if wide then 228 else if s.rspeed ≠ 0 ∨ s.xabs ≥ 0x21 then 208 else 152
+  let add :=
+    if s.state = 0 ∧ s.lr = s.md ∧ (s.ab &&& 0x40 ≠ 0 ∨ s.rtmr ≠ 0) ∨
+        s.state ≠ 0 ∧ s.xabs ≥ 0x19 then 228
+    else if s.rspeed ≠ 0 ∨ s.xabs ≥ 0x21 then 208 else 152
   if s.facing = s.md then add else 2 * add
 
-/-- The ROM never exceeds the ceiling the DP uses.  This is the soundness premise of the bound:
-the DP may spend a frame's full `(cap, adder)` allowance, which the game never grants more of. -/
+/-- **The ROM never exceeds the ceiling the DP uses.**  This is the soundness premise of the
+bound: the DP may spend a frame's full `(cap, adder)` allowance, which the game never grants more
+of.
+
+Over the room's domain (32,400 states) by kernel reduction.  `decide`, not `native_decide`: the
+kernel replays the 32,400 cases in 1m52s and the result is a `Prop` with no `Lean.ofReduceBool`
+in its axiom list.  The statements below are exhaustive over the domain rather than over every
+`HState`, which is all `hprof` needs. -/
 theorem rom_le_profile :
     roomDomain.all
       (fun s =>
         let (y, y2) := latchRom s
         let cap := if s.ges = 7 then 3 else y
-        (capR cap ≤ profileCap s && adder s y2 ≤ profileAdd s)) = true := by
-  native_decide
+        (decide (capR cap ≤ profileCap s) && decide (adder s y2 ≤ profileAdd s))) = true := by
+  decide
+
+/-- Pointwise form of `rom_le_profile`, so the ceiling can be composed with other bounds. -/
+theorem rom_le_profile_pt (s : HState) (hs : s ∈ roomDomain) :
+    capR (if s.ges = 7 then 3 else (latchRom s).1) ≤ profileCap s ∧
+    adder s (latchRom s).2 ≤ profileAdd s := by
+  have h := List.all_eq_true.mp rom_le_profile s hs
+  simpa only [Bool.and_eq_true, decide_eq_true_eq] using h
+
+/-- The profile's cap ceiling: `profileCap` is 40 or 24. -/
+theorem profileCap_le_40 (s : HState) : profileCap s ≤ 40 := by
+  unfold profileCap
+  split <;> (try split) <;> omega
+
+/-- The profile's adder ceiling: `profileAdd` is at most `2 * 228 = 456`. -/
+theorem profileAdd_le_456 (s : HState) : profileAdd s ≤ 456 := by
+  unfold profileAdd
+  dsimp only
+  by_cases h9 : s.facing = s.md
+  · by_cases hW : s.state = 0 ∧ s.lr = s.md ∧ (s.ab &&& 0x40 ≠ 0 ∨ s.rtmr ≠ 0) ∨
+        s.state ≠ 0 ∧ s.xabs ≥ 0x19
+    · by_cases h6 : s.rspeed ≠ 0 ∨ s.xabs ≥ 0x21 <;>
+        simp only [h9, hW, h6, ite_true, ite_false] <;> omega
+    · by_cases h6 : s.rspeed ≠ 0 ∨ s.xabs ≥ 0x21 <;>
+        simp only [h9, hW, h6, ite_true, ite_false] <;> omega
+  · by_cases hW : s.state = 0 ∧ s.lr = s.md ∧ (s.ab &&& 0x40 ≠ 0 ∨ s.rtmr ≠ 0) ∨
+        s.state ≠ 0 ∧ s.xabs ≥ 0x19
+    · by_cases h6 : s.rspeed ≠ 0 ∨ s.xabs ≥ 0x21 <;>
+        simp only [h9, hW, h6, ite_true, ite_false] <;> omega
+    · by_cases h6 : s.rspeed ≠ 0 ∨ s.xabs ≥ 0x21 <;>
+        simp only [h9, hW, h6, ite_true, ite_false] <;> omega
 
 /-- The ceiling `Room279.hprof` asks for: no frame's cap exceeds 40 and no frame's adder
-exceeds 456.  This is the premise of `finalRoom_frames_ge_279`, discharged against the
-transcription rather than assumed. -/
+exceeds 456.  Derived from `rom_le_profile` and the range of the profile itself, so it inherits
+the empty axiom list instead of re-enumerating the domain. -/
 theorem rom_within_ceiling :
     roomDomain.all
       (fun s =>
         let (y, y2) := latchRom s
         let cap := if s.ges = 7 then 3 else y
-        (capR cap ≤ 40 && adder s y2 ≤ 456)) = true := by
-  native_decide
+        (decide (capR cap ≤ 40) && decide (adder s y2 ≤ 456))) = true := by
+  rw [List.all_eq_true]
+  intro s hs
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  obtain ⟨h1, h2⟩ := rom_le_profile_pt s hs
+  have hc := profileCap_le_40 s
+  have ha := profileAdd_le_456 s
+  omega
 
 /-- Cross-check value over the domain, for diffing against the Python model. -/
 def crossCheck : Int :=
@@ -240,20 +299,39 @@ theorem imposeI_eq_bandStep (s : HState) (cap : Int) (add : Nat) :
     imposeI s cap add = bandStep s.spd.toNat s.mf.toNat cap add (dirOf s) := rfl
 
 /-- **The 40 cap.**  No single friction step can move a speed inside `[-40, 40]` outside it, for
-any value of the bytes and any of the caps/adders the routines can select. -/
-theorem bandStep_band :
-    (List.range (256 * 256 * 4 * 6 * 3)).all
-      (fun k =>
-        let spd := k % 256
-        let mf := (k / 256) % 256
-        let cap : Int := ([40, 24, 16, 12].getD ((k / 65536) % 4) 40 : Int)
-        let add := [152, 208, 228, 304, 416, 456].getD ((k / 262144) % 6) 0
-        let dir := (k / 1572864) % 3
-        let sp := s8 (UInt8.ofNat spd)
-        if -40 ≤ sp ∧ sp ≤ 40 then
-          decide (-40 ≤ (bandStep spd mf cap add dir).1 ∧
-                  (bandStep spd mf cap add dir).1 ≤ 40)
-        else true) = true := by
-  native_decide
+any value of the bytes and any of the caps/adders the routines can select.
+
+Proved by case analysis on the three branch outcomes of `ImposeFriction`, not by enumeration.
+The two branches that write are monotone -- adding only raises the speed, subtracting only
+lowers it -- and each clamps on the side it can overshoot, so the band needs only
+`-40 <= cap <= 40`:
+
+* the add branch returns `min (speed + add) cap`, so the result is at most `cap <= 40` and at
+  least `speed >= -40` (it never decreases);
+* the subtract branch returns `max (speed - add) (-cap)`, so the result is at least
+  `-cap >= -40` and at most `speed <= 40` (it never increases);
+* the idle branch returns the speed unchanged.
+
+The old statement enumerated `256 * 256 * 4 * 6 * 3 = 4,718,592` cases and discharged them with
+`native_decide`; this version is 3 cases and holds for *every* `add`, not just the six doubled
+`FrictionData` values. -/
+theorem bandStep_band (spd mf : Nat) (cap : Int) (add dir : Nat)
+    (hc1 : -40 ≤ cap) (hc2 : cap ≤ 40)
+    (h1 : -40 ≤ s8 (UInt8.ofNat spd)) (h2 : s8 (UInt8.ofNat spd) ≤ 40) :
+    -40 ≤ (bandStep spd mf cap add dir).1 ∧ (bandStep spd mf cap add dir).1 ≤ 40 := by
+  unfold bandStep
+  split
+  · exact ⟨h1, h2⟩
+  · split
+    · by_cases hc : cap ≤ s8 (UInt8.ofNat spd) + ↑(add / 256) + ↑((mf + add % 256) / 256)
+      · simp only [ite_eq_left hc]; omega
+      · simp only [ite_eq_right hc]; omega
+    · by_cases hb : add % 256 > mf
+      · by_cases hc : s8 (UInt8.ofNat spd) - ↑(add / 256) - 1 < -cap
+        · simp only [ite_eq_left hb, ite_eq_left hc]; omega
+        · simp only [ite_eq_left hb, ite_eq_right hc]; omega
+      · by_cases hc : s8 (UInt8.ofNat spd) - ↑(add / 256) - 0 < -cap
+        · simp only [ite_eq_right hb, ite_eq_left hc]; omega
+        · simp only [ite_eq_right hb, ite_eq_right hc]; omega
 
 end NesMario.Endgame
