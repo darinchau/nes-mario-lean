@@ -8,4 +8,6 @@ import NesMario.Proofs.Boundary
 import NesMario.Proofs.Reach
 import NesMario.Proofs.NonInterference
 import NesMario.Endgame.Axe
+import NesMario.Endgame.Prune
+import NesMario.Endgame.Dilation
 import NesMario.Proofs.StepCong

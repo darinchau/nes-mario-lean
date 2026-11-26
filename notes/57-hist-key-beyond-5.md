@@ -1,6 +1,14 @@
 # 57 — A coarser key (`hist`) and the cost of the fifth frame
 
-Status: `hist` key landed (EXPERIMENTAL), M=4 re-proved in one level pass, M=5 running both ways.
+Status: `hist` key landed (EXPERIMENTAL, **endgame-local** — see the correction below and notes/58).
+`pad2` re-proved M≤5 and `hist` M≤4 from clean output dirs; both frontier tables below are from
+those clean runs.
+
+> **Correction (notes/58).** The `hist` fuzz evidence below is all from the last 32 frames. Run
+> movie-wide (`keycheck --mode full`), `hist` diverges in 10/200 pairs at k=6 (first at frame
+> 17545) because engine subroutines 3/4/5/7/8 skip the `$B104` rewrite and `SaveAB $AF67` then copies
+> the stale `$000A` into the kept `$000D`. Use `dir` (`keep32` + drop `$000B/$000C` only) outside the
+> final room: it passes movie-wide at the same depth-2 frontier as `hist`.
 Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sound-pad-echo-key.md`.
 
 ## TL;DR
@@ -17,16 +25,22 @@ Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sou
   The pair (`hist` passes, `hist_prev` fails) is a controlled experiment that confirms the
   read-before-write reading of the disassembly rather than assuming it.
 * Evidence, `tools/endgame/keycheck.py --mode fuzz` (`merged` = pairs with identical key,
-  `diverged` = those that then behave differently):
-  | key | k=4, 60 pairs | k=6, 80 pairs |
-  |---|---|---|
-  | `legacy` (notes/47 mask, `$074A` zeroed) | 4 diverged | 5 diverged |
-  | `keep32` (notes/56 fix) | 0 | 0 |
-  | `hist` (`$000A-$000C` also dropped) | **0** | **0** |
-  | `hist_prev` (`$000D` also dropped) | 3 diverged | 3 diverged |
-  `hist_prev` failing is the point: it shows the fuzz has the power to catch a one-byte over-merge,
-  so `hist` passing is evidence, not a vacuous result. `control` additionally asserts that each
-  plan's byte set is exactly the mask the key applies, so key and test cannot drift apart.
+  `diverged` = those that then behave differently), 60 pairs per cell, `--seed 1`:
+
+  | key | k=4 | k=6 | k=8 | k=12 |
+  |---|---|---|---|---|
+  | `legacy` (notes/47 mask, `$074A` zeroed) | 14 | 13 | 11 | 11 |
+  | `keep32` (notes/56 fix) | 0 | 0 | 0 | 0 |
+  | `hist` (`$000A-$000C` also dropped) | **0** | **0** | **0** | **0** |
+  | `hist_prev` (`$000D` also dropped) | 3 | 0 | 1 | 2 |
+
+  A wider run (`--k 8 --samples 160 --seed 2`) gives `hist` 0/160 and `hist_prev` 2/160. The
+  negative control is therefore *low-rate*: a single `hist_prev` zero at one horizon (k=6) is noise,
+  and the power of the test is the aggregate, i.e. `hist_prev` fires in 8 of 300 pairs across the
+  five runs while `hist` fires in 0 of 300. Read `hist`'s zeros as "over-merge rate below ~1 % per
+  pair at these horizons", not as a proof; the disassembly argument in §1 is the actual reason to
+  believe it, and `pad2` is the certificate. `control` additionally asserts that each plan's byte
+  set is exactly the mask the key applies, so key and test cannot drift apart.
 * BFS frontier with the sound key vs `hist` (same window, same emulator):
 
   | depth `d` | `|R_d|` pad2 | `|R_d|` hist | ratio |
@@ -34,6 +48,17 @@ Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sou
   | 1 | 256 | 256 | 1.00 |
   | 2 | 8 608 | 5 280 | 0.61 |
   | 3 | 58 944 | 20 032 | 0.34 |
+
+  Each `M` starts from `root = A - M` (`bfs2.run`), so the same `d` is a *different* level for a
+  different `M`: at `d=2` the bases `A-4` and `A-5` give 8 608 and 8 512 for `pad2` (0.99×), which
+  is real state difference, not nondeterminism. Compare `|R_d|` only at equal `M`.
+* **The certificate at 5 frames** (`pad2`, clean dir, `.cache/endgame/logs/m5_pad2_verify.log`):
+  `M=5 PROVED` in 1 740 s — depth 3 `2 179 072 → 58 944`, terminal `15 089 664 → 189 632 distinct`,
+  `0 goal`, `x24max = 1 229 456`. So the last **5** frames of the TAS are optimal with no prune and
+  no echo assumption. Frontier growth `|R_d|` = 256, 8 608, 58 944, 189 632 → ×33.6, ×6.85, ×3.22;
+  at the measured 10.3 k exp/s that projects `cost(6) = 65.9 M ≈ 1.8 h` and `cost(7) ≈ 220 M ≈ 6 h`.
+  `hist`'s 0.34× frontier is what moves those walls, with `pad2` re-run at the same `M` as the
+  certificate.
 
   The ratio *shrinks with depth*, which is why this matters for 5+ frames: the frontier is mostly
   pairs of paths that differ only in the pad pressed on the last frame or two.
@@ -127,12 +152,22 @@ python tools/endgame/bfs2.py --m 4 --key hist      #      |R_2|=5280, |R_3|=2003
 python tools/endgame/alphabet.py --samples 8 --jobs 8
 ```
 
-## 5. Pending
+## 5. Rules for resumed search
 
-* `pad2 --m 6` running under `.cache/endgame/logs/m6_pad2_v2.log`: M=5 terminal 1842 tasks
-  (15.1 M expansions); M=6 then starts at depth 4 (256·|R_3| = 15.1 M) and its terminal level
-  (256·|R_4|) is the hour-scale step.
-* `hist --m 5` (and `--m 6` if time allows) to be run against a clean output dir for an honest
-  wall-clock comparison.
+* **A checkpoint is a cache of a key, not just of an emulator.** `bfs2` writes `key.json` next to
+  its levels (`{key, ver, fingerprint, A, window}`) and refuses to resume a directory whose
+  fingerprint or version differs; the terminal `.part` tag carries `ver` + fingerprint too. Before
+  this, `hist_v1`'s `m4_d2` had been written by a pre-fix `keep` definition and was silently
+  resumed by the next run. The `hist` numbers in §0 are from clean dirs and reproduce
+  (`|R_2| = 5 280` at both base `A-3` and `A-4`).
+* **Compare `|R_d|` only at equal `M`.** `root = A - M` (`bfs2.run`), so the base frame moves with
+  `M`: `pad2` gives 8 608 at base `A-4` and 8 512 at base `A-5`. That 1 % delta is state, not noise.
+* A `PROVED` line means "no route to `$A` in `M` frames under the key" — for `pad2` that is a
+  certificate, for `hist` it is a reconnaissance result until §6's last bullet is closed.
+
+## 6. Pending
+
+* `hist --m 5` for the wall-clock comparison at equal `jobs` (expect ~0.3× the 1 740 s `pad2`
+  terminal), then `pad2 --m 6`: 65.9 M expansions, ~1.8 h, with the M=5 part caches already warm.
 * `hist` needs either a proof that `$000A-$000C` are recomputed on every path that reads them, or a
   much wider fuzz (outside the final room, all animation states) before it can carry a PROVED label.
