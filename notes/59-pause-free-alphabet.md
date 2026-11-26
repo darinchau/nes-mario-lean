@@ -168,7 +168,43 @@ What is *not* formalised, and cannot be without a ROM semantics in Lean: that `s
 through the stack-erasing `f`, and that the paused child is `DominEq` to the idle child. Those
 are the measured facts of §3-§4; `keycheck`/`pausecheck`/`inert.py` are their evidence.
 
-## 7 Experiments that try to *keep* the pads
+## 7 The distillation hypothesis, formalised (`NesMario/Endgame/Dilation.lean`)
+
+§3 measured that a Start press stops the game loop for 43 frames, and §2 *deletes* those frames.
+The deletion is not obvious -- "pause is harmless" is false at the byte level (§3: 43 bytes of
+residue move, and notes/56 showed the pause flag itself is live) -- so it is now a Lean theorem
+with two measured hypotheses instead of an argument from plausibility.
+
+The model is a deterministic dynamics `f : α -> Pad -> α` with a gameplay projection
+`g : α -> β`:
+
+- `Congruent f g` -- "the dynamics only look at `g`":
+  `g a = g b -> forall p, g (f a p) = g (f b p)`.  Measured form: the 43 residue bytes (APU
+  length counters, `$F4` pitch readout, PPU tile cache, `$01F7-$01F8` stack slots) never feed
+  back into gameplay.
+- `Frozen f g p` -- pad `p` is a Stop frame: `forall s, g (f s p) = g s`.
+
+| Lean name | statement |
+|---|---|
+| `run_append` | `run f s (sigma ++ tau) = run f (run f s sigma) tau` |
+| `run_congr` | under `Congruent`, `g`-equal starts stay `g`-equal after any sequence |
+| `run_frozen_erase` | `g (run f s (sigma ++ p :: tau)) = g (run f s (sigma ++ tau))` for frozen `p` |
+| `run_frozen_sublist` | the same with a whole sublist of frozen pads erased |
+| `goal_frozen_sublist` | with `ReadsOnly g goal`: `goal (run f s (frozen ++ rest)) <-> goal (run f s rest)` |
+| `length_le_of_frozen` | `rest.length <= (frozen ++ rest).length` -- erasing never costs frames |
+
+`goal_frozen_sublist` is the licence for `--alphabet 64`: a pause span is a sublist of frozen
+pads (the *resume* press runs a gameplay frame, so it is a playing pad and is kept), hence a
+`<= M`-frame claim over all 256 pads is implied by the same claim over the 64 playing pads.  It
+also explains why the `--key pause` experiment of §8 fails: zeroing the pause flag `$0777`
+conflates a frozen frame with a playing one, which is exactly what `Frozen` forbids.
+
+Status: the two hypotheses are measurements, not theorems about `super-mario.nes` (that would
+need a ROM semantics in Lean); `lake build NesMario` is green and the module is imported from
+`NesMario.lean`.  `Dilation` and `Prune` do not depend on `Axe`, so a future game-time module can
+import both without pulling in the geometry.
+
+## 8 Experiments that try to *keep* the pads
 
 The 64-pad ladder throws away 192 pads. Two opt-in experiments try to keep them and get the
 same collapse from the key side instead (both in `tools/endgame/`, both off by default):
@@ -205,7 +241,7 @@ same collapse from the key side instead (both in `tools/endgame/`, both off by d
    pause-free path to it may be a subset path, but a goal state found by any sequence is a
    goal state, so a hit is a hit; only "no hit" needs the completeness argument.
 
-## 8 Where this goes next
+## 9 Where this goes next
 
 1. `tools/endgame/inert.py`: per-level certificate for the Up drop (§4) — for every prefix
    of a checkpoint, assert the Up variants differ only in `$0100-$01FF` and pad echoes.
