@@ -61,6 +61,7 @@ software-verification task. One file per topic; newest findings first inside eac
 | [81-l3-4-2-closure.md](81-l3-4-2-closure.md) | current | **Start here for L3.** Round closure: the 13-frame claim, the certified 1584 bound + Lean lemma table, why structural tightening stops at 1640 (<1669), the 44 033-probe negative evidence table, the one-lane-tunnel geometry that closed the door, the five conventions for future legs (`A`-held caps 24; `B`-in-air truncates at 140; `Y_HighPos` wrap; state amplification 30 px; `Block_Buffer_2 = $05d0`). |
 | [82-l5-stage1-close.md](82-l5-stage1-close.md) | current | L5: `GameState` 57 → 77 (20 PPU pipeline fields `bd0-bd3 bs0-bs3 fgData fgSh fgAttr fgPos fgDp fgCount fgCountNext oamPtr fgRdDelay fgAddr zeroLine zeroShould evalStep`); `abs_eq_iff` 77 conjuncts; round trip forgets exactly 7 fields and is `Nes.clean n`; **stage 1 `next_eq_abs_step` PROVEN** from `frameBoundary` + `CongF (step pad)` (`[propext, Classical.choice, Quot.sound]`); `SelfConcretised` shown vacuous (`cyc` never resets) and removed from `Reach`; `PpuDotBodyJunkFree`'s 8 fields proved in note 62; **PR #3**; remaining (follow-up issue #2): CPU/bus/APU assembly + `stepAux` fuel loop + stage 2 `frameBoundary` |
 | [83-ppu-dot-body-junkfree.md](83-ppu-dot-body-junkfree.md) | current | L5 PPU residue closed: `NesMario/Proofs/StepCongPpu.lean` proves all 8 `PpuDotBodyJunkFree` fields (`ppuDotBodyJunkFree`, `[propext, Classical.choice, Quot.sound]`, no sorry) via a cell framework (`Junky.ite`/`iteP`/`pre`/`preComp`/`comp` + `junky_upd`), the composed cells being defeq to the model chains (no restatement, `Ppu.lean` untouched); `updFg` via `junky_foldl_updFgOne`; module wired into the default build (65 jobs). **PR #3**; remaining for stage 1 (issue #2): CPU/bus/APU assembly + `stepAux` fuel loop; then stage 2 |
+| [84-consolidation.md](84-consolidation.md) | current | **Review record for the seven returned PRs.** Gates on the merged tree (165-job build, 17868-frame difftest, 200/200 fuzz, objective 17671, no `sorry`), the axiom audit of eleven headline theorems, what each lead establishes, three defects fixed during the merge (wrong `$d3a9`/`$d399` address, 12 modules `lake build` never typechecked, note-number collisions), and the four-line gap table |
 
 ## Round map (which notes belong to which lead)
 
@@ -77,6 +78,7 @@ reassigned by lead (files renamed, cross-references rewritten). The blocks are:
 | 67-70 | **L2** 8-4 room 4: water cap, DP bound, segments, skid gate | 67-70 |
 | 71-81 | **L3** 4-2: frame budget, scope, obstruction, sprite 2e, vine, jump, synthesis, door, write-up, arc, closure | 71-81 |
 | 82-83 | **L5** stage-1 closure and the junk-free PPU dot body | 82, 83 |
+| 84 | consolidation of all seven returned branches: review, gates, defect list | 84 |
 
 ## Resources in this repo
 
