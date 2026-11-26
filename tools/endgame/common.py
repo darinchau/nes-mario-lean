@@ -126,9 +126,66 @@ EDGE_KEEP = 0x30                    # Start_Button|Select_Button: live edge stat
 # `masked_key_hist` is experimental: keycheck 4-frame fuzz passes, no proof yet.
 AB, UD, LR, PREV = 0x000A, 0x000B, 0x000C, 0x000D
 HIST = (AB, UD, LR)
+DIRS = (UD, LR)                     # directional copies only; `$000A` kept (live early)
 _ECHO_OFF = [N.RAM_OFF + a for a in ECHO]
 _EDGE_OFF = [N.RAM_OFF + EDGE, N.RAM_OFF + EDGE + 1]
 _HIST_OFF = [N.RAM_OFF + a for a in HIST]
+_DIR_OFF = [N.RAM_OFF + a for a in DIRS]
+# Bytes that *drift* while the game is paused: a paused frame runs the NMI (APU
+# frame counter, PPU scroll/tile cache, status timers) but not the game loop.
+# Measured as the union, over all 32 window states, of the savestate offsets that
+# differ between 1 and 8 frames of held pause (`.cache/endgame/drift3.py`,
+# notes/59): **37 bytes** of a 13 574-byte state, 18 of them in RAM
+# ($0000, $00F1, $00FA, $01F7-$01F8, $06FC, $074A, $0777, $07A7-$07AD, $07B2,
+# $07BB, $07C6) and 19 emulator-internal (PPU/APU/CPU).  Per state at most 35 of
+# the 37 differ, so the drift set is stable across the room.
+# Dropping them is the `pause` experiment: a frozen copy of a state then dedupes
+# with the state, and `bfs2 --drop-frozen` can skip pause-only successors.
+DRIFT = (5, 6, 19, 20, 46, 148, 152, 153, 160, 161, 162, 163, 165, 166, 167,
+         184, 185, 188, 11234, 11475, 11484, 11737, 11738, 13022, 13100, 13145,
+         13193, 13194, 13195, 13196, 13197, 13198, 13199, 13204, 13213, 13224,
+         13570)
+_DRIFT_OFF = list(DRIFT)
+
+
+def _make_strip(offsets):
+    """Return f(bytes) -> the same bytes with ``offsets`` deleted (C-speed slices)."""
+    chunks = []
+    for o in sorted(offsets):
+        if chunks and o == chunks[-1][1]:
+            chunks[-1] = (chunks[-1][0], o + 1)
+        else:
+            chunks.append((o, o + 1))
+    spans = []
+    prev = 0
+    for lo, hi in chunks:
+        spans.append((prev, lo))
+        prev = hi
+    spans.append((prev, None))
+
+    def strip(b):
+        out = bytearray()
+        for lo, hi in spans:
+            out += b[lo:hi] if hi is not None else b[lo:]
+        return bytes(out)
+    return strip
+
+
+_strip_drift = _make_strip(DRIFT)
+
+
+def frozen_copy(parent, child):
+    """True iff ``child`` is ``parent`` plus paused-frame drift only.
+
+    Used by ``bfs2 --drop-frozen``: a pad that does nothing but pause produces a
+    state whose every non-drift byte equals its parent's, so any continuation from
+    it is available from the parent one or more frames earlier and it can never be
+    needed for a ``<= M``-frame claim.  Soundness rests on the drift bytes being
+    unreadable by gameplay code (keycheck tests exactly those 37 bytes).
+    """
+    a = _tb(parent)
+    b = _tb(child)
+    return len(a) == len(b) and _strip_drift(a) == _strip_drift(b)
 
 
 def _tb(st):
@@ -140,14 +197,17 @@ def _digest(b):
     return hashlib.blake2b(b, digest_size=16).digest()
 
 
-def _mask(st, edge_keep=EDGE_KEEP, hist=False):
+def _mask(st, edge_keep=EDGE_KEEP, hist=False, dirs=False, drift=False):
     ba = bytearray(_tb(st))
     for o in _ECHO_OFF:
         ba[o] = 0
     for o in _EDGE_OFF:
         ba[o] &= edge_keep
-    if hist:
-        for o in _HIST_OFF:
+    if hist or dirs:
+        for o in (_HIST_OFF if hist else _DIR_OFF):
+            ba[o] = 0
+    if drift:
+        for o in _DRIFT_OFF:
             ba[o] = 0
     return bytes(ba)
 
@@ -188,9 +248,36 @@ def masked_key_hist(st):
     return _cached('hist', st, lambda b: _mask(b, hist=True))
 
 
+def masked_key_pause(st):
+    """EXPERIMENTAL: `masked_key_dir` plus the 18 NMI-drift bytes of a pause span.
+
+    A paused frame runs the NMI but not the game loop, so it produces the parent
+    state plus drift in `DRIFT` only (measured: 18 bytes, none of the PROBE
+    registers; `notes/59`).  Dropping those bytes makes the frozen copy of a state
+    dedupe with the state itself, which removes the 192 Start/Select pads from the
+    *frontier* without shrinking the alphabet -- i.e. it is the 256-pad version of
+    the `--alphabet 64` screen.  Not proved: the argument needs that no later
+    gameplay path reads one of those bytes, which is what `keycheck` tests.
+    """
+    return _cached('pause', st, lambda b: _mask(b, dirs=True, drift=True))
+
+
 def masked_key_legacy(st):
     """Pre-notes/56 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
     return _cached('legacy', st, lambda b: _mask(b, edge_keep=0))
+
+
+def masked_key_dir(st):
+    """`masked_key` plus the *directional* button copies `$000B/$000C` (EXPERIMENTAL).
+
+    Stronger than `masked_key_hist` in one specific way: it keeps `$000A` (and
+    therefore `$000D`, its `SaveAB $AF67` twin), because the full-run fuzz shows
+    `$000A` **is** live outside the final room -- engine subroutines 3/4/5/7/8
+    (pipe, death, end-of-level, entrance) skip the `$B104` rewrite, and `SaveAB`
+    then copies the stale byte into `$000D`, which the key does keep.  `$000B`
+    and `$000C` have no such propagator and pass the full-run fuzz.
+    """
+    return _cached('dir', st, lambda b: _mask(b, dirs=True))
 
 
 def trace(st):
@@ -233,3 +320,26 @@ def window(lo, hi, path=None):
             emu.step(ps[f])
     np.savez_compressed(path, **{str(f): st for f, st in out.items()})
     return out
+
+
+def key_fingerprint(name, kf):
+    """Stable id of a dedupe key's *behaviour*: hash its outputs on the window.
+
+    `bfs2` writes this beside its level checkpoints and refuses to resume a
+    directory written by a different mask: a resumed level is trusted verbatim,
+    and a leaf `.part` cache is even more expensive to redo, so a silent mask
+    edit must be loud.
+
+    Hashing the outputs (not the source or the offset lists) is deliberate: a
+    refactor that adds a new key without touching an old one must not invalidate
+    every cache, while any change to what an old key *does* shows up as a
+    different digest.  The window states (`bfs2.A-32 .. bfs2.A`) exercise every
+    kept byte on every frame, so this pins the mask on the states the search
+    actually starts from.
+    """
+    h = hashlib.sha256()
+    for f, st in sorted(window(17835, 17867).items()):
+        h.update(int(f).to_bytes(4, 'little'))
+        h.update(kf(st))
+    h.update(name.encode())
+    return h.hexdigest()[:16]
