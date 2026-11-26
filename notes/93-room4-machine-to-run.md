@@ -1,0 +1,16 @@
+# 93 — Room 4: reducing machine-to-Run dominance to frame inequalities
+
+**Conditional proof, not an entry-state-only theorem.** `NesMario/Endgame/Room4Simulation.lean` uses `NesMario.step` from a supplied `Nes` state with arbitrary 8-bit controller input. `machine_to_run` constructs a witness `Run`; it does not assume one, project away buttons from the machine, or claim the model takes the same pad sequence. The same model schedule (both, then right through move 17, both through move 29, then coast) dominates all prefixes satisfying `FrameBounds`.
+
+The compared quantity is the sum of **positive post-frame integer speeds**. Velocity is the forward part of the signed pair `$57:$0705`; `$0400` is the *position* fraction and is not a velocity register. The proof assigns credit 152 to a mismatch of `$33` and `$45`, zero otherwise. For the first 17 moves, velocity plus credit is at most `152*(t+2)` after `t` moves; after move 18 the double-adder bound suffices until the cap. Lean checks the comparison schedule attains the resulting integer pace. `frames_to_pipe_of_bounds` then yields `696 ≤ n` from the frame bounds, `pos ≤ 14336 + 16*score`, a valid side index and a hit on the decoded cell. It permits lost movement.
+
+## Remaining machine obligations
+
+`FrameBounds` asks for rest at entry, a forward integer cap of 24 throughout the prefix, a gain bound on moves 1–29, and a restriction on low-speed moves 1–17 that end with a facing mismatch. `water_friction` proves one piece: given the water speed band and clamps, the byte arithmetic of `Bounds.imposeFriction` raises forward velocity by at most the selected adder and respects the integer cap for every mask. It does not prove that all relevant paths through `NesMario.step` select those registers, execute that transition, or leave the bytes unchanged afterwards. In particular the skid inequality is still a reachability obligation. For optimality the obligations are needed up to the candidate pipe entry, not after leaving the room. The position ledger and live-cell provenance are separate from speed dominance.
+
+## Falsification and reproduction
+
+A candidate skid bound `w ≤ max(304, v)` passed every one-byte alternative from the first 30 movie prefixes but **fails on move 6** for hex pads `01 82 03 c0 01 07` from the same frame-16719 entry. Forward velocity goes from 152 to 456 with credit 152 at both ends. Integer speed zero does not imply fractional speed zero. This refutes the proposed *local inequality*, not dominance or the 696-frame bound. The revised allowance is `max(v, min(559, 152*(t+2)))` for zero-based `t`: a retained fraction up to 255 plus a double adder of 304. Only the first two moves use the tighter 304/456 startup ceilings.
+
+- `PYTHONUTF8=1 python tools/vram/room4_frame_bounds.py` — restores the full entry or movie-prefix state; checks `30*256` one-step alternatives, 696 movie moves, the six-byte regression, and 1,200 seed-843 random 30-move branches. No search completeness claim.
+- `lake build NesMario.All` — builds the implication and pipe corollary. `#print axioms` for `machine_to_run`, `frames_to_pipe_of_bounds` and `water_friction` reports only `propext`, `Classical.choice`, `Quot.sound`.
