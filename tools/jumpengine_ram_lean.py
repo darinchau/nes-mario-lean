@@ -22,7 +22,10 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from jumpengine_tables import INDEX, load_rom, sites, target_at, label_starts, table_length  # noqa: E402
+from jumpengine_tables import (  # noqa: E402
+    INDEX, load_rom, rom_byte, sites, target_at, label_starts, table_length,
+)
+import guard_census  # noqa: E402
 
 ROOT = os.path.join(HERE, '..')
 DEFAULT_OUT = os.path.join(ROOT, 'NesMario', 'Bounds', 'DispatchRam.lean')
@@ -50,20 +53,40 @@ def main():
     prg, _ = load_rom()
     st = label_starts()
     ss = sites()
+    census = {r['site']: r for r in guard_census.census()}
+    assert set(census) == set(ss), 'guard census and jump-engine site list disagree'
 
     site_data = []
     all_ram = set()
+    all_reach = set()
     for site in ss:
         pcs = [target_at(prg, site, i) for i in range(128)]
         ram_idx = [i for i, pc in enumerate(pcs) if pc < 0x2000]
         ram_pcs = sorted({pcs[i] for i in ram_idx})
         io_idx = [i for i, pc in enumerate(pcs) if 0x2000 <= pc < 0x8000]
+        maxa = census[site]['maxa']
+        reach_idx = [i for i in ram_idx if i <= maxa]
+        reach_pcs = sorted({pcs[i] for i in reach_idx})
         all_ram |= set(ram_pcs)
+        all_reach |= set(reach_pcs)
         site_data.append(dict(site=site, pcs=pcs, ram_idx=ram_idx, ram_pcs=ram_pcs,
-                              io_idx=io_idx, entries=table_length(prg, site, st)))
+                              io_idx=io_idx, entries=table_length(prg, site, st),
+                              maxa=maxa, census=census[site], reach_idx=reach_idx,
+                              reach_pcs=reach_pcs))
 
     all_ram_sorted = sorted(all_ram)
+    all_reach_sorted = sorted(all_reach)
     total_ram_slots = sum(len(d['ram_idx']) for d in site_data)
+    total_reach_slots = sum(len(d['reach_idx']) for d in site_data)
+
+    # Effective page classes: $0800-$1FFF are mirrors of $0000-$07FF.
+    def eff_page(pc):
+        return (pc % 0x800) // 0x100
+
+    page_pcs = {pg: [pc for pc in all_ram_sorted if eff_page(pc) == pg] for pg in range(8)}
+    reach_pages = {pg: [pc for pc in all_reach_sorted if eff_page(pc) == pg] for pg in range(8)}
+    eff_sorted = sorted({pc % 0x800 for pc in all_ram_sorted})
+    vec = rom_byte(prg, 0xFFFE) | (rom_byte(prg, 0xFFFF) << 8)
 
     out = []
     w = out.append
@@ -79,10 +102,15 @@ def main():
     w('                        one of the listed indexes (checked for all 128 values);')
     w('  * `sXXXX_ram_mem`   - every such RAM successor is a member of `sXXXX_ramPcs`;')
     w('  * `allRamPcs`       - the union over all 18 sites, and `allRamPcs_lt` says every')
-    w('                        member is `<$2000`.')
+    w('                        member is `<$2000`;')
+    w('  * `sXXXX_reachIdx` / `sXXXX_ramPcsReach` - the part of each site still reachable once')
+    w('                        the guard census (`tools/guard_census.py`: `cmp #imm` + `bcs`)')
+    w('                        bounds the dispatch value, and `allRamPcsReach` for the union.')
     w('')
     w(f'  Totals: 18 sites, {sum(len(d["pcs"]) for d in site_data)} dispatch values,')
     w(f'  {total_ram_slots} of them land in RAM, at {len(all_ram_sorted)} distinct addresses.')
+    w(f'  The guard census removes all but {total_reach_slots} slots, leaving'
+      f' {len(all_reach_sorted)} addresses in `allRamPcsReach`.')
     w('  The remaining non-ROM slots (`$2000-$7FFF`, PPU/APU/cartridge space) are counted in')
     w('  each site docstring; they are covered by S (`Dispatch.lean` counts them as non-ROM)')
     w('  and by W as well, since `$2000 <= pc` is not RAM.')
@@ -142,6 +170,34 @@ def main():
         w('')
         w(f'theorem s{site:04X}_ramPcs_lt : allLt s{site:04X}_ramPcs 0x2000 = true := by decide')
         w('')
+        cen = d['census']
+        w(f'/-- Guard census (`tools/guard_census.py`, class `{cen["kind"]}`): {cen["evidence"]}.')
+        w(f'    Dispatch values above `{d["maxa"]}` are not reachable at this site. -/')
+        w(f'def s{site:04X}_maxA : Nat := {d["maxa"]}')
+        w('')
+        w(f'/-- The site\'s RAM dispatch values that survive the guard bound. -/')
+        if d['reach_idx']:
+            w(f'def s{site:04X}_reachIdx : List Nat :='
+              f'\n  [\n{fmt_list_short(d["reach_idx"])}\n  ]')
+        else:
+            w(f'def s{site:04X}_reachIdx : List Nat := []')
+        w('')
+        w(f'def s{site:04X}_ramPcsReach : List Nat :=')
+        if d['reach_pcs']:
+            w(f'  [\n{fmt_list(d["reach_pcs"])}\n  ]')
+        else:
+            w('  []')
+        w('')
+        w(f'theorem s{site:04X}_reach_iff : ∀ A : Fin 128,')
+        w(f'    A.val ≤ s{site:04X}_maxA → inRam (s{site:04X}_pc A.val) = true →')
+        w(f'      A.val ∈ s{site:04X}_reachIdx := by decide')
+        w('')
+        w(f'theorem s{site:04X}_ramPcsReach_len :'
+          f' s{site:04X}_ramPcsReach.length = {len(d["reach_pcs"])} := by decide')
+        w('')
+        w(f'theorem s{site:04X}_ramPcsReach_sub :'
+          f' subset s{site:04X}_ramPcsReach s{site:04X}_ramPcs = true := by decide')
+        w('')
 
     w('/-- **All dispatch successors that are in RAM**, across the 18 sites. -/')
     w('def allRamPcs : List Nat :=\n  [\n' + fmt_list(all_ram_sorted) + '\n  ]')
@@ -150,24 +206,140 @@ def main():
     w('')
     w('theorem allRamPcs_lt : allLt allRamPcs 0x2000 = true := by decide')
     w('')
+    w('/-- **Reachable part of the forbidden set**: the RAM successors that a dispatch value within')
+    w('    its site\'s guard census can still produce (`maxA` per site).  This is the set a W-proof')
+    w('    has to consider; `allRamPcsReach_sub` checks it is a subset of `allRamPcs`. -/')
+    w('def allRamPcsReach : List Nat :=')
+    if all_reach_sorted:
+        w('  [\n' + fmt_list(all_reach_sorted) + '\n  ]')
+    else:
+        w('  []')
+    w('')
+    w(f'theorem allRamPcsReach_len : allRamPcsReach.length = {len(all_reach_sorted)} :='
+      ' by decide')
+    w('')
+    w('theorem allRamPcsReach_lt : allLt allRamPcsReach 0x2000 = true := by decide')
+    w('')
+    w('theorem allRamPcsReach_sub : subset allRamPcsReach allRamPcs = true := by decide')
+    w('')
+    w('/-- Effective page of a RAM address: `$0800-$1FFF` mirror `$0000-$07FF`. -/')
+    w('def effPage (pc : Nat) : Nat := (pc % 0x800) / 0x100')
+    w('')
+    w('/-- The members of a pc list that live on effective page `pg`. -/')
+    w('def pagePcs (l : List Nat) (pg : Nat) : List Nat :=')
+    w('  l.filter (fun x => effPage x == pg)')
+    w('')
+    w('/-- How many of the forbidden successors sit on each effective page.  Page 7 is the band')
+    w('    the NMI clears (so an executed `$00` there is `BRK` -> `$FFF0`, see `romVecFFFE`), and')
+    w('    page 1 is the stack (so a page-1 successor is a *written* byte if the stack word is). -/')
+    w('theorem allRamPcs_page_counts :')
+    w('    (pagePcs allRamPcs 0).length = %d ∧ (pagePcs allRamPcs 1).length = %d ∧'
+      % (len(page_pcs[0]), len(page_pcs[1])))
+    w('    (pagePcs allRamPcs 2).length = %d ∧ (pagePcs allRamPcs 3).length = %d ∧'
+      % (len(page_pcs[2]), len(page_pcs[3])))
+    w('    (pagePcs allRamPcs 4).length = %d ∧ (pagePcs allRamPcs 5).length = %d ∧'
+      % (len(page_pcs[4]), len(page_pcs[5])))
+    w('    (pagePcs allRamPcs 6).length = %d ∧ (pagePcs allRamPcs 7).length = %d := by decide'
+      % (len(page_pcs[6]), len(page_pcs[7])))
+    w('')
+    w('/-- The same breakdown for the guard-bounded set: 288 addresses over eight pages. -/')
+    w('theorem allRamPcsReach_page_counts :')
+    w('    ' + ' ∧ '.join(f'(pagePcs allRamPcsReach {pg}).length = {len(reach_pages[pg])}'
+                         for pg in range(4)) + ' ∧')
+    w('    ' + ' ∧ '.join(f'(pagePcs allRamPcsReach {pg}).length = {len(reach_pages[pg])}'
+                         for pg in range(4, 8)) + ' := by decide')
+    w('')
+
+    for pg in range(8):
+        xs = page_pcs[pg]
+        w(f'/-- The forbidden successors on effective page {pg} ({len(xs)} addresses). -/')
+        w(f'def allRamPcs_p{pg} : List Nat :=')
+        w('  [')
+        w(fmt_list(xs))
+        w('  ]')
+        w('')
+        w(f'theorem allRamPcs_p{pg}_eq : pagePcs allRamPcs {pg} = allRamPcs_p{pg} := by decide')
+        w('')
+        w(f'theorem allRamPcs_p{pg}_len : allRamPcs_p{pg}.length = {len(xs)} := by decide')
+        w('')
+        w(f'theorem allRamPcs_p{pg}_lt : allLt allRamPcs_p{pg} 0x2000 = true := by decide')
+        w('')
+        lo, hi = 0x100 * pg, 0x100 * pg + 0xFF
+        w(f'/-- Page {pg} band: every member sits in `$%03X-$%03X` modulo the `$0800` mirror. -/'
+          % (lo, hi))
+        w(f'theorem allRamPcs_p{pg}_band :')
+        w(f'    allRamPcs_p{pg}.all (fun x => 0x{lo:03X} ≤ x % 0x800 && x % 0x800 ≤ 0x{hi:03X}) '
+          f'= true :=')
+        w('  by decide')
+        w('')
+
+    w('/-- The eight page lists re-assemble `allRamPcs` exactly (membership form, so proofs can')
+    w('    peel it with `List.mem_append` one page at a time). -/')
+    w('theorem allRamPcs_parts_mem :')
+    w('    ∀ pc ∈ allRamPcs, ' + ' ∨ '.join(f'pc ∈ allRamPcs_p{pg}' for pg in range(8))
+      + ' := by')
+    w('  decide')
+    w('')
+    w('/-- Effective (mirror-collapsed) form of the forbidden set: %d addresses, all `<$800`.'
+      % len(eff_sorted))
+    w('    Every member of `allRamPcs` collapses into this list (`allRamPcs_eff_complete`). -/')
+    w('def allRamPcs_eff : List Nat :=')
+    w('  [')
+    w(fmt_list(eff_sorted))
+    w('  ]')
+    w('')
+    w(f'theorem allRamPcs_eff_len : allRamPcs_eff.length = {len(eff_sorted)} := by decide')
+    w('')
+    w('theorem allRamPcs_eff_lt : allLt allRamPcs_eff 0x800 = true := by decide')
+    w('')
+    w('/-- Every forbidden successor collapses into the effective set. -/')
+    w('theorem allRamPcs_eff_complete :')
+    w('    (allRamPcs.map (fun x => x % 0x800)).all (fun e => allRamPcs_eff.contains e) = true :=')
+    w('  by decide')
+    w('')
+    w('/-- `$FFFE/$FFFF` in `super-mario.nes`: `$F0 $FF`, i.e. `$FFF0`.  That is where `BRK`')
+    w('    (opcode `$00`) sends control, and `$FFF0` holds *data* (`19 19 1a 1a 1c 1d ...`), not an')
+    w('    instruction start: a page-7 wild pc that executes a cleared byte leaves RAM into ROM')
+    w('    garbage, so it cannot execute a byte the game wrote. -/')
+    w(f'def romVecFFFE : Nat := 0x{vec:04X}')
+    w('')
+    w('theorem romVecFFFE_rom : inRom romVecFFFE = true := by decide')
+    w('')
+    w('theorem romVecFFFE_not_rampc : romVecFFFE ∉ allRamPcs := by decide')
+    w('')
+    w('/-- `$FFF0` is inside the PRG window (`romVecFFFE_rom`), which is all a W-proof needs for')
+    w('    page 7: the byte executed there lives in ROM, so it is not a written byte. -/')
+    w('theorem romVecFFFE_inRomRom : 0x8000 ≤ romVecFFFE ∧ romVecFFFE ≤ 0xFFFF := by decide')
     w('/-- `allRamPcs` really is the union: every site\'s RAM successors are members. -/')
     for d in site_data:
         site = d['site']
         w(f'theorem s{site:04X}_ramPcs_sub : '
           f'subset s{site:04X}_ramPcs allRamPcs = true := by decide')
         w('')
+    w('/-- `allRamPcsReach` is the union of the guard-bounded per-site sets. -/')
+    for d in site_data:
+        site = d['site']
+        w(f'theorem s{site:04X}_ramPcsReach_sub_all : '
+          f'subset s{site:04X}_ramPcsReach allRamPcsReach = true := by decide')
+        w('')
     w('/-- Sanity: the slot count that motivated the table above. -/')
     w('theorem ram_slots : ' + ' + '.join(f's{s:04X}_ramIdx.length' for s in ss)
       + f' = {total_ram_slots} := by decide')
+    w('')
+    w('/-- Guard-bounded slot count: what is left of `ram_slots` after the census. -/')
+    w('theorem ram_slots_reach : ' + ' + '.join(f's{s:04X}_reachIdx.length' for s in ss)
+      + f' = {total_reach_slots} := by decide')
     w('')
     w('end NesMario.Dispatch')
     w('')
 
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     open(a.out, 'w', encoding='utf-8', newline='').write('\n'.join(out))
-    print(f'wrote {a.out}: {len(all_ram_sorted)} distinct RAM pcs, {total_ram_slots} slots')
+    print(f'wrote {a.out}: {len(all_ram_sorted)} distinct RAM pcs, {total_ram_slots} slots,'
+          f' {len(all_reach_sorted)} reachable ({total_reach_slots} slots)')
     for d in site_data:
-        print(f"  ${d['site']:04X}  ram {len(d['ram_idx']):3d}/128  "
+        print(f"  ${d['site']:04X}  maxA {d['maxa']:3d}  ram {len(d['ram_idx']):3d}/128  "
+              f"reach {len(d['reach_idx']):3d}/128  "
               f"io {len(d['io_idx']):3d}/128  distinct ram pcs {len(d['ram_pcs']):2d}  "
               f"first {', '.join(f'${p:04X}' for p in d['ram_pcs'][:6])}")
 

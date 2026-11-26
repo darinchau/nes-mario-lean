@@ -10,10 +10,14 @@
                         one of the listed indexes (checked for all 128 values);
   * `sXXXX_ram_mem`   - every such RAM successor is a member of `sXXXX_ramPcs`;
   * `allRamPcs`       - the union over all 18 sites, and `allRamPcs_lt` says every
-                        member is `<$2000`.
+                        member is `<$2000`;
+  * `sXXXX_reachIdx` / `sXXXX_ramPcsReach` - the part of each site still reachable once
+                        the guard census (`tools/guard_census.py`: `cmp #imm` + `bcs`)
+                        bounds the dispatch value, and `allRamPcsReach` for the union.
 
   Totals: 18 sites, 2304 dispatch values,
   599 of them land in RAM, at 333 distinct addresses.
+  The guard census removes all but 496 slots, leaving 294 addresses in `allRamPcsReach`.
   The remaining non-ROM slots (`$2000-$7FFF`, PPU/APU/cartridge space) are counted in
   each site docstring; they are covered by S (`Dispatch.lean` counts them as non-ROM)
   and by W as well, since `$2000 <= pc` is not RAM.
@@ -93,6 +97,34 @@ theorem s8215_ram_mem : ∀ A : Fin 128,
 
 theorem s8215_ramPcs_lt : allLt s8215_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `data`): lda OperMode @ 8212.
+    Dispatch values above `127` are not reachable at this site. -/
+def s8215_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s8215_reachIdx : List Nat :=
+  [
+    4, 8, 13, 14, 19, 21, 24, 33, 37, 51, 56, 57,
+    58, 62, 70, 71, 74, 76, 80, 83, 90, 93, 98, 99,
+    103, 105, 108, 111, 115, 120, 121, 125, 126,
+  ]
+
+def s8215_ramPcsReach : List Nat :=
+  [
+    0x0001, 0x009D, 0x00A0, 0x00A2, 0x01C0, 0x0200, 0x0320, 0x0420,
+    0x0482, 0x048C, 0x0690, 0x06E0, 0x06FC, 0x0722, 0x0757, 0x075D,
+    0x0766, 0x076B, 0x0770, 0x0772, 0x077A, 0x0780, 0x07A2, 0x07DD,
+    0x07FC, 0x0AEC, 0x0E20, 0x0EF0, 0x10CA, 0x1AF0,
+  ]
+
+theorem s8215_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s8215_maxA → inRam (s8215_pc A.val) = true →
+      A.val ∈ s8215_reachIdx := by decide
+
+theorem s8215_ramPcsReach_len : s8215_ramPcsReach.length = 30 := by decide
+
+theorem s8215_ramPcsReach_sub : subset s8215_ramPcsReach s8215_ramPcs = true := by decide
+
 /-- site `$8234` - index `OperMode_Task ($0772)`, 4 table entries,
     47/128 dispatch values land in RAM (27/128 in `$2000-$7FFF`). -/
 def s8234_pcs : List Nat :=
@@ -152,6 +184,36 @@ theorem s8234_ram_mem : ∀ A : Fin 128,
 
 theorem s8234_ramPcs_lt : allLt s8234_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `data`): lda OperMode_Task @ 8231.
+    Dispatch values above `127` are not reachable at this site. -/
+def s8234_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s8234_reachIdx : List Nat :=
+  [
+    5, 6, 7, 9, 10, 11, 12, 14, 19, 20, 27, 32,
+    34, 37, 39, 44, 45, 51, 53, 59, 63, 65, 66, 70,
+    71, 73, 76, 79, 81, 85, 86, 91, 94, 97, 98, 101,
+    102, 103, 108, 112, 118, 119, 120, 122, 123, 125, 126,
+  ]
+
+def s8234_ramPcsReach : List Nat :=
+  [
+    0x0000, 0x0024, 0x00A0, 0x00A9, 0x0149, 0x0173, 0x0300, 0x0304,
+    0x03D0, 0x04F0, 0x06C9, 0x06FD, 0x0729, 0x075F, 0x0760, 0x0764,
+    0x076A, 0x076B, 0x0770, 0x0772, 0x0774, 0x077A, 0x0780, 0x07A0,
+    0x07A2, 0x07FC, 0x07FD, 0x0AF0, 0x0BD0, 0x0D06, 0x0E20, 0x0EA5,
+    0x1088, 0x10A9, 0x10C9, 0x17A2, 0x18A9, 0x1DB9,
+  ]
+
+theorem s8234_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s8234_maxA → inRam (s8234_pc A.val) = true →
+      A.val ∈ s8234_reachIdx := by decide
+
+theorem s8234_ramPcsReach_len : s8234_ramPcsReach.length = 38 := by decide
+
+theorem s8234_ramPcsReach_sub : subset s8234_ramPcsReach s8234_ramPcs = true := by decide
+
 /-- site `$83A3` - index `OperMode_Task ($0772)`, 5 table entries,
     35/128 dispatch values land in RAM (26/128 in `$2000-$7FFF`). -/
 def s83A3_pcs : List Nat :=
@@ -208,6 +270,34 @@ theorem s83A3_ram_mem : ∀ A : Fin 128,
   decide
 
 theorem s83A3_ramPcs_lt : allLt s83A3_ramPcs 0x2000 = true := by decide
+
+/-- Guard census (`tools/guard_census.py`, class `data`): lda OperMode_Task @ 83A0.
+    Dispatch values above `127` are not reachable at this site. -/
+def s83A3_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s83A3_reachIdx : List Nat :=
+  [
+    5, 8, 23, 27, 30, 31, 32, 43, 44, 45, 55, 59,
+    60, 67, 69, 70, 71, 72, 73, 75, 76, 79, 82, 83,
+    86, 87, 88, 89, 92, 94, 101, 104, 111, 113, 119,
+  ]
+
+def s83A3_ramPcsReach : List Nat :=
+  [
+    0x0069, 0x01A9, 0x02C9, 0x03C0, 0x04A9, 0x04C0, 0x04D0, 0x06A9,
+    0x06FC, 0x0719, 0x0749, 0x0753, 0x0760, 0x0768, 0x0770, 0x0772,
+    0x07A1, 0x07C9, 0x07FC, 0x0890, 0x08A9, 0x09C9, 0x0C69, 0x0FB0,
+    0x14F0, 0x1898, 0x18F0, 0x19AD, 0x1AAD, 0x1BAE,
+  ]
+
+theorem s83A3_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s83A3_maxA → inRam (s83A3_pc A.val) = true →
+      A.val ∈ s83A3_reachIdx := by decide
+
+theorem s83A3_ramPcsReach_len : s83A3_ramPcsReach.length = 30 := by decide
+
+theorem s83A3_ramPcsReach_sub : subset s83A3_ramPcsReach s83A3_ramPcs = true := by decide
 
 /-- site `$856A` - index `ScreenRoutineTask ($073C)`, 15 table entries,
     34/128 dispatch values land in RAM (33/128 in `$2000-$7FFF`). -/
@@ -266,6 +356,34 @@ theorem s856A_ram_mem : ∀ A : Fin 128,
 
 theorem s856A_ramPcs_lt : allLt s856A_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `data`): lda ScreenRoutineTask @ 8567.
+    Dispatch values above `127` are not reachable at this site. -/
+def s856A_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s856A_reachIdx : List Nat :=
+  [
+    27, 31, 39, 40, 47, 48, 50, 52, 53, 54, 56, 58,
+    65, 66, 69, 70, 71, 80, 83, 85, 89, 92, 94, 97,
+    98, 99, 102, 103, 104, 105, 112, 120, 123, 125,
+  ]
+
+def s856A_ramPcsReach : List Nat :=
+  [
+    0x008D, 0x00A9, 0x00AE, 0x019D, 0x0201, 0x029D, 0x02F0, 0x0300,
+    0x0301, 0x0302, 0x0304, 0x0308, 0x039D, 0x0403, 0x040A, 0x049D,
+    0x04A0, 0x04A9, 0x073C, 0x0744, 0x074E, 0x0753, 0x0769, 0x0773,
+    0x0900, 0x0F0F, 0x1000, 0x1622, 0x1627, 0x1827, 0x188A, 0x1927,
+  ]
+
+theorem s856A_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s856A_maxA → inRam (s856A_pc A.val) = true →
+      A.val ∈ s856A_reachIdx := by decide
+
+theorem s856A_ramPcsReach_len : s856A_ramPcsReach.length = 32 := by decide
+
+theorem s856A_ramPcsReach_sub : subset s856A_ramPcsReach s856A_ramPcs = true := by decide
+
 /-- site `$921B` - index `OperMode_Task ($0772)`, 3 table entries,
     43/128 dispatch values land in RAM (29/128 in `$2000-$7FFF`). -/
 def s921B_pcs : List Nat :=
@@ -323,6 +441,35 @@ theorem s921B_ram_mem : ∀ A : Fin 128,
   decide
 
 theorem s921B_ramPcs_lt : allLt s921B_ramPcs 0x2000 = true := by decide
+
+/-- Guard census (`tools/guard_census.py`, class `data`): lda OperMode_Task @ 9218.
+    Dispatch values above `127` are not reachable at this site. -/
+def s921B_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s921B_reachIdx : List Nat :=
+  [
+    3, 6, 7, 11, 14, 19, 26, 29, 32, 35, 38, 42,
+    46, 47, 51, 56, 57, 61, 63, 73, 77, 81, 82, 85,
+    95, 100, 103, 107, 108, 110, 111, 112, 113, 116, 117, 118,
+    119, 120, 121, 122, 123, 125, 126,
+  ]
+
+def s921B_ramPcsReach : List Nat :=
+  [
+    0x0000, 0x0013, 0x0060, 0x0093, 0x00A9, 0x0149, 0x01A9, 0x0201,
+    0x02A9, 0x0302, 0x0320, 0x03D0, 0x0420, 0x06A0, 0x071F, 0x0722,
+    0x0726, 0x0747, 0x0753, 0x0754, 0x075A, 0x075F, 0x0761, 0x0772,
+    0x0774, 0x077A, 0x07A0, 0x0A00, 0x1100, 0x1212, 0x1FAC,
+  ]
+
+theorem s921B_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s921B_maxA → inRam (s921B_pc A.val) = true →
+      A.val ∈ s921B_reachIdx := by decide
+
+theorem s921B_ramPcsReach_len : s921B_ramPcsReach.length = 31 := by decide
+
+theorem s921B_ramPcsReach_sub : subset s921B_ramPcsReach s921B_ramPcs = true := by decide
 
 /-- site `$92C8` - index `AreaParserTaskNum-1 ($071F)`, 8 table entries,
     73/128 dispatch values land in RAM (14/128 in `$2000-$7FFF`). -/
@@ -386,6 +533,24 @@ theorem s92C8_ram_mem : ∀ A : Fin 128,
 
 theorem s92C8_ramPcs_lt : allLt s92C8_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `code`): ldy #$08 @ 92B5 ; dey @ 92BA ; jsr AreaParserTasks @ 92BC.
+    Dispatch values above `7` are not reachable at this site. -/
+def s92C8_maxA : Nat := 7
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s92C8_reachIdx : List Nat := []
+
+def s92C8_ramPcsReach : List Nat :=
+  []
+
+theorem s92C8_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s92C8_maxA → inRam (s92C8_pc A.val) = true →
+      A.val ∈ s92C8_reachIdx := by decide
+
+theorem s92C8_ramPcsReach_len : s92C8_ramPcsReach.length = 0 := by decide
+
+theorem s92C8_ramPcsReach_sub : subset s92C8_ramPcsReach s92C8_ramPcs = true := by decide
+
 /-- site `$9664` - index `$00+$07 (page-0 scratch)`, 47 table entries,
     22/128 dispatch values land in RAM (21/128 in `$2000-$7FFF`). -/
 def s9664_pcs : List Nat :=
@@ -440,6 +605,32 @@ theorem s9664_ram_mem : ∀ A : Fin 128,
   decide
 
 theorem s9664_ramPcs_lt : allLt s9664_ramPcs 0x2000 = true := by decide
+
+/-- Guard census (`tools/guard_census.py`, class `computed`): adc $07 @ 9662 (wraps mod 256).
+    Dispatch values above `127` are not reachable at this site. -/
+def s9664_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s9664_reachIdx : List Nat :=
+  [
+    55, 60, 62, 63, 64, 68, 71, 72, 74, 78, 79, 86,
+    96, 97, 98, 102, 103, 107, 109, 110, 118, 122,
+  ]
+
+def s9664_ramPcsReach : List Nat :=
+  [
+    0x00A6, 0x0420, 0x04C9, 0x0590, 0x06CD, 0x06D6, 0x0723, 0x0725,
+    0x0727, 0x0729, 0x0730, 0x0733, 0x0741, 0x0742, 0x074E, 0x075F,
+    0x0820, 0x08F0, 0x101F, 0x1460, 0x16D9, 0x1817,
+  ]
+
+theorem s9664_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s9664_maxA → inRam (s9664_pc A.val) = true →
+      A.val ∈ s9664_reachIdx := by decide
+
+theorem s9664_ramPcsReach_len : s9664_ramPcsReach.length = 22 := by decide
+
+theorem s9664_ramPcsReach_sub : subset s9664_ramPcsReach s9664_ramPcs = true := by decide
 
 /-- site `$9743` - index `AreaStyle`, 5 table entries,
     25/128 dispatch values land in RAM (43/128 in `$2000-$7FFF`). -/
@@ -497,6 +688,33 @@ theorem s9743_ram_mem : ∀ A : Fin 128,
 
 theorem s9743_ramPcs_lt : allLt s9743_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `data`): lda AreaStyle @ 9740.
+    Dispatch values above `127` are not reachable at this site. -/
+def s9743_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def s9743_reachIdx : List Nat :=
+  [
+    5, 6, 7, 9, 11, 12, 13, 14, 19, 29, 31, 32,
+    36, 37, 43, 44, 48, 53, 54, 67, 68, 70, 110, 111,
+    119,
+  ]
+
+def s9743_ramPcsReach : List Nat :=
+  [
+    0x0045, 0x0060, 0x00A0, 0x05F0, 0x06A1, 0x06A5, 0x06C4, 0x0725,
+    0x0726, 0x0730, 0x0736, 0x07A6, 0x07F0, 0x0D07, 0x1110, 0x16A9,
+    0x19A9, 0x1EF0, 0x1FF0,
+  ]
+
+theorem s9743_reach_iff : ∀ A : Fin 128,
+    A.val ≤ s9743_maxA → inRam (s9743_pc A.val) = true →
+      A.val ∈ s9743_reachIdx := by decide
+
+theorem s9743_ramPcsReach_len : s9743_ramPcsReach.length = 19 := by decide
+
+theorem s9743_ramPcsReach_sub : subset s9743_ramPcsReach s9743_ramPcs = true := by decide
+
 /-- site `$AEDF` - index `OperMode_Task ($0772)`, 4 table entries,
     29/128 dispatch values land in RAM (33/128 in `$2000-$7FFF`). -/
 def sAEDF_pcs : List Nat :=
@@ -553,6 +771,34 @@ theorem sAEDF_ram_mem : ∀ A : Fin 128,
   decide
 
 theorem sAEDF_ramPcs_lt : allLt sAEDF_ramPcs 0x2000 = true := by decide
+
+/-- Guard census (`tools/guard_census.py`, class `data`): lda OperMode_Task @ AEDC.
+    Dispatch values above `127` are not reachable at this site. -/
+def sAEDF_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sAEDF_reachIdx : List Nat :=
+  [
+    6, 21, 29, 30, 33, 46, 48, 49, 50, 51, 71, 72,
+    73, 74, 77, 79, 83, 84, 89, 91, 94, 100, 112, 114,
+    116, 120, 121, 123, 124,
+  ]
+
+def sAEDF_ramPcsReach : List Nat :=
+  [
+    0x00A9, 0x01A2, 0x03A1, 0x04C9, 0x06C9, 0x06E0, 0x06FC, 0x06FF,
+    0x071C, 0x0723, 0x073D, 0x073F, 0x0773, 0x0775, 0x0785, 0x079F,
+    0x0886, 0x08D0, 0x1002, 0x1030, 0x1AAD, 0x1C8D, 0x1CF0, 0x1EF0,
+    0x1FAD,
+  ]
+
+theorem sAEDF_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sAEDF_maxA → inRam (sAEDF_pc A.val) = true →
+      A.val ∈ sAEDF_reachIdx := by decide
+
+theorem sAEDF_ramPcsReach_len : sAEDF_ramPcsReach.length = 25 := by decide
+
+theorem sAEDF_ramPcsReach_sub : subset sAEDF_ramPcsReach sAEDF_ramPcs = true := by decide
 
 /-- site `$B04C` - index `GameEngineSubroutine ($000E)`, 13 table entries,
     49/128 dispatch values land in RAM (20/128 in `$2000-$7FFF`). -/
@@ -615,6 +861,38 @@ theorem sB04C_ram_mem : ∀ A : Fin 128,
 
 theorem sB04C_ramPcs_lt : allLt sB04C_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `data`): lda GameEngineSubroutine @ B04A.
+    Dispatch values above `127` are not reachable at this site. -/
+def sB04C_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sB04C_reachIdx : List Nat :=
+  [
+    21, 22, 23, 24, 31, 33, 47, 52, 53, 54, 55, 56,
+    59, 60, 65, 66, 67, 68, 71, 72, 74, 76, 77, 78,
+    84, 87, 88, 91, 93, 98, 99, 100, 101, 102, 103, 104,
+    105, 106, 107, 108, 109, 113, 114, 115, 116, 120, 121, 123,
+    124,
+  ]
+
+def sB04C_ramPcsReach : List Nat :=
+  [
+    0x00A0, 0x00A9, 0x0110, 0x01A9, 0x0399, 0x03A9, 0x0429, 0x0499,
+    0x04F0, 0x0590, 0x05B4, 0x05F0, 0x06C9, 0x06D0, 0x06DE, 0x06F0,
+    0x06FC, 0x0710, 0x0752, 0x0754, 0x0758, 0x07C9, 0x08A9, 0x09D0,
+    0x0A85, 0x0A90, 0x0AD0, 0x0B85, 0x0BC9, 0x0C29, 0x0C85, 0x0CA4,
+    0x0E85, 0x0EA5, 0x0EF0, 0x1290, 0x14AD, 0x168C, 0x168D, 0x1D85,
+    0x1DA5, 0x1F20,
+  ]
+
+theorem sB04C_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sB04C_maxA → inRam (sB04C_pc A.val) = true →
+      A.val ∈ sB04C_reachIdx := by decide
+
+theorem sB04C_ramPcsReach_len : sB04C_ramPcsReach.length = 42 := by decide
+
+theorem sB04C_ramPcsReach_sub : subset sB04C_ramPcsReach sB04C_ramPcs = true := by decide
+
 /-- site `$B34E` - index `Y (climb/slide)`, 4 table entries,
     45/128 dispatch values land in RAM (23/128 in `$2000-$7FFF`). -/
 def sB34E_pcs : List Nat :=
@@ -674,6 +952,36 @@ theorem sB34E_ram_mem : ∀ A : Fin 128,
 
 theorem sB34E_ramPcs_lt : allLt sB34E_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `data`): lda Player_State @ B343.
+    Dispatch values above `127` are not reachable at this site. -/
+def sB34E_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sB34E_reachIdx : List Nat :=
+  [
+    6, 7, 14, 16, 19, 25, 28, 29, 30, 32, 33, 38,
+    39, 40, 41, 49, 51, 52, 53, 54, 56, 59, 61, 63,
+    64, 67, 68, 70, 79, 85, 86, 91, 93, 100, 101, 104,
+    106, 108, 111, 116, 117, 121, 122, 124, 125,
+  ]
+
+def sB34E_ramPcsReach : List Nat :=
+  [
+    0x0000, 0x00A0, 0x00A2, 0x00D0, 0x0110, 0x01F0, 0x01FF, 0x02F0,
+    0x0349, 0x040D, 0x040E, 0x0416, 0x0490, 0x04AD, 0x05B0, 0x05D0,
+    0x0690, 0x06FF, 0x0706, 0x0708, 0x0709, 0x0789, 0x0920, 0x098D,
+    0x0A90, 0x0AAD, 0x0BC9, 0x0C10, 0x0CA5, 0x0EA5, 0x109F, 0x14C9,
+    0x16AD, 0x1804, 0x1828, 0x1886, 0x18A9, 0x1E20,
+  ]
+
+theorem sB34E_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sB34E_maxA → inRam (sB34E_pc A.val) = true →
+      A.val ∈ sB34E_reachIdx := by decide
+
+theorem sB34E_ramPcsReach_len : sB34E_ramPcsReach.length = 38 := by decide
+
+theorem sB34E_ramPcsReach_sub : subset sB34E_ramPcsReach sB34E_ramPcs = true := by decide
+
 /-- site `$BDBD` - index `block number (cmp #$09)`, 9 table entries,
     25/128 dispatch values land in RAM (34/128 in `$2000-$7FFF`). -/
 def sBDBD_pcs : List Nat :=
@@ -730,6 +1038,33 @@ theorem sBDBD_ram_mem : ∀ A : Fin 128,
 
 theorem sBDBD_ramPcs_lt : allLt sBDBD_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `data`): cmp #$09 @ BDB7 ; bcc BlockCode @ BDB9 (no upper bound).
+    Dispatch values above `127` are not reachable at this site. -/
+def sBDBD_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sBDBD_reachIdx : List Nat :=
+  [
+    9, 12, 17, 18, 27, 33, 36, 43, 46, 48, 49, 50,
+    52, 53, 66, 74, 77, 90, 92, 93, 99, 100, 103, 115,
+    123,
+  ]
+
+def sBDBD_ramPcsReach : List Nat :=
+  [
+    0x00A9, 0x0139, 0x0269, 0x0285, 0x02A4, 0x02B0, 0x03A9, 0x03EC,
+    0x03EE, 0x03F1, 0x043E, 0x08A6, 0x0969, 0x0DA0, 0x0F20, 0x0F29,
+    0x10E9, 0x188A, 0x1AF0, 0x1E20, 0x1F20,
+  ]
+
+theorem sBDBD_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sBDBD_maxA → inRam (sBDBD_pc A.val) = true →
+      A.val ∈ sBDBD_reachIdx := by decide
+
+theorem sBDBD_ramPcsReach_len : sBDBD_ramPcsReach.length = 21 := by decide
+
+theorem sBDBD_ramPcsReach_sub : subset sBDBD_ramPcsReach sBDBD_ramPcs = true := by decide
+
 /-- site `$C27F` - index `Y (enemy type)`, 55 table entries,
     16/128 dispatch values land in RAM (18/128 in `$2000-$7FFF`). -/
 def sC27F_pcs : List Nat :=
@@ -783,6 +1118,31 @@ theorem sC27F_ram_mem : ∀ A : Fin 128,
   decide
 
 theorem sC27F_ramPcs_lt : allLt sC27F_ramPcs 0x2000 = true := by decide
+
+/-- Guard census (`tools/guard_census.py`, class `data`): CHECKPOINTENEMYID: cmp #$15 @ C26E ; bcs InitEnemyRoutines @ C270 - but the label InitEnemyRoutines is the jsr @ C27F itself, so the branch skips the `tay` @ C272 and the dispatch value is the stale Y, not Enemy_ID. Measured on 4:54.032: A in {0,2,3,5,6,7,12,14,17,18,20,21,24,27,29,38,39,40,45,47,52}; no static bound..
+    Dispatch values above `127` are not reachable at this site. -/
+def sC27F_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sC27F_reachIdx : List Nat :=
+  [
+    64, 70, 74, 78, 83, 87, 90, 91, 96, 98, 99, 102,
+    103, 108, 115, 120,
+  ]
+
+def sC27F_ramPcsReach : List Nat :=
+  [
+    0x00A9, 0x019D, 0x01A0, 0x03A9, 0x0434, 0x049A, 0x06CC, 0x0796,
+    0x09A9, 0x0BA9, 0x0CB9, 0x0E20, 0x1004, 0x12D0, 0x1E95,
+  ]
+
+theorem sC27F_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sC27F_maxA → inRam (sC27F_pc A.val) = true →
+      A.val ∈ sC27F_reachIdx := by decide
+
+theorem sC27F_ramPcsReach_len : sC27F_ramPcsReach.length = 15 := by decide
+
+theorem sC27F_ramPcsReach_sub : subset sC27F_ramPcsReach sC27F_ramPcs = true := by decide
 
 /-- site `$C7A8` - index `Enemy_ID-$12`, 8 table entries,
     26/128 dispatch values land in RAM (34/128 in `$2000-$7FFF`). -/
@@ -840,6 +1200,33 @@ theorem sC7A8_ram_mem : ∀ A : Fin 128,
 
 theorem sC7A8_ramPcs_lt : allLt sC7A8_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `computed`): sbc #$12 @ C7A6 (wraps mod 256).
+    Dispatch values above `127` are not reachable at this site. -/
+def sC7A8_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sC7A8_reachIdx : List Nat :=
+  [
+    8, 9, 10, 11, 12, 15, 19, 23, 36, 39, 40, 48,
+    53, 55, 56, 58, 64, 69, 70, 71, 80, 93, 96, 97,
+    113, 114,
+  ]
+
+def sC7A8_ramPcsReach : List Nat :=
+  [
+    0x0016, 0x00A9, 0x00F8, 0x0169, 0x019D, 0x01A9, 0x02A9, 0x02D0,
+    0x03A0, 0x03A9, 0x0420, 0x04A9, 0x05A9, 0x05D0, 0x06A9, 0x06CC,
+    0x0C08, 0x101E, 0x10A9, 0x10CF, 0x11C9, 0x14E9, 0x18FF, 0x1E99,
+  ]
+
+theorem sC7A8_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sC7A8_maxA → inRam (sC7A8_pc A.val) = true →
+      A.val ∈ sC7A8_reachIdx := by decide
+
+theorem sC7A8_ramPcsReach_len : sC7A8_ramPcsReach.length = 24 := by decide
+
+theorem sC7A8_ramPcsReach_sub : subset sC7A8_ramPcsReach sC7A8_ramPcs = true := by decide
+
 /-- site `$C88F` - index `Enemy_ID-$14`, 34 table entries,
     4/128 dispatch values land in RAM (36/128 in `$2000-$7FFF`). -/
 def sC88F_pcs : List Nat :=
@@ -891,6 +1278,29 @@ theorem sC88F_ram_mem : ∀ A : Fin 128,
   decide
 
 theorem sC88F_ramPcs_lt : allLt sC88F_ramPcs 0x2000 = true := by decide
+
+/-- Guard census (`tools/guard_census.py`, class `computed`): sbc #$14 @ C88D (wraps mod 256).
+    Dispatch values above `127` are not reachable at this site. -/
+def sC88F_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sC88F_reachIdx : List Nat :=
+  [
+    39, 112, 113, 120,
+  ]
+
+def sC88F_ramPcsReach : List Nat :=
+  [
+    0x00A9, 0x03D0, 0x0747, 0x16B5,
+  ]
+
+theorem sC88F_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sC88F_maxA → inRam (sC88F_pc A.val) = true →
+      A.val ∈ sC88F_reachIdx := by decide
+
+theorem sC88F_ramPcsReach_len : sC88F_ramPcsReach.length = 4 := by decide
+
+theorem sC88F_ramPcsReach_sub : subset sC88F_ramPcsReach sC88F_ramPcs = true := by decide
 
 /-- site `$C907` - index `Enemy_ID,x`, 21 table entries,
     23/128 dispatch values land in RAM (29/128 in `$2000-$7FFF`). -/
@@ -946,6 +1356,32 @@ theorem sC907_ram_mem : ∀ A : Fin 128,
   decide
 
 theorem sC907_ramPcs_lt : allLt sC907_ramPcs 0x2000 = true := by decide
+
+/-- Guard census (`tools/guard_census.py`, class `data`): lda Enemy_ID,x @ C905.
+    Dispatch values above `127` are not reachable at this site. -/
+def sC907_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sC907_reachIdx : List Nat :=
+  [
+    52, 53, 60, 71, 72, 73, 74, 75, 77, 80, 88, 90,
+    91, 92, 98, 100, 103, 105, 111, 112, 117, 120, 124,
+  ]
+
+def sC907_ramPcsReach : List Nat :=
+  [
+    0x00A9, 0x03A2, 0x03C5, 0x03D0, 0x03D1, 0x03F0, 0x0434, 0x0609,
+    0x06CC, 0x0747, 0x0796, 0x0907, 0x091E, 0x0C29, 0x0F29, 0x0F95,
+    0x109D, 0x1695, 0x16B5, 0x1800, 0x1C30, 0x1E95, 0x1EB5,
+  ]
+
+theorem sC907_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sC907_maxA → inRam (sC907_pc A.val) = true →
+      A.val ∈ sC907_reachIdx := by decide
+
+theorem sC907_ramPcsReach_len : sC907_ramPcsReach.length = 23 := by decide
+
+theorem sC907_ramPcsReach_sub : subset sC907_ramPcsReach sC907_ramPcs = true := by decide
 
 /-- site `$C987` - index `Enemy_ID-$24 (large platform)`, 7 table entries,
     40/128 dispatch values land in RAM (21/128 in `$2000-$7FFF`). -/
@@ -1006,6 +1442,36 @@ theorem sC987_ram_mem : ∀ A : Fin 128,
 
 theorem sC987_ramPcs_lt : allLt sC987_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `computed`): sbc #$24 @ C985 (wraps mod 256).
+    Dispatch values above `127` are not reachable at this site. -/
+def sC987_maxA : Nat := 127
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sC987_reachIdx : List Nat :=
+  [
+    7, 8, 9, 10, 11, 13, 16, 24, 26, 27, 28, 34,
+    36, 39, 41, 47, 48, 53, 56, 60, 68, 69, 70, 72,
+    73, 76, 79, 80, 81, 88, 92, 94, 95, 100, 104, 106,
+    107, 109, 123, 125,
+  ]
+
+def sC987_ramPcsReach : List Nat :=
+  [
+    0x0085, 0x00A9, 0x00C6, 0x00E6, 0x01A0, 0x01C9, 0x01D0, 0x02D0,
+    0x03A2, 0x03C5, 0x03D1, 0x03F0, 0x0434, 0x04A0, 0x0609, 0x06CC,
+    0x0729, 0x0796, 0x07A8, 0x07A9, 0x0907, 0x091E, 0x09A5, 0x0A1E,
+    0x0B90, 0x0C29, 0x0F29, 0x0F95, 0x109D, 0x1330, 0x1695, 0x1800,
+    0x1C30, 0x1E95, 0x1EB5,
+  ]
+
+theorem sC987_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sC987_maxA → inRam (sC987_pc A.val) = true →
+      A.val ∈ sC987_reachIdx := by decide
+
+theorem sC987_ramPcsReach_len : sC987_ramPcsReach.length = 35 := by decide
+
+theorem sC987_ramPcsReach_sub : subset sC987_ramPcsReach sC987_ramPcs = true := by decide
+
 /-- site `$D2E5` - index `StarFlagTaskControl (cmp #$05)`, 5 table entries,
     30/128 dispatch values land in RAM (27/128 in `$2000-$7FFF`). -/
 def sD2E5_pcs : List Nat :=
@@ -1063,6 +1529,24 @@ theorem sD2E5_ram_mem : ∀ A : Fin 128,
 
 theorem sD2E5_ramPcs_lt : allLt sD2E5_ramPcs 0x2000 = true := by decide
 
+/-- Guard census (`tools/guard_census.py`, class `code`): cmp #$05 @ D2E1 ; bcs @ D2E3.
+    Dispatch values above `4` are not reachable at this site. -/
+def sD2E5_maxA : Nat := 4
+
+/-- The site's RAM dispatch values that survive the guard bound. -/
+def sD2E5_reachIdx : List Nat := []
+
+def sD2E5_ramPcsReach : List Nat :=
+  []
+
+theorem sD2E5_reach_iff : ∀ A : Fin 128,
+    A.val ≤ sD2E5_maxA → inRam (sD2E5_pc A.val) = true →
+      A.val ∈ sD2E5_reachIdx := by decide
+
+theorem sD2E5_ramPcsReach_len : sD2E5_ramPcsReach.length = 0 := by decide
+
+theorem sD2E5_ramPcsReach_sub : subset sD2E5_ramPcsReach sD2E5_ramPcs = true := by decide
+
 /-- **All dispatch successors that are in RAM**, across the 18 sites. -/
 def allRamPcs : List Nat :=
   [
@@ -1114,6 +1598,318 @@ theorem allRamPcs_len : allRamPcs.length = 333 := by decide
 
 theorem allRamPcs_lt : allLt allRamPcs 0x2000 = true := by decide
 
+/-- **Reachable part of the forbidden set**: the RAM successors that a dispatch value within
+    its site's guard census can still produce (`maxA` per site).  This is the set a W-proof
+    has to consider; `allRamPcsReach_sub` checks it is a subset of `allRamPcs`. -/
+def allRamPcsReach : List Nat :=
+  [
+    0x0000, 0x0001, 0x0013, 0x0016, 0x0024, 0x0045, 0x0060, 0x0069,
+    0x0085, 0x008D, 0x0093, 0x009D, 0x00A0, 0x00A2, 0x00A6, 0x00A9,
+    0x00AE, 0x00C6, 0x00D0, 0x00E6, 0x00F8, 0x0110, 0x0139, 0x0149,
+    0x0169, 0x0173, 0x019D, 0x01A0, 0x01A2, 0x01A9, 0x01C0, 0x01C9,
+    0x01D0, 0x01F0, 0x01FF, 0x0200, 0x0201, 0x0269, 0x0285, 0x029D,
+    0x02A4, 0x02A9, 0x02B0, 0x02C9, 0x02D0, 0x02F0, 0x0300, 0x0301,
+    0x0302, 0x0304, 0x0308, 0x0320, 0x0349, 0x0399, 0x039D, 0x03A0,
+    0x03A1, 0x03A2, 0x03A9, 0x03C0, 0x03C5, 0x03D0, 0x03D1, 0x03EC,
+    0x03EE, 0x03F0, 0x03F1, 0x0403, 0x040A, 0x040D, 0x040E, 0x0416,
+    0x0420, 0x0429, 0x0434, 0x043E, 0x0482, 0x048C, 0x0490, 0x0499,
+    0x049A, 0x049D, 0x04A0, 0x04A9, 0x04AD, 0x04C0, 0x04C9, 0x04D0,
+    0x04F0, 0x0590, 0x05A9, 0x05B0, 0x05B4, 0x05D0, 0x05F0, 0x0609,
+    0x0690, 0x06A0, 0x06A1, 0x06A5, 0x06A9, 0x06C4, 0x06C9, 0x06CC,
+    0x06CD, 0x06D0, 0x06D6, 0x06DE, 0x06E0, 0x06F0, 0x06FC, 0x06FD,
+    0x06FF, 0x0706, 0x0708, 0x0709, 0x0710, 0x0719, 0x071C, 0x071F,
+    0x0722, 0x0723, 0x0725, 0x0726, 0x0727, 0x0729, 0x0730, 0x0733,
+    0x0736, 0x073C, 0x073D, 0x073F, 0x0741, 0x0742, 0x0744, 0x0747,
+    0x0749, 0x074E, 0x0752, 0x0753, 0x0754, 0x0757, 0x0758, 0x075A,
+    0x075D, 0x075F, 0x0760, 0x0761, 0x0764, 0x0766, 0x0768, 0x0769,
+    0x076A, 0x076B, 0x0770, 0x0772, 0x0773, 0x0774, 0x0775, 0x077A,
+    0x0780, 0x0785, 0x0789, 0x0796, 0x079F, 0x07A0, 0x07A1, 0x07A2,
+    0x07A6, 0x07A8, 0x07A9, 0x07C9, 0x07DD, 0x07F0, 0x07FC, 0x07FD,
+    0x0820, 0x0886, 0x0890, 0x08A6, 0x08A9, 0x08D0, 0x08F0, 0x0900,
+    0x0907, 0x091E, 0x0920, 0x0969, 0x098D, 0x09A5, 0x09A9, 0x09C9,
+    0x09D0, 0x0A00, 0x0A1E, 0x0A85, 0x0A90, 0x0AAD, 0x0AD0, 0x0AEC,
+    0x0AF0, 0x0B85, 0x0B90, 0x0BA9, 0x0BC9, 0x0BD0, 0x0C08, 0x0C10,
+    0x0C29, 0x0C69, 0x0C85, 0x0CA4, 0x0CA5, 0x0CB9, 0x0D06, 0x0D07,
+    0x0DA0, 0x0E20, 0x0E85, 0x0EA5, 0x0EF0, 0x0F0F, 0x0F20, 0x0F29,
+    0x0F95, 0x0FB0, 0x1000, 0x1002, 0x1004, 0x101E, 0x101F, 0x1030,
+    0x1088, 0x109D, 0x109F, 0x10A9, 0x10C9, 0x10CA, 0x10CF, 0x10E9,
+    0x1100, 0x1110, 0x11C9, 0x1212, 0x1290, 0x12D0, 0x1330, 0x1460,
+    0x14AD, 0x14C9, 0x14E9, 0x14F0, 0x1622, 0x1627, 0x168C, 0x168D,
+    0x1695, 0x16A9, 0x16AD, 0x16B5, 0x16D9, 0x17A2, 0x1800, 0x1804,
+    0x1817, 0x1827, 0x1828, 0x1886, 0x188A, 0x1898, 0x18A9, 0x18F0,
+    0x18FF, 0x1927, 0x19A9, 0x19AD, 0x1AAD, 0x1AF0, 0x1BAE, 0x1C30,
+    0x1C8D, 0x1CF0, 0x1D85, 0x1DA5, 0x1DB9, 0x1E20, 0x1E95, 0x1E99,
+    0x1EB5, 0x1EF0, 0x1F20, 0x1FAC, 0x1FAD, 0x1FF0,
+  ]
+
+theorem allRamPcsReach_len : allRamPcsReach.length = 294 := by decide
+
+theorem allRamPcsReach_lt : allLt allRamPcsReach 0x2000 = true := by decide
+
+theorem allRamPcsReach_sub : subset allRamPcsReach allRamPcs = true := by decide
+
+/-- Effective page of a RAM address: `$0800-$1FFF` mirror `$0000-$07FF`. -/
+def effPage (pc : Nat) : Nat := (pc % 0x800) / 0x100
+
+/-- The members of a pc list that live on effective page `pg`. -/
+def pagePcs (l : List Nat) (pg : Nat) : List Nat :=
+  l.filter (fun x => effPage x == pg)
+
+/-- How many of the forbidden successors sit on each effective page.  Page 7 is the band
+    the NMI clears (so an executed `$00` there is `BRK` -> `$FFF0`, see `romVecFFFE`), and
+    page 1 is the stack (so a page-1 successor is a *written* byte if the stack word is). -/
+theorem allRamPcs_page_counts :
+    (pagePcs allRamPcs 0).length = 68 ∧ (pagePcs allRamPcs 1).length = 37 ∧
+    (pagePcs allRamPcs 2).length = 30 ∧ (pagePcs allRamPcs 3).length = 31 ∧
+    (pagePcs allRamPcs 4).length = 38 ∧ (pagePcs allRamPcs 5).length = 14 ∧
+    (pagePcs allRamPcs 6).length = 40 ∧ (pagePcs allRamPcs 7).length = 75 := by decide
+
+/-- The same breakdown for the guard-bounded set: 288 addresses over eight pages. -/
+theorem allRamPcsReach_page_counts :
+    (pagePcs allRamPcsReach 0).length = 53 ∧ (pagePcs allRamPcsReach 1).length = 30 ∧ (pagePcs allRamPcsReach 2).length = 24 ∧ (pagePcs allRamPcsReach 3).length = 28 ∧
+    (pagePcs allRamPcsReach 4).length = 38 ∧ (pagePcs allRamPcsReach 5).length = 12 ∧ (pagePcs allRamPcsReach 6).length = 36 ∧ (pagePcs allRamPcsReach 7).length = 73 := by decide
+
+/-- The forbidden successors on effective page 0 (68 addresses). -/
+def allRamPcs_p0 : List Nat :=
+  [
+    0x0000, 0x0001, 0x0002, 0x0003, 0x0004, 0x000A, 0x0013, 0x0016,
+    0x0024, 0x0045, 0x004D, 0x004E, 0x0053, 0x0060, 0x0069, 0x0083,
+    0x0085, 0x008B, 0x008D, 0x0093, 0x0099, 0x009C, 0x009D, 0x00A0,
+    0x00A2, 0x00A5, 0x00A6, 0x00A9, 0x00AA, 0x00AE, 0x00C6, 0x00D0,
+    0x00E6, 0x00F8, 0x0820, 0x0886, 0x0890, 0x08A6, 0x08A9, 0x08D0,
+    0x08F0, 0x1000, 0x1002, 0x1004, 0x101E, 0x101F, 0x1030, 0x1058,
+    0x1088, 0x109D, 0x109F, 0x10A9, 0x10C9, 0x10CA, 0x10CF, 0x10E9,
+    0x1800, 0x1803, 0x1804, 0x1817, 0x1827, 0x1828, 0x1886, 0x188A,
+    0x1898, 0x18A9, 0x18F0, 0x18FF,
+  ]
+
+theorem allRamPcs_p0_eq : pagePcs allRamPcs 0 = allRamPcs_p0 := by decide
+
+theorem allRamPcs_p0_len : allRamPcs_p0.length = 68 := by decide
+
+theorem allRamPcs_p0_lt : allLt allRamPcs_p0 0x2000 = true := by decide
+
+/-- Page 0 band: every member sits in `$000-$0FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p0_band :
+    allRamPcs_p0.all (fun x => 0x000 ≤ x % 0x800 && x % 0x800 ≤ 0x0FF) = true :=
+  by decide
+
+/-- The forbidden successors on effective page 1 (37 addresses). -/
+def allRamPcs_p1 : List Nat :=
+  [
+    0x0100, 0x0110, 0x0139, 0x0149, 0x0169, 0x0173, 0x0199, 0x019D,
+    0x01A0, 0x01A2, 0x01A9, 0x01C0, 0x01C9, 0x01D0, 0x01F0, 0x01FF,
+    0x0900, 0x0907, 0x0908, 0x090A, 0x0910, 0x091E, 0x0920, 0x0969,
+    0x098D, 0x09A5, 0x09A9, 0x09C9, 0x09D0, 0x1100, 0x1103, 0x1110,
+    0x11AA, 0x11C9, 0x1927, 0x19A9, 0x19AD,
+  ]
+
+theorem allRamPcs_p1_eq : pagePcs allRamPcs 1 = allRamPcs_p1 := by decide
+
+theorem allRamPcs_p1_len : allRamPcs_p1.length = 37 := by decide
+
+theorem allRamPcs_p1_lt : allLt allRamPcs_p1 0x2000 = true := by decide
+
+/-- Page 1 band: every member sits in `$100-$1FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p1_band :
+    allRamPcs_p1.all (fun x => 0x100 ≤ x % 0x800 && x % 0x800 ≤ 0x1FF) = true :=
+  by decide
+
+/-- The forbidden successors on effective page 2 (30 addresses). -/
+def allRamPcs_p2 : List Nat :=
+  [
+    0x0200, 0x0201, 0x0202, 0x0203, 0x0269, 0x0285, 0x029D, 0x02A4,
+    0x02A9, 0x02B0, 0x02C9, 0x02D0, 0x02F0, 0x0A00, 0x0A07, 0x0A0A,
+    0x0A1E, 0x0A85, 0x0A90, 0x0AAD, 0x0AD0, 0x0AEC, 0x0AF0, 0x1211,
+    0x1212, 0x1290, 0x12D0, 0x1A0D, 0x1AAD, 0x1AF0,
+  ]
+
+theorem allRamPcs_p2_eq : pagePcs allRamPcs 2 = allRamPcs_p2 := by decide
+
+theorem allRamPcs_p2_len : allRamPcs_p2.length = 30 := by decide
+
+theorem allRamPcs_p2_lt : allLt allRamPcs_p2 0x2000 = true := by decide
+
+/-- Page 2 band: every member sits in `$200-$2FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p2_band :
+    allRamPcs_p2.all (fun x => 0x200 ≤ x % 0x800 && x % 0x800 ≤ 0x2FF) = true :=
+  by decide
+
+/-- The forbidden successors on effective page 3 (31 addresses). -/
+def allRamPcs_p3 : List Nat :=
+  [
+    0x0300, 0x0301, 0x0302, 0x0304, 0x0308, 0x0320, 0x0349, 0x0399,
+    0x039D, 0x03A0, 0x03A1, 0x03A2, 0x03A9, 0x03B9, 0x03C0, 0x03C5,
+    0x03D0, 0x03D1, 0x03EC, 0x03EE, 0x03F0, 0x03F1, 0x0B85, 0x0B90,
+    0x0BA0, 0x0BA9, 0x0BC9, 0x0BD0, 0x1312, 0x1330, 0x1BAE,
+  ]
+
+theorem allRamPcs_p3_eq : pagePcs allRamPcs 3 = allRamPcs_p3 := by decide
+
+theorem allRamPcs_p3_len : allRamPcs_p3.length = 31 := by decide
+
+theorem allRamPcs_p3_lt : allLt allRamPcs_p3 0x2000 = true := by decide
+
+/-- Page 3 band: every member sits in `$300-$3FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p3_band :
+    allRamPcs_p3.all (fun x => 0x300 ≤ x % 0x800 && x % 0x800 ≤ 0x3FF) = true :=
+  by decide
+
+/-- The forbidden successors on effective page 4 (38 addresses). -/
+def allRamPcs_p4 : List Nat :=
+  [
+    0x0403, 0x040A, 0x040D, 0x040E, 0x0416, 0x0420, 0x0429, 0x0434,
+    0x043E, 0x0482, 0x048C, 0x0490, 0x0499, 0x049A, 0x049D, 0x04A0,
+    0x04A9, 0x04AD, 0x04C0, 0x04C9, 0x04D0, 0x04F0, 0x0C08, 0x0C10,
+    0x0C29, 0x0C69, 0x0C85, 0x0CA4, 0x0CA5, 0x0CB9, 0x1460, 0x14AD,
+    0x14C9, 0x14E9, 0x14F0, 0x1C30, 0x1C8D, 0x1CF0,
+  ]
+
+theorem allRamPcs_p4_eq : pagePcs allRamPcs 4 = allRamPcs_p4 := by decide
+
+theorem allRamPcs_p4_len : allRamPcs_p4.length = 38 := by decide
+
+theorem allRamPcs_p4_lt : allLt allRamPcs_p4 0x2000 = true := by decide
+
+/-- Page 4 band: every member sits in `$400-$4FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p4_band :
+    allRamPcs_p4.all (fun x => 0x400 ≤ x % 0x800 && x % 0x800 ≤ 0x4FF) = true :=
+  by decide
+
+/-- The forbidden successors on effective page 5 (14 addresses). -/
+def allRamPcs_p5 : List Nat :=
+  [
+    0x0590, 0x05A0, 0x05A9, 0x05B0, 0x05B4, 0x05D0, 0x05F0, 0x0D00,
+    0x0D06, 0x0D07, 0x0DA0, 0x1D85, 0x1DA5, 0x1DB9,
+  ]
+
+theorem allRamPcs_p5_eq : pagePcs allRamPcs 5 = allRamPcs_p5 := by decide
+
+theorem allRamPcs_p5_len : allRamPcs_p5.length = 14 := by decide
+
+theorem allRamPcs_p5_lt : allLt allRamPcs_p5 0x2000 = true := by decide
+
+/-- Page 5 band: every member sits in `$500-$5FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p5_band :
+    allRamPcs_p5.all (fun x => 0x500 ≤ x % 0x800 && x % 0x800 ≤ 0x5FF) = true :=
+  by decide
+
+/-- The forbidden successors on effective page 6 (40 addresses). -/
+def allRamPcs_p6 : List Nat :=
+  [
+    0x0605, 0x0607, 0x0609, 0x0690, 0x06A0, 0x06A1, 0x06A5, 0x06A9,
+    0x06C4, 0x06C9, 0x06CC, 0x06CD, 0x06D0, 0x06D6, 0x06D7, 0x06DE,
+    0x06E0, 0x06F0, 0x06FC, 0x06FD, 0x06FF, 0x0E20, 0x0E85, 0x0EA5,
+    0x0EF0, 0x1622, 0x1627, 0x168C, 0x168D, 0x1695, 0x16A9, 0x16AD,
+    0x16B5, 0x16D9, 0x1E20, 0x1E94, 0x1E95, 0x1E99, 0x1EB5, 0x1EF0,
+  ]
+
+theorem allRamPcs_p6_eq : pagePcs allRamPcs 6 = allRamPcs_p6 := by decide
+
+theorem allRamPcs_p6_len : allRamPcs_p6.length = 40 := by decide
+
+theorem allRamPcs_p6_lt : allLt allRamPcs_p6 0x2000 = true := by decide
+
+/-- Page 6 band: every member sits in `$600-$6FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p6_band :
+    allRamPcs_p6.all (fun x => 0x600 ≤ x % 0x800 && x % 0x800 ≤ 0x6FF) = true :=
+  by decide
+
+/-- The forbidden successors on effective page 7 (75 addresses). -/
+def allRamPcs_p7 : List Nat :=
+  [
+    0x0706, 0x0708, 0x0709, 0x0710, 0x0719, 0x071C, 0x071F, 0x0722,
+    0x0723, 0x0725, 0x0726, 0x0727, 0x0729, 0x0730, 0x0733, 0x0736,
+    0x073C, 0x073D, 0x073F, 0x0741, 0x0742, 0x0744, 0x0747, 0x0749,
+    0x074E, 0x0752, 0x0753, 0x0754, 0x0757, 0x0758, 0x075A, 0x075D,
+    0x075F, 0x0760, 0x0761, 0x0764, 0x0766, 0x0768, 0x0769, 0x076A,
+    0x076B, 0x0770, 0x0772, 0x0773, 0x0774, 0x0775, 0x077A, 0x0780,
+    0x0785, 0x0789, 0x0796, 0x079F, 0x07A0, 0x07A1, 0x07A2, 0x07A6,
+    0x07A8, 0x07A9, 0x07C9, 0x07DD, 0x07F0, 0x07F9, 0x07FC, 0x07FD,
+    0x0F0F, 0x0F20, 0x0F29, 0x0F95, 0x0FB0, 0x17A2, 0x1F20, 0x1F29,
+    0x1FAC, 0x1FAD, 0x1FF0,
+  ]
+
+theorem allRamPcs_p7_eq : pagePcs allRamPcs 7 = allRamPcs_p7 := by decide
+
+theorem allRamPcs_p7_len : allRamPcs_p7.length = 75 := by decide
+
+theorem allRamPcs_p7_lt : allLt allRamPcs_p7 0x2000 = true := by decide
+
+/-- Page 7 band: every member sits in `$700-$7FF` modulo the `$0800` mirror. -/
+theorem allRamPcs_p7_band :
+    allRamPcs_p7.all (fun x => 0x700 ≤ x % 0x800 && x % 0x800 ≤ 0x7FF) = true :=
+  by decide
+
+/-- The eight page lists re-assemble `allRamPcs` exactly (membership form, so proofs can
+    peel it with `List.mem_append` one page at a time). -/
+theorem allRamPcs_parts_mem :
+    ∀ pc ∈ allRamPcs, pc ∈ allRamPcs_p0 ∨ pc ∈ allRamPcs_p1 ∨ pc ∈ allRamPcs_p2 ∨ pc ∈ allRamPcs_p3 ∨ pc ∈ allRamPcs_p4 ∨ pc ∈ allRamPcs_p5 ∨ pc ∈ allRamPcs_p6 ∨ pc ∈ allRamPcs_p7 := by
+  decide
+
+/-- Effective (mirror-collapsed) form of the forbidden set: 280 addresses, all `<$800`.
+    Every member of `allRamPcs` collapses into this list (`allRamPcs_eff_complete`). -/
+def allRamPcs_eff : List Nat :=
+  [
+    0x0000, 0x0001, 0x0002, 0x0003, 0x0004, 0x000A, 0x0013, 0x0016,
+    0x0017, 0x001E, 0x001F, 0x0020, 0x0024, 0x0027, 0x0028, 0x0030,
+    0x0045, 0x004D, 0x004E, 0x0053, 0x0058, 0x0060, 0x0069, 0x0083,
+    0x0085, 0x0086, 0x0088, 0x008A, 0x008B, 0x008D, 0x0090, 0x0093,
+    0x0098, 0x0099, 0x009C, 0x009D, 0x009F, 0x00A0, 0x00A2, 0x00A5,
+    0x00A6, 0x00A9, 0x00AA, 0x00AE, 0x00C6, 0x00C9, 0x00CA, 0x00CF,
+    0x00D0, 0x00E6, 0x00E9, 0x00F0, 0x00F8, 0x00FF, 0x0100, 0x0103,
+    0x0107, 0x0108, 0x010A, 0x0110, 0x011E, 0x0120, 0x0127, 0x0139,
+    0x0149, 0x0169, 0x0173, 0x018D, 0x0199, 0x019D, 0x01A0, 0x01A2,
+    0x01A5, 0x01A9, 0x01AA, 0x01AD, 0x01C0, 0x01C9, 0x01D0, 0x01F0,
+    0x01FF, 0x0200, 0x0201, 0x0202, 0x0203, 0x0207, 0x020A, 0x020D,
+    0x0211, 0x0212, 0x021E, 0x0269, 0x0285, 0x0290, 0x029D, 0x02A4,
+    0x02A9, 0x02AD, 0x02B0, 0x02C9, 0x02D0, 0x02EC, 0x02F0, 0x0300,
+    0x0301, 0x0302, 0x0304, 0x0308, 0x0312, 0x0320, 0x0330, 0x0349,
+    0x0385, 0x0390, 0x0399, 0x039D, 0x03A0, 0x03A1, 0x03A2, 0x03A9,
+    0x03AE, 0x03B9, 0x03C0, 0x03C5, 0x03C9, 0x03D0, 0x03D1, 0x03EC,
+    0x03EE, 0x03F0, 0x03F1, 0x0403, 0x0408, 0x040A, 0x040D, 0x040E,
+    0x0410, 0x0416, 0x0420, 0x0429, 0x0430, 0x0434, 0x043E, 0x0460,
+    0x0469, 0x0482, 0x0485, 0x048C, 0x048D, 0x0490, 0x0499, 0x049A,
+    0x049D, 0x04A0, 0x04A4, 0x04A5, 0x04A9, 0x04AD, 0x04B9, 0x04C0,
+    0x04C9, 0x04D0, 0x04E9, 0x04F0, 0x0500, 0x0506, 0x0507, 0x0585,
+    0x0590, 0x05A0, 0x05A5, 0x05A9, 0x05B0, 0x05B4, 0x05B9, 0x05D0,
+    0x05F0, 0x0605, 0x0607, 0x0609, 0x0620, 0x0622, 0x0627, 0x0685,
+    0x068C, 0x068D, 0x0690, 0x0694, 0x0695, 0x0699, 0x06A0, 0x06A1,
+    0x06A5, 0x06A9, 0x06AD, 0x06B5, 0x06C4, 0x06C9, 0x06CC, 0x06CD,
+    0x06D0, 0x06D6, 0x06D7, 0x06D9, 0x06DE, 0x06E0, 0x06F0, 0x06FC,
+    0x06FD, 0x06FF, 0x0706, 0x0708, 0x0709, 0x070F, 0x0710, 0x0719,
+    0x071C, 0x071F, 0x0720, 0x0722, 0x0723, 0x0725, 0x0726, 0x0727,
+    0x0729, 0x0730, 0x0733, 0x0736, 0x073C, 0x073D, 0x073F, 0x0741,
+    0x0742, 0x0744, 0x0747, 0x0749, 0x074E, 0x0752, 0x0753, 0x0754,
+    0x0757, 0x0758, 0x075A, 0x075D, 0x075F, 0x0760, 0x0761, 0x0764,
+    0x0766, 0x0768, 0x0769, 0x076A, 0x076B, 0x0770, 0x0772, 0x0773,
+    0x0774, 0x0775, 0x077A, 0x0780, 0x0785, 0x0789, 0x0795, 0x0796,
+    0x079F, 0x07A0, 0x07A1, 0x07A2, 0x07A6, 0x07A8, 0x07A9, 0x07AC,
+    0x07AD, 0x07B0, 0x07C9, 0x07DD, 0x07F0, 0x07F9, 0x07FC, 0x07FD,
+  ]
+
+theorem allRamPcs_eff_len : allRamPcs_eff.length = 280 := by decide
+
+theorem allRamPcs_eff_lt : allLt allRamPcs_eff 0x800 = true := by decide
+
+/-- Every forbidden successor collapses into the effective set. -/
+theorem allRamPcs_eff_complete :
+    (allRamPcs.map (fun x => x % 0x800)).all (fun e => allRamPcs_eff.contains e) = true :=
+  by decide
+
+/-- `$FFFE/$FFFF` in `super-mario.nes`: `$F0 $FF`, i.e. `$FFF0`.  That is where `BRK`
+    (opcode `$00`) sends control, and `$FFF0` holds *data* (`19 19 1a 1a 1c 1d ...`), not an
+    instruction start: a page-7 wild pc that executes a cleared byte leaves RAM into ROM
+    garbage, so it cannot execute a byte the game wrote. -/
+def romVecFFFE : Nat := 0xFFF0
+
+theorem romVecFFFE_rom : inRom romVecFFFE = true := by decide
+
+theorem romVecFFFE_not_rampc : romVecFFFE ∉ allRamPcs := by decide
+
+/-- `$FFF0` is inside the PRG window (`romVecFFFE_rom`), which is all a W-proof needs for
+    page 7: the byte executed there lives in ROM, so it is not a written byte. -/
+theorem romVecFFFE_inRomRom : 0x8000 ≤ romVecFFFE ∧ romVecFFFE ≤ 0xFFFF := by decide
 /-- `allRamPcs` really is the union: every site's RAM successors are members. -/
 theorem s8215_ramPcs_sub : subset s8215_ramPcs allRamPcs = true := by decide
 
@@ -1151,7 +1947,47 @@ theorem sC987_ramPcs_sub : subset sC987_ramPcs allRamPcs = true := by decide
 
 theorem sD2E5_ramPcs_sub : subset sD2E5_ramPcs allRamPcs = true := by decide
 
+/-- `allRamPcsReach` is the union of the guard-bounded per-site sets. -/
+theorem s8215_ramPcsReach_sub_all : subset s8215_ramPcsReach allRamPcsReach = true := by decide
+
+theorem s8234_ramPcsReach_sub_all : subset s8234_ramPcsReach allRamPcsReach = true := by decide
+
+theorem s83A3_ramPcsReach_sub_all : subset s83A3_ramPcsReach allRamPcsReach = true := by decide
+
+theorem s856A_ramPcsReach_sub_all : subset s856A_ramPcsReach allRamPcsReach = true := by decide
+
+theorem s921B_ramPcsReach_sub_all : subset s921B_ramPcsReach allRamPcsReach = true := by decide
+
+theorem s92C8_ramPcsReach_sub_all : subset s92C8_ramPcsReach allRamPcsReach = true := by decide
+
+theorem s9664_ramPcsReach_sub_all : subset s9664_ramPcsReach allRamPcsReach = true := by decide
+
+theorem s9743_ramPcsReach_sub_all : subset s9743_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sAEDF_ramPcsReach_sub_all : subset sAEDF_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sB04C_ramPcsReach_sub_all : subset sB04C_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sB34E_ramPcsReach_sub_all : subset sB34E_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sBDBD_ramPcsReach_sub_all : subset sBDBD_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sC27F_ramPcsReach_sub_all : subset sC27F_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sC7A8_ramPcsReach_sub_all : subset sC7A8_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sC88F_ramPcsReach_sub_all : subset sC88F_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sC907_ramPcsReach_sub_all : subset sC907_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sC987_ramPcsReach_sub_all : subset sC987_ramPcsReach allRamPcsReach = true := by decide
+
+theorem sD2E5_ramPcsReach_sub_all : subset sD2E5_ramPcsReach allRamPcsReach = true := by decide
+
 /-- Sanity: the slot count that motivated the table above. -/
 theorem ram_slots : s8215_ramIdx.length + s8234_ramIdx.length + s83A3_ramIdx.length + s856A_ramIdx.length + s921B_ramIdx.length + s92C8_ramIdx.length + s9664_ramIdx.length + s9743_ramIdx.length + sAEDF_ramIdx.length + sB04C_ramIdx.length + sB34E_ramIdx.length + sBDBD_ramIdx.length + sC27F_ramIdx.length + sC7A8_ramIdx.length + sC88F_ramIdx.length + sC907_ramIdx.length + sC987_ramIdx.length + sD2E5_ramIdx.length = 599 := by decide
+
+/-- Guard-bounded slot count: what is left of `ram_slots` after the census. -/
+theorem ram_slots_reach : s8215_reachIdx.length + s8234_reachIdx.length + s83A3_reachIdx.length + s856A_reachIdx.length + s921B_reachIdx.length + s92C8_reachIdx.length + s9664_reachIdx.length + s9743_reachIdx.length + sAEDF_reachIdx.length + sB04C_reachIdx.length + sB34E_reachIdx.length + sBDBD_reachIdx.length + sC27F_reachIdx.length + sC7A8_reachIdx.length + sC88F_reachIdx.length + sC907_reachIdx.length + sC987_reachIdx.length + sD2E5_reachIdx.length = 496 := by decide
 
 end NesMario.Dispatch

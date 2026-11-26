@@ -31,12 +31,16 @@
 //   VIOL kind=ram|io|offmap f=<frame> k=<instr-in-frame> pc=<hex> sp=<hex> prev=<pc1,pc2,...>
 //   AUDIT frames=<n> instr=<n> min_pc=<hex> max_pc=<hex> ram=<n> io=<n> offmap=<n> frozen_f=<n|-1>
 #include <cstdint>
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -121,6 +125,37 @@ static void print_ring() {
     }
 }
 
+// Optional dispatch-index histogram (`AUDIT_HIST=sites.txt`, one hex site per line): counts the
+// accumulator value seen at each `jsr JumpEngine`, which is the dispatch value `A` whose table
+// read picks the successor.  `python tools/dispatch_hist.py` drives it.
+static std::vector<uint16_t> g_sites;
+static std::map<uint16_t, std::array<uint32_t, 256>> g_hist;
+
+// Per-address coverage bitmap (`AUDIT_COVER=path`): one byte per ROM address, 1 = executed.
+static std::vector<unsigned char> g_cover(0x10000, 0);
+
+// Transition recording (`AUDIT_NEXT=path`, 0x20000 bytes: uint16 next-instruction address
+// per address; `AUDIT_XFERS=path` dumps sorted uint32 records `from << 16 | to`).  A record is
+// written only when `to != next[from]`, i.e. for real control transfers, not fall-through.
+static std::vector<uint16_t> g_nxt;
+static std::set<uint32_t> g_xfers;
+static uint32_t g_last_pc = 0xFFFF;
+
+static void xfer_note(uint16_t pc) {
+    if (g_nxt.empty() || g_last_pc == 0xFFFF) {
+        g_last_pc = pc;
+        return;
+    }
+    if (g_nxt[g_last_pc] != pc) g_xfers.insert((g_last_pc << 16) | pc);
+    g_last_pc = pc;
+}
+
+static void hist_note(uint16_t pc, uint8_t a) {
+    if (g_sites.empty()) return;
+    if (!std::binary_search(g_sites.begin(), g_sites.end(), pc)) return;
+    g_hist[pc][a]++;
+}
+
 static void audit(uint16_t pc, unsigned frame, uint64_t k, uint8_t sp) {
     if (pc < g_min_pc) g_min_pc = pc;
     if (pc > g_max_pc) g_max_pc = pc;
@@ -171,6 +206,33 @@ int main(int argc, char** argv) {
         g_starts = starts.data();
     }
 
+    if (const char* np = std::getenv("AUDIT_NEXT")) {
+        std::vector<unsigned char> raw = read_file(np);
+        if (raw.size() != 0x20000) {
+            std::fprintf(stderr, "pc_audit: %s: expected 0x20000 next-map bytes, got %zu", np,
+                         raw.size());
+            std::putchar(10);
+            return 1;
+        }
+        g_nxt.resize(0x10000);
+        std::memcpy(g_nxt.data(), raw.data(), raw.size());
+    }
+
+    if (const char* hp = std::getenv("AUDIT_HIST")) {
+        std::string txt(reinterpret_cast<const char*>(read_file(hp).data()));
+        size_t i = 0;
+
+        while (i < txt.size()) {
+            while (i < txt.size() && !std::isxdigit(static_cast<unsigned char>(txt[i]))) i++;
+            size_t j = i;
+            while (j < txt.size() && std::isxdigit(static_cast<unsigned char>(txt[j]))) j++;
+            if (j > i) g_sites.push_back(static_cast<uint16_t>(std::stoul(txt.substr(i, j - i), nullptr, 16)));
+            i = j;
+        }
+
+        std::sort(g_sites.begin(), g_sites.end());
+    }
+
     if (const char* s = std::getenv("AUDIT_MAXHITS")) g_max_hits = std::strtoul(s, nullptr, 10);
     if (const char* s = std::getenv("AUDIT_POKE")) parse_pokes(s);
 
@@ -209,6 +271,9 @@ int main(int argc, char** argv) {
 
         while (!nes.ppu.is_frame_ready()) {
             auto cpu = nes.cpu.trace_state();
+            hist_note(cpu.pc, cpu.a);
+            g_cover[cpu.pc] = 1;
+            xfer_note(cpu.pc);
             audit(cpu.pc, 0, k, cpu.sp);
             nes.cpu.tick();
             instr++;
@@ -231,6 +296,9 @@ int main(int argc, char** argv) {
 
         while (!nes.ppu.is_frame_ready()) {
             auto cpu = nes.cpu.trace_state();
+            hist_note(cpu.pc, cpu.a);
+            g_cover[cpu.pc] = 1;
+            xfer_note(cpu.pc);
             audit(cpu.pc, frame + 1, k, cpu.sp);
             nes.cpu.tick();
             instr++;
@@ -248,5 +316,46 @@ int main(int argc, char** argv) {
                 "frozen_f=%ld\n",
                 frames, static_cast<unsigned long long>(instr), g_min_pc, g_max_pc, g_ram, g_io,
                 g_offmap, frozen_frame);
+    for (const auto& [site, counts] : g_hist) {
+        std::vector<unsigned> as;
+
+        for (unsigned a = 0; a < 256; a++) {
+            if (counts[a]) as.push_back(a);
+        }
+
+        std::printf("HIST site=%04X distinct=%zu obs=[", site, as.size());
+        for (size_t i = 0; i < as.size(); i++) std::printf("%s%u", i ? "," : "", as[i]);
+        std::printf("]%c", '\n');
+    }
+
+    if (const char* cp = std::getenv("AUDIT_COVER")) {
+        std::FILE* f = std::fopen(cp, "wb");
+        size_t marked = 0;
+
+        for (unsigned i = 0; i < g_cover.size(); i++) marked += g_cover[i] != 0;
+        if (f) {
+            std::fwrite(g_cover.data(), 1, g_cover.size(), f);
+            std::fclose(f);
+        }
+        std::printf("COVER marks=%zu path=%s\n", marked, cp);
+    }
+
+    if (const char* xp = std::getenv("AUDIT_XFERS")) {
+        std::FILE* f = std::fopen(xp, "wb");
+        size_t n = 0;
+
+        for (uint32_t rec : g_xfers) {
+            unsigned char b4[4] = {static_cast<unsigned char>(rec),
+                                   static_cast<unsigned char>(rec >> 8),
+                                   static_cast<unsigned char>(rec >> 16),
+                                   static_cast<unsigned char>(rec >> 24)};
+            if (f) std::fwrite(b4, 1, 4, f);
+            n++;
+        }
+        if (f) std::fclose(f);
+        std::printf("XFERS n=%zu path=%s", n, xp);
+        std::putchar(10);
+    }
+
     return 0;
 }
