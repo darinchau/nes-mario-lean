@@ -19,3 +19,24 @@
 **No double horizontal integration.** `MovePlayerHorizontally $bf09` has exactly two call sites, `$b366` (`OnGroundStateSub`) and `$b3b3` (`JSMove`), both inside mutually exclusive arms of the `JumpEngine` dispatch on `Player_State` at `$b34e`, and both abort when `JumpspringAnimCtrl` is non-zero. The other `MoveObjectHorizontally` callers move a fireball (`$b6d0`), a hammer (`$baeb`) or block-buffer objects (`$be83`, `$be8e`), never slot 0. The single-integration-per-frame premise behind `L4DP.step` therefore holds structurally, not just on the movie.
 
 **What to prove next.** On ordinary room-4 machine executions, connect the parser's writes/scroll and probe guards to the window, row and provenance hypotheses **at the collision instruction**. Separately, show actual displacement up to that instruction is bounded by some abstract run from this entry state (including collision pushes or other non-speed displacement). One-frame comparisons on the movie are not a simulation proof. A room-wide result allowing other exit mechanisms must also justify reducing successful exits to this side-pipe event. Until those bridges exist, 696 is a proved conditional lower bound with a concrete witness, not an unconditional cartridge theorem.
+
+## Correction (after reading smb1explained "VRAM buffer corruption")
+
+The paragraph above about the overflow being "a read, not a write" is **wrong about the route to `$0400`**: it only
+considered the buffer-1 appenders (`$0301,x`, needs 255 bytes). The article's mechanism is the *buffer-2 offset* path:
+
+1. Buffer 1 overflows (>= 64 bytes queued) so the 64th byte lands on `VRAM_Buffer2_Offset $0340`.
+2. The next column sweep (`RenderAreaGraphics $88ae` / `RenderAttributeTables $896a`, 8-bit `ldy $0340`) writes
+   `$0341+b .. $0341+b+143`, so it touches `$0400` iff **b >= 48** (up to `$0440`, 8-bit ceiling).
+3. Forced-offset probe, frame 620 (`tools/vram/exp.py render`): b = 56/62/63/64 writes `$0400 <= 23/e0/23/01`,
+   i.e. the value is whatever the column writer emits (tile/attribute bytes such as `$23,$e0,$f0,$d0,$01`).
+
+What fixes b: byte 63 of the queued data. The route's two overflows (frames 5553, 12480) put a score digit there
+(b = 2 / 7). Bytes that would be >= 48: `$3f` (palette headers; `GetPlayerColors $85f1` has no bounds check; the blink
+palette `ColorRotation $89e1` refuses at offset >= 48 so cannot land there), and tile ids inside long PPU rows.
+
+**Open, not refuted:** (a) in 8-4 room 4 buffer 1 peaks at 21, so reaching 64 needs ~43 extra queued bytes in the
+same drain window (up to 12 frames while a column render is pending), at a time cost not yet priced against the
+3-subtick gap; (b) `$0400` persists only within the area (cleared at `InitializeArea $8fe4`), so it has to be hit
+inside room 4; (c) naive pokes of `$0400` at 17300/17413 changed nothing or froze Mario (>= `$80` stops the pipe
+entry, probably side-collision with the pipe rim), so a gain is not simply "more sub-pixel".
