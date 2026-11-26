@@ -215,11 +215,58 @@ it stays as a second, independent way to see the 275200 threshold (Arm B of note
 
 1. **L1** the ledger (`x24 = 14336 + 16*Σ$57 − losses`), notes/91 §1 — unchanged;
 2. **L2** the DP bound `16301@695 / 16325@696`, notes/70 — unchanged (Arm A);
-3. **L3** the threshold `x24 >= 275200` — now ROM-derived (§1) and causally confirmed (§4);
+3. **L3** the threshold `x24 >= 275200` — ROM-derived (§1), causally confirmed (§4), and
+   mechanically checked as `Room4.optimal_696` (§9);
 4. **(A)** dissolved (§5), **(B)** closed on content (§3).
 
 Open: the `$0340`/`s`-function (Arm A) still assumes no room-4 VRAM interaction beyond
-`$0400`; the Lean formalisation (`NesMario/Bounds/Vram.lean`) for 3; and the DP's own audit.
+`$0400`; and the DP's own audit.  The threshold and the composition are now also
+*mechanically checked* in Lean — see §9.
+
+## 9. The Lean assembly
+
+`NesMario/Endgame/Room4.lean` (new, builds, no `sorry`).  The lower bound was already
+assembled inside `NesMario/Endgame/WaterRoom.lean`:
+
+```
+frames_to_pipe : Run n x v -> pos <= 14336 + 16*v -> SideIndex i ->
+    ((pos / 256 + xA i) / 16, row) in pipeBottoms -> 696 <= n
+```
+
+which chains `L4DP` (the four-pad automaton), `ramp_bound : Run 30 _ v -> v <= 341`,
+`envelope` (24/frame after the ramp), `water_pipe_layout = [(68, 6)]`, `side_reach
+(xA i <= 13)` and `contact_min (hit -> 275200 <= x24)`.  `Room4.lean` states the same bound
+in the ROM's `x24` language, pins the constants, and adds the missing tightness half:
+
+| theorem | statement | kind |
+|---|---|---|
+| `needUnits_exact` | `14336 + 16*16304 = 275200` | exact threshold, no rounding |
+| `hit_needs_units` | `pos = 14336 + 16v -> hit -> 16304 <= v` | threshold in `Σ$57` units |
+| `hit_needs_units'` | same from `pos <= 14336 + 16v` | only the *upper* half of L1 needed |
+| **`optimal_696`** | `Run n x v -> pos = 14336+16v -> hit -> 696 <= n ∧ 16304 <= v` | **the assembly** |
+| `no_entry_before_696` | `hit -> 275200 <= 14336 + 16v` | position form |
+| `l4_695_short_of_threshold` | `341 + 665*24 < 16304` | 695 frames short of the *threshold* |
+| `l4_696_enough` | `16304 <= 341 + 666*24` | 696 frames cover it (21 units slack) |
+| `tas_entry_position` | `14336 + 16*16325 = 275536` | the TAS's entry-frame position |
+| `best_after_695` | `14336 + 16*16301 = 275152` | best possible position at 695 |
+| `shortfall_48` | `275200 - 275152 = 48` | the gap is 48 x24 units (< one `$86` step) |
+
+Evidence: `lake build NesMario.All` green (133 jobs); `#print axioms
+NesMario.Room4.optimal_696` gives `[propext, Classical.choice, Quot.sound]` — no `sorryAx`.
+`Ramp84.l4_tight`/`l4_short` remain the room-length halves.
+
+What is still a hypothesis, and where:
+
+| obligation | Lean form | discharge |
+|---|---|---|
+| L1 ledger | `hpos` (or `pos <= ...` in the primed form) | measured every frame, notes/91 §1 / `room4_probe.py` |
+| L2 simulation | `Run n x v` | `L4DP`'s over-approximation (all four pads map to "accelerate"), its max is sound |
+| provenance | `hit` = the sampled cell is a pipe bottom | `water_pipe_layout` proved; **liveness/staleness measured** (§2, §4) — `frames_to_live_bottom` states it as `terrain`/`resident` |
+| (A) `$0400` | *not needed*: `contact_min` reads `$86` only | static analysis + `$0300 = 0` (§5) |
+
+So the room-4 statement is now: **a machine-checked implication** from (ledger, `Run`,
+sampled-cell-is-pipe) to `696 <= n`, plus machine-checked tightness arithmetic; the three
+hypotheses are exactly the things this note measured.
 
 ## See also
 
