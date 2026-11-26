@@ -100,6 +100,27 @@ independently derived.  Note the asymmetry: `predicted=584` is *not* evidence th
 no false edges (it may over-approximate); it is evidence for no *missing* edges on this run, which is
 what `noEntry` claims require.
 
-Remaining gap: this checks block presence, not edges `(from, to)`; a per-edge bitmap
-(`AUDIT_COVER_EDGES`) would close that, and the 4.41-billion-instruction benchmark (457,902 frames,
-94 dispatch values observed, all in-table) is the stronger test bed.
+### Transition-level check
+
+Not just presence: `pc_audit` also records every *non-fall-through* pc change
+(`AUDIT_NEXT=.cache/nxt.bin` from `tools/next_map.py`, `AUDIT_XFERS=path`, one uint32
+`from << 16 | to` per distinct transfer), and `tools/xfer_check.py` classifies each record against
+the relation:
+
+```
+transfers=2421 intra=738 edge=958 return=603 dispatch=121 interrupt=1 unknown=0
+```
+
+- `edge` — the `(block, block)` pair is a `jsr`/`jmp`/branch edge in the relation (958)
+- `dispatch` — a `jmp ($0006)` whose target block is an enumerated table entry (121)
+- `return` — `rts`/`rti`/`brk`; returns land at *call site + 3*, i.e. inside the caller block, so
+  they are structurally not block-start edges (603)
+- `intra` — branch within one block (738)
+- `interrupt` — entry into `NonMaskableInterrupt@$8082` (1)
+
+`unknown=0` and the tool exits 4 if any record is unexplained, so it can gate further work.  This
+is a real test of the relation, not of its closure: an invented or missing edge would show up as an
+unclassified transfer or as a `dispatch` landing outside the enumerated targets.
+
+Still open: the same check over the 4.41-billion-instruction benchmark (457,902 frames, 94 dispatch
+values, all in-table).
