@@ -1,5 +1,10 @@
 # 59 — Assembling the lower bound (closes the L7 line)
 
+> **Update (`notes/60`, rung B2):** the headline is now **13,322** = 11,735 (travel) + 530
+> (end-of-level) + 1,057 (seven level loads of 151 frames each), leaving a gap of 4,349
+> frames. The 12,265 figure below is the travel + end-level stage; `Load.lean`
+> (`headline_with_loads`, `headline_with_loads_gap`) is the composed statement.
+
 Status: **written**, `lake build` 59 jobs OK, axiom audit clean (no `sorryAx`).
 New file: `NesMario/Bounds/Assembled.lean`. New tool command: `boundstool headline`.
 
