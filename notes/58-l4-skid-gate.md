@@ -186,6 +186,9 @@ Machine check: `NesMario/Endgame/L4DP.lean` states the automaton and `dpMax 30 =
 by `decide` (86 s build, kernel reduction, no `native_decide`).  Together with `l4_last_frame`
 in `NesMario/Endgame/Ramp84.lean` this yields 696 frames for the leg.
 
-Caveats: the automaton's fidelity is empirical (30/30 trajectory + single-step checks at
-W16719–W16737 + the 8-pad BFS); the 256-pad BFS is the remaining strengthening, and the entry
-state `(0, 0, md, face)` at 16719 rests on the pipe exit forcing `$57 = $0705 = 0`.
+Strengthening (same day): the exhaustive BFS was re-run over **all 256 pads** — 905 states at
+frame 30, maximum Σ`$57` = **341** again, with a second maximiser ending `…010110`, so the
+8-pad alphabet was not hiding anything.  Remaining caveat: the automaton's fidelity is
+empirical (30/30 trajectory + single-step checks at W16719–W16737 + the two BFS runs), and the
+entry state `(0, 0, md, face)` at 16719 rests on the pipe exit forcing `$57 = $0705 = 0`
+(measured, and 95 frames of pipe animation with `s = 0`, but not proved from `EnterSidePipe`).
