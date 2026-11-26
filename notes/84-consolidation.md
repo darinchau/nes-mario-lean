@@ -51,11 +51,11 @@ Ramp84.gate_sum            (none)
 Endgame.roomGap_eq         (none)
 ```
 
-**One negative finding:** `NesMario/Endgame/Horizontal.lean` proves three premises of the L1
-DP (`rom_le_profile`, `rom_within_ceiling`, `bandStep` soundness) with `native_decide`, which
-carries `Endgame.rom_within_ceiling._native.native_decide.ax_1_1` into their axiom list. The
-headline `finalRoom_frames_ge_279` does not route through them, so it stays clean — but the
-*float-free* claim in notes/66 should name those three as `native_decide`, not as axiom-free.
+**One negative finding, since fixed (see §6):** `NesMario/Endgame/Horizontal.lean` proved three
+premises of the L1 DP (`rom_le_profile`, `rom_within_ceiling`, `bandStep` soundness) with
+`native_decide`, which carried `Endgame.rom_within_ceiling._native.native_decide.ax_1_1` into
+their axiom list. The headline `finalRoom_frames_ge_279` did not route through them, so it stayed
+clean, but the *float-free* claim in notes/66 named those three as `native_decide`.
 
 ## 2. What each branch actually establishes
 
@@ -171,3 +171,42 @@ python tools/ace_fuzz.py --seed 1234              # 200/200 + 20/20 wild
 python tools/route/recheck55.py                   # ALL CLAIMS OK
 python tools/endgame/l4.py --bound                # 695 vs TAS 696
 ```
+
+## 6. The `native_decide` debt is closed
+
+The three `native_decide` premises in `NesMario/Endgame/Horizontal.lean` are now axiom-free, and
+`native_decide` no longer appears anywhere in `NesMario/` or `tools/` (only in prose):
+
+| theorem | before | after |
+|---|---|---|
+| `bandStep_band` | `native_decide`, 4,718,592 cases | 3 branch cases + `omega`; also strengthened to hold for **every** `add`, not the six doubled `FrictionData` values |
+| `rom_le_profile` | `native_decide`, 32,400 states | kernel `decide`, 32,400 states (1m52s, once per build, cached) |
+| `rom_within_ceiling` | `native_decide`, 32,400 states | corollary of `rom_le_profile_pt` + `profileCap_le_40` + `profileAdd_le_456` (`omega`); no enumeration |
+
+`bandStep_band`'s proof replaces a 4.7M-case search with the observation that both writing
+branches of `ImposeFriction` are monotone and clamp only on the side they can overshoot, so the
+band needs nothing but `-40 <= cap <= 40`.
+
+Two supporting changes made that possible: `profileCap`/`profileAdd` are now stated with the
+propositional connectives (`∧`, `∨`) instead of `Bool`'s `&&`/`||`, so a proof can case on
+`X_Physics`'s own branches instead of reasoning through `decide`; and `wide` is written inline in
+`profileAdd` rather than as a named `Prop`, because a named `Prop` used as an `if` condition has no
+`Decidable` instance.
+
+Axiom audit after the change:
+
+```
+rom_le_profile          [propext]
+rom_le_profile_pt       [propext, Quot.sound]
+rom_within_ceiling      [propext, Classical.choice, Quot.sound]
+bandStep_band           [propext, Classical.choice, Quot.sound]
+profileCap_le_40        [propext, Quot.sound]
+profileAdd_le_456       [propext, Quot.sound]
+finalRoom_frames_ge_279 [propext, Quot.sound]
+```
+
+`rom_le_profile` is still an enumeration over the room's 32,400 states rather than a structural
+argument.  That is honest but not tight: the statement is a function of ten booleans
+(`state = 0`, `area ≠ 0`, `lr = md`, `ab & 0x40`, `rtmr`, `rspeed = 0`, `xabs ≥ $19`,
+`xabs ≥ $21`, `ges = 7`, `facing = md`), so it could be discharged by casing on those ten instead
+of on 32,400 concrete `HState`s — ~1 s instead of ~2 min.  Deferred: same theorem, cheaper proof.

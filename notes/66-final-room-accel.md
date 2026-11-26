@@ -761,8 +761,13 @@ Two theorems matter:
 
 | theorem | statement | how |
 | --- | --- | --- |
-| `rom_within_ceiling` | no frame in the room's domain has cap > 40 or adder > 456 | `native_decide`, 32,400 states |
-| `rom_le_profile` | the transcription never exceeds the DP's `(cap, adder)` ceiling | `native_decide`, same domain |
+| `rom_le_profile` | the transcription never exceeds the DP's `(cap, adder)` ceiling | kernel `decide`, 32,400 states, 1m52s (cached in the `.olean`) |
+| `rom_within_ceiling` | no frame in the room's domain has cap > 40 or adder > 456 | corollary: `rom_le_profile_pt` + `profileCap_le_40` + `profileAdd_le_456`, no enumeration |
+
+Both are **kernel reduction, not `native_decide`**: `propext`/`Quot.sound`/`Classical.choice` are
+the only axioms in their closure, and `Lean.ofReduceBool` does not appear.  (`rom_within_ceiling`
+used to be a second 32,400-state enumeration; it is now one `omega` step from the profile's own
+range, which halves the build cost.)
 
 `rom_within_ceiling` is exactly the `hprof` premise of `finalRoom_frames_ge_279`: the Lean proof
 no longer assumes that a frame cannot accelerate harder than 456 toward a 40 cap, it takes it from
@@ -797,7 +802,7 @@ the value is untouched.  So the band is *preserved* by the step, and the room en
 
 | theorem | statement | size |
 | --- | --- | --- |
-| `bandStep_band` | no friction step takes a speed in `[-40, 40]` outside it | every `(speed byte, moveforce byte)`, the four caps, the six doubled adders, the three branch outcomes -- 4,718,592 cases |
+| `bandStep_band` | no friction step takes a speed in `[-40, 40]` outside it | three branch cases and `omega` -- and it holds for *every* `add`, not just the six doubled `FrictionData` values (was: `native_decide` over 4,718,592 cases) |
 | `imposeI_eq_bandStep` | the transcription is that function (`rfl`) | -- |
 
 Two things distinguish this from `rom_within_ceiling` (§16): it quantifies over **all** 256 speed
@@ -1186,8 +1191,9 @@ Decided with the user: stop at `finalRoom_frames_ge_279` and defer the unconditi
 |---|---|---|
 | `finalRoom_frames_ge_277` | `NesMario/Endgame/FinalRoom.lean` | `277 <= n` from the entry state + the per-frame adder/cap envelope |
 | `finalRoom_frames_ge_279` | `NesMario/Endgame/Room279.lean` | `279 <= n` from the y-aware profile `hprof` + the column-13 crossing `hcross` |
-| `rom_within_ceiling` | `NesMario/Endgame/Horizontal.lean` | no frame's cap exceeds 40, none's adder 456 (32,400 states) |
-| `bandStep_band` | `NesMario/Endgame/Horizontal.lean` | the friction step maps `[-40, 40]` into itself (4,718,592 cases) |
+| `rom_within_ceiling` | `NesMario/Endgame/Horizontal.lean` | no frame's cap exceeds 40, none's adder 456 (corollary of `rom_le_profile`) |
+| `rom_le_profile` | `NesMario/Endgame/Horizontal.lean` | the transcription stays inside the DP's ceiling (kernel `decide`, 32,400 states) |
+| `bandStep_band` | `NesMario/Endgame/Horizontal.lean` | the friction step maps `[-40, 40]` into itself (3 cases, any add) |
 | `axeGateX24` / `below_gate` / `fire_requires_279` | `NesMario/Endgame/Frontier.lean` | the gate value `1229824` is met only from frame 279 |
 | `imposeI_eq_bandStep` | `NesMario/Endgame/Horizontal.lean` | the certificate is about the transcription itself (`rfl`) |
 
