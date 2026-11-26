@@ -182,6 +182,8 @@ Fidelity checks:
 
 so the room-4 leg is 696 frames, exactly the TAS's spend: **L4 closed**.
 
+**Superseded in part by notes/85**, which measures the pipe threshold (`275152 < T <= 275536`, constant `y = 368`) and shows the TAS sits exactly on the automaton's 695-frame maximum of 16301 units without triggering, so the room's requirement is `>= 16302` rather than the circular `16325`.
+
 Machine check: `NesMario/Endgame/L4DP.lean` states the automaton and `dpMax 30 = 341` is proved
 by `decide` (86 s build, kernel reduction, no `native_decide`).  Together with `l4_last_frame`
 in `NesMario/Endgame/Ramp84.lean` this yields 696 frames for the leg.
