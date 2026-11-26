@@ -82,3 +82,24 @@ which is what note 64's guard census decides per site (2/18 bounded today).
 
 Lesson recorded: a call graph for this ROM must be at block granularity; both label-level variants
 produced confidently wrong answers (`0 callers` for routines that a jump table enters).
+
+## Validated against a real run
+
+`tools/cynes_trace/pc_audit.cpp` now records a per-address coverage bitmap (`AUDIT_COVER=path`,
+one byte per ROM address) and `tools/cover_check.py` compares it with the relation: mark every
+block that executed, close the relation forward from the three roots (direct transfers *and*
+branches, plus the 18 dispatch tables), and count executed blocks outside the closure.
+
+4:54.032 TAS (`happylee_4m54_032_official.fm2`, 17,868 frames, 171,367,607 instructions):
+`COVER marks=8240`, `blocks=585 executed=477 predicted=584 executed_not_predicted=0`,
+`writers=29 executed=29`.
+
+So the extractor's closure already contains every block this route executes, and it predicts all
+585 blocks except `unref_e392@$E392` — the same single no-entry block the certificates find,
+independently derived.  Note the asymmetry: `predicted=584` is *not* evidence that the relation has
+no false edges (it may over-approximate); it is evidence for no *missing* edges on this run, which is
+what `noEntry` claims require.
+
+Remaining gap: this checks block presence, not edges `(from, to)`; a per-edge bitmap
+(`AUDIT_COVER_EDGES`) would close that, and the 4.41-billion-instruction benchmark (457,902 frames,
+94 dispatch values observed, all in-table) is the stronger test bed.
