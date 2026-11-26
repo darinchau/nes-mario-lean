@@ -68,6 +68,7 @@ software-verification task. One file per topic; newest findings first inside eac
 | [88-scenery-and-column.md](88-scenery-and-column.md) | current | Room-start and scrolling cursor, scenery before objects, block-buffer merge after objects: proved cursor alignment and replay-tested the three slices. Object overlays remain open. |
 
 | [89-water-pipe-proof.md](89-water-pipe-proof.md) | current | Conditional 696-frame lower bound for water-room exit: decoded pipe column 68, side-probe reach, all-run dynamic-programming coverage, rolling-buffer replay gate and remaining cartridge obligations. |
+| [90-vram-0400-room4.md](90-vram-0400-room4.md) | current | Work-package brief: can a buffer-1 overflow steer a column sweep into `$0400` inside 8-4 room 4, and can the "no other displacement" premise be formalised (search arm + `Bounds/Vram.lean` arm). |
 
 ### L6 continuation (pull request #9)
 
