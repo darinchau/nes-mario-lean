@@ -40,6 +40,7 @@ import NesMario.Gen.Micro
 import NesMario.Bounds.Accel
 import NesMario.Bounds.Assembled
 import NesMario.Bounds.Blocks
+import NesMario.Bounds.Column
 import NesMario.Bounds.Dispatch
 import NesMario.Bounds.DispatchRam
 import NesMario.Bounds.CallGraph
@@ -62,6 +63,7 @@ import NesMario.Bounds.Parser
 import NesMario.Bounds.Physics
 import NesMario.Bounds.RamPc
 import NesMario.Bounds.Route
+import NesMario.Bounds.Scenery
 import NesMario.Bounds.Timer
 import NesMario.Endgame.Axe
 import NesMario.Endgame.Dilation

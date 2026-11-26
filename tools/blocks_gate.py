@@ -37,6 +37,23 @@ TABLES: list[tuple[str, int, list[int]]] = [
 ]
 
 
+def lean_list(path: str, name: str) -> list[int]:
+    """Parse `def NAME : List Nat := [ ... ]` out of a Lean file."""
+    import re
+    src = open(path, encoding="utf-8").read()
+    m = re.search(r"def " + name + r" : List Nat := \[(.*?)\]", src, re.S)
+    if not m:
+        raise ValueError(f"missing list {path}:{name}")
+    return [int(t.strip(), 0) for t in m.group(1).split(',') if t.strip()]
+
+
+# Tables embedded as long literals in other files: (Lean name, file, def name, ROM address)
+LEAN_TABLES = [
+    ("sceneryRom $92f6..$93fb", "NesMario/Bounds/Scenery.lean", "sceneryRom", 0x92F6, 262),
+    ("bitmasks / Bitmasks", "NesMario/Bounds/Scenery.lean", "bitmasks", 0xC68A, 8),
+]
+
+
 def rom_bytes(rom: bytes, addr: int, n: int) -> list[int]:
     off = HEADER + addr - PRG_BASE
     return list(rom[off:off + n])
@@ -57,7 +74,17 @@ def romcheck(path: str = ROM) -> int:
             print(f"FAIL ${addr:04x}  {name:34s}")
             print(f"       rom  = {[hex(x) for x in got]}")
             print(f"       lean = {[hex(x) for x in lit]}")
-    print(f"\n{len(TABLES) - bad}/{len(TABLES)} tables match the cartridge")
+    for name, path, dname, addr, size in LEAN_TABLES:
+        lit = lean_list(path, dname)
+        got = rom_bytes(rom, addr, size)
+        if got == lit:
+            print(f"OK   ${addr:04x}  {name:34s} ({len(lit)} bytes, parsed from {path})")
+        else:
+            bad += 1
+            diff = [i for i, (a, b) in enumerate(zip(got, lit)) if a != b]
+            print(f"FAIL ${addr:04x}  {name:34s} first diff at +{diff[:1]}")
+    total = len(TABLES) + len(LEAN_TABLES)
+    print(f"\n{total - bad}/{total} tables match the cartridge")
     return 1 if bad else 0
 
 
