@@ -63,6 +63,7 @@ software-verification task. One file per topic; newest findings first inside eac
 | [83-ppu-dot-body-junkfree.md](83-ppu-dot-body-junkfree.md) | current | L5 PPU residue closed: `NesMario/Proofs/StepCongPpu.lean` proves all 8 `PpuDotBodyJunkFree` fields (`ppuDotBodyJunkFree`, `[propext, Classical.choice, Quot.sound]`, no sorry) via a cell framework (`Junky.ite`/`iteP`/`pre`/`preComp`/`comp` + `junky_upd`), the composed cells being defeq to the model chains (no restatement, `Ppu.lean` untouched); `updFg` via `junky_foldl_updFgOne`; module wired into the default build (65 jobs). **PR #3**; remaining for stage 1 (issue #2): CPU/bus/APU assembly + `stepAux` fuel loop; then stage 2 |
 | [84-consolidation.md](84-consolidation.md) | current | **Review record for the seven returned PRs.** Gates on the merged tree (165-job build, 17868-frame difftest, 200/200 fuzz, objective 17671, no `sorry`), the axiom audit of eleven headline theorems, what each lead establishes, three defects fixed during the merge (wrong `$d3a9`/`$d399` address, 12 modules `lake build` never typechecked, note-number collisions), and the four-line gap table |
 | [85-room4-frame-closed.md](85-room4-frame-closed.md) | current | **The 8-4 room-4 frame does not exist.** Reconciles `l4.py --bound` (695, direction bytes forced) with the `model84`/`L4DP` automaton (696): the TAS reaches `x24 275152 = the 695-frame maximum` at frame 17414 without triggering the pipe (`y = 368` both frames, so a position test), so the room needs `>= 16302` units and 696 frames — the TAS's own spend. Room 4 gap 1 -> 0 |
+| [86-4-2-first-attack.md](86-4-2-first-attack.md) | current | **4-2 attack started.** (a) forward beam search at the door (`tools/route/door_beam.py`, all 9 pads, emulator oracle): best gain over the TAS is **+2.90 frames**, and it never finds a lane crossing -- the door contributes <= 3 frames, not 13. (b) the warp room's floor route to the pipe is **walled**: holding B+right from four entry frames dead-ends at `x = 626.4` (ground) / `643.6` (shelf above) with `v -> 0` and no death, so the TAS's climb to `y = 288` and the 958.75 excursion are forced; the open question narrows to whether a *drop* to the pipe exists in `x 810..958` |
 
 ## Round map (which notes belong to which lead)
 
@@ -80,6 +81,7 @@ reassigned by lead (files renamed, cross-references rewritten). The blocks are:
 | 71-81 | **L3** 4-2: frame budget, scope, obstruction, sprite 2e, vine, jump, synthesis, door, write-up, arc, closure | 71-81 |
 | 82-83 | **L5** stage-1 closure and the junk-free PPU dot body | 82, 83 |
 | 85 | **L2** the 8-4 room-4 frame closed at 0 (was 1) | 85 |
+| 86 | **L3** 4-2 attack: door <= 2.9 frames by beam search; warp-room floor route walled at x 626.4 | 86 |
 | 84 | consolidation of all seven returned branches: review, gates, defect list | 84 |
 
 ## Resources in this repo
