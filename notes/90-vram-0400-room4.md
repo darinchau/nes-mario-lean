@@ -115,3 +115,31 @@ convention is kernel `decide`, **not** `native_decide` (see the L1 fix in `notes
 State, in this order: (a) whether Arm A found a `b ≥ 48` landing in room 4 and its frame cost;
 (b) which Lean lemmas are proved, which are conditional, and on what hypothesis; (c) the exact
 commands that reproduce both; (d) anything that would change the `16325`/`275536` numbers.
+
+---
+
+## 7. Journal — round `8-4-room-4-scan` (this worktree)
+
+*Hypothesis P is refuted, and neither arm is needed for the room-4 frame count; the package's
+remaining value is the Vram.lean closure as a reusable lemma. See notes/91 and notes/92.*
+
+* **The question changed.** `$0400` is not the lever. The pipe entry is the block-buffer side check
+  (`ChkPBtm $ddbb`), which reads a *cell* whose column comes from `$86 + 13` only — the sub-pixel
+  `$0400` never enters the collision (`$e3f7`–`$e3ff`). So the earlier framing ("can a `$0340`
+  overflow steer a `$0400` write that buys the entry early?") is closed as *impossible in principle*:
+  a `$0400` write cannot move the tested column. The real blocker is the player's *landing* `x24`
+  against the pipe's column 68 (threshold `x24 >= 275200`; `notes/92` §1).
+* **Hypothesis P (notes/69 §4 "position window vs scroll phase") refuted.** Freezing the scroll
+  "removes the constraint" only in the 32 px cell window; the level column stays at `x24 +/- 32`,
+  and the WP's landing window is 4.4 px wide (`notes/69` §4), so every schedule that lands there
+  has `x24` within that 4.4 px — the window cannot be widened by the scroll phase. The `k*` "double
+  count" of `notes/69` is the same 3: the guarantee is `3(10.67 + 0.33) = 33` px, not 32, which is
+  exactly why the `b >= 48` budget in §2 is the wrong yardstick for the *position* question.
+* **Arm A (`b >= 48`) status.** Still unexplored *as a search*, and no longer load-bearing for room 4:
+  the run's own `$0340` never exceeds a few bytes there, and even a full sweep to `$0400` could not
+  change `$86`. Keep it for the Lean arm only.
+* **Arm B (formalisation) status.** The premise to formalise is now narrower and cleaner: (i) the
+  collision's column is `($86 + 13)` with the page LSB (no `$0400`), (ii) the buffer cell is
+  `buffer1[0x60+4]` = level column 68, (iii) the renderer is at or ahead of the player's page.
+  §1–§5 of notes/92 are the paper proof; `NesMario/Bounds/Vram.lean` is the home for it.
+

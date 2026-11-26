@@ -107,16 +107,22 @@ and `ChkPBtm` cannot see the pipe. Contradiction, so `N â‰¥ 696`; frame 696 is a
 16325 â‰¥ 16304`). **`N* = 696`.** Note the margin: 21 speed units of slack at 696 (16325 vs 16304
 required) and 48 sub-pixel units of position slack at 695.
 
-## 5. What the proof still assumes (both named, neither is a search)
+## 5. What the proof still assumes — **both closed in notes/92**
 
-**(A) `$0400` is not written by the VRAM buffer inside room 4.** `L1` is conditional on it; a single
+**(A) [CLOSED, notes/92 §5]** the collision reads `$86 + 13` only, never `$0400`, so no `$0400` write
+can move the threshold; and the only gameplay store into it (the `$bf34` pipeline copy) is dormant here.
+
+**(A, original statement) `$0400` is not written by the VRAM buffer inside room 4.** `L1` is conditional on it; a single
 `b â‰¥ 48` landing would add up to 255 units per frame. `notes/90` already bounds the budget (a buffer
 write costs >= 3.8 frames of stall, so a 695-frame strategy can afford at most 2), and the whole-movie
 scan shows no stored `b â‰¥ 48` in the room. The formal statement is the `Vram.lean` occupancy lemma.
 Note this assumption is *not* used in `L3`: even a free `$0400` would have to move `$86`'s column, and
 `$86` is pinned by `L1`'s other two bytes.
 
-**(B) The column renderer is never behind the scroll in this corridor.** Given the slot arithmetic of
+**(B) [CLOSED, notes/92 §3]** the cell can only hold column 68 (`$6c`) or the previous even page's
+column 36 (`$00`), and the renderer is measurably ahead, so staleness can only delay the entry.
+
+**(B, original statement) The column renderer is never behind the scroll in this corridor.** Given the slot arithmetic of
 Â§3 the threshold is absolute, so the only way `L3` can be off by a column (which would move it to
 274944, below the DP maximum) is a *stale* block-buffer slot, i.e. the pipe's column rendered one
 column late. A column render takes 1-2 frames (`Pending_Draw`/`ScrollLock`, `$19`/`$1a`) while at the
