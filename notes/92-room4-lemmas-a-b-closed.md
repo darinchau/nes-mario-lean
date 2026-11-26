@@ -131,6 +131,24 @@ renderer is ahead by ~10 columns at the crossing, not behind. On odd pages the w
 
 Hence: `x24 < 275200` ⟹ no fire, for every renderer phase, i.e. (B) holds unconditionally.
 
+**Empirical confirmations along the run's own trajectory.** `room4_scan.py --window` lists every
+frame whose *post-move* side window covers slot 4, with the cell it read (the row moves with the
+player's y, so different rows are exercised):
+
+| page | frames | cell |
+|---|---|---|
+| 0 | 16719–16748 | `00` (row 0x80) — *including* grounded, facing-right frames 16719–16736 |
+| 1 | 16902–16919 | `00` |
+| 2 | 17072–17089 | `00` |
+| 3 | 17243–17260 | `00` (one frame, 17246, reads `$62` from row 0x00) |
+| 4 | **17414 only** | **`$6c`** |
+
+The pipe's column enters the side-check window **exactly once in the room**, on the frame the entry
+happens (`first frame whose window cell is a pipe metatile: f=17414 cell=$6c x86=50`), and in pages
+0–3 the same window was reached with `Player_State = 0` and facing right while the cell was `00`:
+the gate really is the buffer content, not the geometry. This is the run-level counterpart of the
+content argument above, and it needs no assumption about renderer timing.
+
 ## 4. Causality: a kill-poke
 
 Because `$0564` is `buffer1[0x60 + 4]`, writing `$00` there mid-run must suppress the entry

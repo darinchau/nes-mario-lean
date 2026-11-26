@@ -23,6 +23,7 @@ first one whose *post-move* `x24` reaches 275200.
     PYTHONUTF8=1 python tools/vram/room4_scan.py              # TAS verdict
     PYTHONUTF8=1 python tools/vram/room4_scan.py --cells 48   # checkpoints
     PYTHONUTF8=1 python tools/vram/room4_scan.py --map 17414  # block-buffer dump
+    PYTHONUTF8=1 python tools/vram/room4_scan.py --window      # every frame the window covers the pipe column
 """
 import argparse
 import json
@@ -47,7 +48,7 @@ GES, STATE, FACE, YHI, YPOS = 0x0E, 0x1D, 0x33, 0x00B5, 0x00CE
 BUF_LO, BUF_HI = 0x0500, 0x05D0
 BUF_LEN = 208
 TILE_PIPE = 0x6C
-X_ADDER, ROW_OFF = 13, 0x60
+X_ADDER, ROW_OFF, Y_ADDER_BIG = 13, 0x60, 0x12
 X24_MIN = 275200                               # measured, tools/vram/room4_exit.py
 
 ENTRY, LAST = 16719, 17414
@@ -64,6 +65,15 @@ def cell_at(ram, x):
     col = (xs + X_ADDER) & 0xFF
     slot = ((page & 1) << 4) | (col >> 4)
     return base, slot, int(ram[base + ROW_OFF + (slot & 15)])
+
+
+def post86(ram):
+    """$86 after the frame's horizontal move: the move adds 16*$57 to (frac, $86)."""
+    return (int(ram[XPOS]) + ((int(ram[XSUB]) + 16 * int(ram[SPEED])) >> 8)) & 0xFF
+
+
+def side_row(ram):
+    return ((int(ram[YPOS]) + Y_ADDER_BIG) & 0xF0) - 0x20
 
 
 def window_ok(ram, x):
@@ -102,11 +112,30 @@ def dump_map(emu, f):
               % (x, (x >> 16) & 0xFF, slot, tile, window_ok(ram, x)))
 
 
+def window(pads):
+    """Every frame whose post-move side window covers slot 4, with the cell read."""
+    emu = Emu(); emu.load(np.load(ENTRY_STATE))
+    out = []
+    for f in range(ENTRY, LAST + 2):
+        ram = emu.ram(); pg = int(ram[PAGE]); post = post86(ram)
+        base = BUF_HI if pg & 1 else BUF_LO
+        row = side_row(ram) & 0xFF
+        for A in (2, X_ADDER):
+            if ((post + A) & 0xFF) >> 4 == 4:
+                out.append(dict(f=f, page=pg, x86=int(ram[XPOS]), frac=int(ram[XSUB]),
+                                speed=int(ram[SPEED]), post=post, ges=int(ram[GES]),
+                                state=int(ram[STATE]), face=int(ram[FACE]), row=row,
+                                cell=int(ram[base + row + 4]), add=A))
+        emu.step(pads[f] if f < len(pads) else 0)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--k0', type=int, default=ENTRY)
     ap.add_argument('--cells', type=int, nargs='?', const=48, default=None)
     ap.add_argument('--map', type=int, default=None)
+    ap.add_argument('--window', action='store_true', help='frames whose side window covers slot 4')
     ap.add_argument('--json', type=str, default=None)
     a = ap.parse_args()
 
@@ -143,6 +172,18 @@ def main():
                                        e['state']))
     if not exits:
         print("  none")
+    if a.window:
+        w = window(pads)
+        first = next((r for r in w if r['cell'] in (TILE_PIPE, 0x1F)), None)
+        print("frames whose post-move window covers slot 4 (%d):" % len(w))
+        for r in w:
+            print("  f=%5d page=%d $86=%3d $0400=%3d $57=%2d post=%3d ges=%d state=%d face=%d "
+                  "row=0x%02x cell=$%02x add=%d" % (r['f'], r['page'], r['x86'], r['frac'],
+                  r['speed'], r['post'], r['ges'], r['state'], r['face'], r['row'], r['cell'],
+                  r['add']))
+        print("first frame whose window cell is a pipe metatile: %s"
+              % (str(None) if first is None
+                 else "f=%d cell=$%02x x86=%d" % (first['f'], first['cell'], first['x86'])))
     print("checkpoints:")
     for r in rows:
         print("  f=%5d x24=%7d page=%d $86=%3d slot=%2d tile=$%02x ges=%d state=%d speed=%2d"
