@@ -44,6 +44,7 @@ alphabet differs. 64-pad runs used 8 jobs, then 20 for the deeper rungs.
 | `dir` @64 | 9 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | 56 352 | 1 996 800 | 56 352 | PROVED | 2 061 s |
 | `dir` @64 | 10 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | 56 352 | 14 426 112 | 96 672 | PROVED | 1 429 s |
 | `dir` @64 | 11 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | 56 352 | 24 748 032 | 154 464 | PROVED | 2 110 s |
+| `dir` @64 | 12 | 512 | 1 536 | 3 648 | 7 872 | 15 840 | 31 200 | 56 352 | 39 542 784 | 235 488 | PROVED | 4 654 s |
 
 `terminal expands = 64·|R_{M-2}|`. Before the counter fix committed with this note, `bfs2`
 printed `256·|R_{M-2}|` for these runs: the expansion counter was a display bug, the run
@@ -148,7 +149,26 @@ subproblem** and a *screen* for the full 256-pad claim: §3 now proves the Start
 §4 proves (modulo one per-state check) the Up drop, but neither proof has been mechanised
 against the ROM, and the search itself is still empirical.
 
-## 6 Experiments that try to *keep* the pads
+## 6 Formalisation (`NesMario/Endgame/Prune.lean`)
+
+The combinatorial content of §3-§4 is proved in Lean, with the ROM facts as hypotheses:
+
+- `Prune.Within step goal s n` — a goal reachable from `s` within `n` steps (`Path` is the
+  exactly-`n` path relation, so the first-step split `within_succ` is clean).
+- `Prune.within_cover` — **pad-cover lemma**: if every successor of `s` is dominated by a
+  member of a successor set `S` (`DominEq`), a bounded search may restrict itself to `S`. This
+  is the theorem behind `--alphabet 64` (dilation covers each pause pad by its idle twin) and
+  `--alphabet 32` (stack equality covers each Up pad by the same pad with Up clear).
+- `Prune.within_congr` — **projection lemma**, the abstract form of stack inertness: if `step`
+  factors through `f` and the goal factors through `f`, then `f a = f b` gives identical
+  bounded futures. Take `f` = "erase `$0100-$01FF`".
+- `lake build NesMario.Endgame.Prune` is green (790 ms, module added to `NesMario.lean`).
+
+What is *not* formalised, and cannot be without a ROM semantics in Lean: that `step` factors
+through the stack-erasing `f`, and that the paused child is `DominEq` to the idle child. Those
+are the measured facts of §3-§4; `keycheck`/`pausecheck`/`inert.py` are their evidence.
+
+## 7 Experiments that try to *keep* the pads
 
 The 64-pad ladder throws away 192 pads. Two opt-in experiments try to keep them and get the
 same collapse from the key side instead (both in `tools/endgame/`, both off by default):
@@ -185,7 +205,7 @@ same collapse from the key side instead (both in `tools/endgame/`, both off by d
    pause-free path to it may be a subset path, but a goal state found by any sequence is a
    goal state, so a hit is a hit; only "no hit" needs the completeness argument.
 
-## 7 Where this goes next
+## 8 Where this goes next
 
 1. `tools/endgame/inert.py`: per-level certificate for the Up drop (§4) — for every prefix
    of a checkpoint, assert the Up variants differ only in `$0100-$01FF` and pad echoes.
