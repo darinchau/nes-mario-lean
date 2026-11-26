@@ -1,8 +1,18 @@
-"""Authoritative terrain + special objects for a level area, decoded from ROM.
+"""Terrain + special objects for a level area, decoded from the ROM's object stream.
 
-The RAM block buffers (`$0500` / `$05d0`) are a *prefetch* window and disagree with the player's own
-cells when the camera leads the player (see notes/72), so geometry used as a *proof premise* must come
-from the decoded object stream, not from RAM.  This tool dumps `decode_area` output for one area.
+What this decodes: `ProcessAreaData`/`DecodeAreaData` ($9508/$9595) -> the (kind, id, x, row)
+records of an area, i.e. the *object* layer the parser later expands into `MetatileBuffer $06a1`
+and the block buffers.
+
+What it does NOT decode: the metatile grid itself.  Turning an object record into solid cells is
+`AreaParserCore` ($8f2a), which is not modelled here or in Lean (see notes/87).
+
+Correction to the original header: it claimed the RAM block buffers are a *prefetch* window that
+disagrees with the player's cells.  notes/73 SS4 overturns that -- `$0500`/`$05d0` is the array
+`BlockBufferCollision $e3f0` reads; what was wrong was the *page* mapping (`CurrentPageLoc` leads the
+player, and buffer column `c` of page `p` is absolute `x = 256p + 16c`).  The area-0x41 decode below
+is still flagged as buggy in notes/73 SS4, so treat a "no solid object at x" result as a decoder
+question, not as terrain evidence.
 
 Usage:
   python tools/route/rommap.py --world 4 --area 2            # 4-2 underground
