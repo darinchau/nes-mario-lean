@@ -33,11 +33,32 @@ dd73: jsr BlockBufferColli_Side
 
 ```
 e3b0: 08 03 0c 02 02 0d 0d 08 03 0c 02 02 0d 0d 08 03 0c 02 02 0d 0d 08 00 10 04 14 04 04
-       ^idx 0                                    ^5 ^6                    ^12^13   ^19^20
+       ^0        ^3 ^4 ^5 ^6              ^15        ^17^18 ^19^20   (indices used below)
 ```
 
-For the standing small player `$eb = 2`, so the side check uses **indices 5 and 6 = `$0d` = 13 px**
-— the adder is 13 on both halves, independently of any emulator trial.
+The offset `$eb` is set once per frame by `PlayerBGCollision` itself (`$dcab`–`$dcae`) from
+`BlockBufferAdderData` (`$e3ad` = `00 07 0e`), with `y = 2` for a big player / crouching, `y = 1`
+for swimming, `y = 0` for small:
+
+```
+dc98: ldy #$02            ; default
+dc9a: crouching? -> Done   dc9f: PlayerSize != 0? -> Done   dca4: dey   dca8: swimming? -> Done   dcaa: dey
+dcab: lda BlockBufferAdderData,y  ->  $eb
+```
+
+The route's Mario is **big** (`PlayerSize $0754 = 1`, not crouching), so `$eb = $0e = 14`, and the
+side check's two passes use `y = 17,18` and then `y = 19,20`:
+
+```
+BlockBuffer_X_Adder[17..20] = 02 02 0d 0d      left half 2 px, right half 13 px
+BlockBuffer_Y_Adder[17..20] = 18 18 18 18      row = (($ce + 18) & $f0) - $20
+```
+
+so the **13 px adder is the right half** (`$e421`'s pass-2 adders) and the 2 px adder is the left
+half the code tries first; small Mario would use `y = 3,4 / 5,6`, whose adders are the same
+`02 02 0d 0d` — the threshold is independent of the power-up state. (Reading `$eb` at a frame
+boundary gives garbage, e.g. 72/160/232: enemies reuse the byte at `$e108`. It is only meaningful
+inside `PlayerBGCollision`.)
 
 `BlockBufferCollision` stores `X_Adder + SprObject_X_Position` (`$e3f7`) with the page carry
 (`$e3fb`–`$e3ff`, `& $01`) and the callers turn that into the window:
@@ -46,8 +67,9 @@ For the standing small player `$eb = 2`, so the side check uses **indices 5 and 
 BlockBufferColumnPos ($06a0) = ((page & 1) << 4) | (((($86 + 13) & $ff) >> 4))
 BlockBufferAddr   ($9bdd)    : high nibble -> Block_Buffer_1 ($0500) / Block_Buffer_2 ($05d0)
 GetBlockBufferAddr ($9be1)   : low nibble is *added* to the base low byte -> the slot is
-                               `($86 + 13) & 15`; the row is a 16-byte-strided y offset
-                               (0x60 at the pipe landing, small mario, y = 368)
+                               `($86 + 13) & 15`
+row offset ($e40d-$e418)     : row = (($ce + Y_Adder) & $f0) - $20, 16-byte stride
+                               at the pipe $ce = $70 and Y_Adder = $12 -> (0x70+0x12)&$f0-$20 = 0x60
 ```
 
 `ChkPBtm` (`$ddbb`) then gates on `Player_State = 0`, `PlayerFacingDir = 1` (right) and
@@ -55,9 +77,11 @@ metatile `$6c` (sideways pipe) or `$1f` (water pipe), and sets `GameEngineSubrou
 The collision runs **after** the frame's horizontal move, so the tested `$86` is the
 post-move one.
 
-Therefore, on an even page, the cell read is `buffer1[0x60 + 4]` iff `$86 + 13 >= 64`, i.e.
-`$86 >= 51`, i.e. **`x24 >= 275200`** in page 4 — the ROM statement of notes/91's L3, with
-the constant 13 now derived rather than measured.
+Therefore, on an even page, the right half reads `buffer1[0x60 + 4]` iff `$86 + 13 >= 64`, i.e.
+`$86 >= 51`, i.e. **`x24 >= 275200`** in page 4 — the ROM statement of notes/91's L3, with the
+constant 13 now derived rather than measured. The left half (2 px) needs `$86 >= 62`
+(`x24 >= 278016`) and is therefore never the earlier trigger; the crossing frame is exactly the
+one whose *post-move* `$86` first reaches 51.
 
 ## 2. The content of that cell (measured)
 
@@ -92,8 +116,8 @@ and the TAS's GES 8→2 transition is at frame 17414, with `x24 275152 -> 275536
 `level column 16*(P/2) + 4`, where `P` is the last even page the parser rendered:
 
 - `P = 4` → column 68 → `$6c` (§2);
-- `P = 2` (one page stale) → column 36 → measured **`00`** at frame 17248
-  (`buffer1` row 0x60 all `00` while the player is in page 2);
+- `P = 2` (one page stale) → column 36 → measured **`00`** at frame 17248 (the player is in
+  page 3 there and `buffer1` still holds the page-2 block: row 0x60 is all `00`);
 - `P = 0` → early room, also no pipe.
 
 A false **early** entry is the only thing (B) had to exclude, and it would need `P = 4` while
