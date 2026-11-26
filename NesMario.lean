@@ -10,4 +10,8 @@ import NesMario.Proofs.NonInterference
 import NesMario.Endgame.Axe
 import NesMario.Endgame.Prune
 import NesMario.Endgame.Dilation
+import NesMario.Endgame.Horizontal
+import NesMario.Endgame.FinalRoom
 import NesMario.Proofs.StepCong
+import NesMario.Endgame.Vertical
+import NesMario.Endgame.Room279
