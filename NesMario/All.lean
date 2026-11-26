@@ -1,0 +1,64 @@
+/-
+  Aggregator module: imports **every** module in the `NesMario` library so that a single
+  build typechecks all of it.
+
+  Why this exists.  Parallel worktrees added modules that nothing imported
+  (`Bounds/Dispatch`, `Bounds/DispatchRam`, `Bounds/RamPc`, `Bounds/Door`, `Bounds/Jump`,
+  `Proofs/GenAxioms`, `Proofs/GenBus`, `Proofs/GenExec`, `Proofs/GenProj`,
+  `Endgame/Frontier`, `Endgame/L4DP`, `Endgame/Ramp84`).  Lake only builds what the
+  requested target transitively imports, so `lake build` reported "Build completed
+  successfully" while those files were never typechecked — a `sorry` or a broken proof
+  there would have gone unnoticed.  `tools.AllGate` imports this module, so the default
+  `lake build` now covers the whole library.
+
+  Keep this list complete when adding a module.
+-/
+import NesMario.Machine
+import NesMario.Ppu
+import NesMario.Cpu
+import NesMario.Nes
+import NesMario.Frame
+import NesMario.Smb
+import NesMario.Proofs.Basic
+import NesMario.Proofs.Boundary
+import NesMario.Proofs.Cong
+import NesMario.Proofs.Reach
+import NesMario.Proofs.NonInterference
+import NesMario.Proofs.Stage1
+import NesMario.Proofs.StepCong
+import NesMario.Proofs.StepCongPpu
+import NesMario.Proofs.GenAxioms
+import NesMario.Proofs.GenBus
+import NesMario.Proofs.GenExec
+import NesMario.Proofs.GenProj
+import NesMario.Fast.Model
+import NesMario.Gen.Basic
+import NesMario.Gen.Exec
+import NesMario.Gen.Ops
+import NesMario.Gen.Run
+import NesMario.Gen.Micro
+import NesMario.Bounds.Accel
+import NesMario.Bounds.Assembled
+import NesMario.Bounds.Dispatch
+import NesMario.Bounds.DispatchRam
+import NesMario.Bounds.Door
+import NesMario.Bounds.EightFour
+import NesMario.Bounds.EndLevel
+import NesMario.Bounds.Handoff
+import NesMario.Bounds.Jump
+import NesMario.Bounds.Level
+import NesMario.Bounds.Load
+import NesMario.Bounds.Physics
+import NesMario.Bounds.RamPc
+import NesMario.Bounds.Route
+import NesMario.Bounds.Timer
+import NesMario.Endgame.Axe
+import NesMario.Endgame.Dilation
+import NesMario.Endgame.FinalRoom
+import NesMario.Endgame.Frontier
+import NesMario.Endgame.Horizontal
+import NesMario.Endgame.L4DP
+import NesMario.Endgame.Prune
+import NesMario.Endgame.Ramp84
+import NesMario.Endgame.Room279
+import NesMario.Endgame.Vertical

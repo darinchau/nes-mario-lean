@@ -1,9 +1,15 @@
 name = "nesmario"
 version = "0.1.0"
-defaultTargets = ["nesmario"]
+# `allgate` imports NesMario.All (every module), so a plain `lake build` typechecks the
+# whole library, not just what the `nesmario` exe transitively imports.
+defaultTargets = ["nesmario", "allgate"]
 
 [[lean_lib]]
 name = "NesMario"
+# Build every module, not only the root: parallel worktrees left modules
+# (Bounds/Dispatch*, Bounds/Door, Proofs/Gen*, Endgame/L4DP, ...) that nothing
+# imported, so `lake build` silently skipped typechecking them.
+globs = ["NesMario", "NesMario.+"]
 
 [[lean_exe]]
 name = "nesmario"
@@ -23,6 +29,7 @@ root = "tools.Fast"
 
 [[lean_lib]]
 name = "tools"
+globs = ["tools", "tools.+"]
 
 [[lean_exe]]
 name = "gateexact"
@@ -39,6 +46,10 @@ root = "tools.Bounds"
 [[lean_exe]]
 name = "gentool"
 root = "tools.Gen"
+
+[[lean_exe]]
+name = "allgate"
+root = "tools.AllGate"
 
 [[lean_exe]]
 name = "endgametool"
