@@ -130,6 +130,9 @@ static void print_ring() {
 static std::vector<uint16_t> g_sites;
 static std::map<uint16_t, std::array<uint32_t, 256>> g_hist;
 
+// Per-address coverage bitmap (`AUDIT_COVER=path`): one byte per ROM address, 1 = executed.
+static std::vector<unsigned char> g_cover(0x10000, 0);
+
 static void hist_note(uint16_t pc, uint8_t a) {
     if (g_sites.empty()) return;
     if (!std::binary_search(g_sites.begin(), g_sites.end(), pc)) return;
@@ -240,6 +243,7 @@ int main(int argc, char** argv) {
         while (!nes.ppu.is_frame_ready()) {
             auto cpu = nes.cpu.trace_state();
             hist_note(cpu.pc, cpu.a);
+            g_cover[cpu.pc] = 1;
             audit(cpu.pc, 0, k, cpu.sp);
             nes.cpu.tick();
             instr++;
@@ -263,6 +267,7 @@ int main(int argc, char** argv) {
         while (!nes.ppu.is_frame_ready()) {
             auto cpu = nes.cpu.trace_state();
             hist_note(cpu.pc, cpu.a);
+            g_cover[cpu.pc] = 1;
             audit(cpu.pc, frame + 1, k, cpu.sp);
             nes.cpu.tick();
             instr++;
@@ -290,6 +295,18 @@ int main(int argc, char** argv) {
         std::printf("HIST site=%04X distinct=%zu obs=[", site, as.size());
         for (size_t i = 0; i < as.size(); i++) std::printf("%s%u", i ? "," : "", as[i]);
         std::printf("]%c", '\n');
+    }
+
+    if (const char* cp = std::getenv("AUDIT_COVER")) {
+        std::FILE* f = std::fopen(cp, "wb");
+        size_t marked = 0;
+
+        for (unsigned i = 0; i < g_cover.size(); i++) marked += g_cover[i] != 0;
+        if (f) {
+            std::fwrite(g_cover.data(), 1, g_cover.size(), f);
+            std::fclose(f);
+        }
+        std::printf("COVER marks=%zu path=%s\n", marked, cp);
     }
 
     return 0;
