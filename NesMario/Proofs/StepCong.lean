@@ -34,10 +34,10 @@ under composition (`Junky.comp`) and under the `StateM` combinators (`bind`, `ma
    the *guards* of the following `if`s; the resulting goals exceed `maxHeartbeats` even at 2M
    heartbeats.  `Ppu.decayStep`, `Ppu.tickCommon`, `Ppu.loadBg`, `Ppu.dotVisible`,
    `Ppu.dotPrerender`, `Ppu.tickWrap`, `Ppu.tickNoWrap` and `Ppu.tick` are of this kind and are
-   *not* proved here: they are collected in `PpuDotBodyJunkFree`.  The committed fix is to split
-   each chain into single-`if` layers (as done for `ds1`/`ds2`/`ds3` below, where the composition is
-   definitionally equal to the original) and prove the layers, which is mechanical but was not
-   finished in S6.
+   *not* proved in this file: they are collected in `PpuDotBodyJunkFree` and proved by the cell
+   decomposition of `NesMario/Proofs/StepCongPpu.lean` (`ppuDotBodyJunkFree`).  That split is the
+   one sketched for `ds1`/`ds2`/`ds3` below: single-`if` cells composed with `Junky.comp`, the
+   composition being definitionally equal to the original chain, so the model is not restated.
 -/
 namespace NesMario
 
@@ -283,16 +283,17 @@ macro "junky" f:ident : tactic =>
 @[simp] theorem loadFg_j : Junky Ppu.loadFg := by junky Ppu.loadFg
 @[simp] theorem blend_j : Junky Ppu.blend := by junky Ppu.blend
 
-/-! ## The residual hypothesis
+/-! ## The PPU dot body
 
-The eight remaining dot-body functions are chains of `let`s over the whole record; see the module
-docstring, item 2.  They are exactly the PPU dot body, and nothing else, so the CPU/bus half of
-stage 1 (`NesMario/Proofs/StepCongCpu.lean`) only needs this bundle. -/
+The eight dot-body functions are chains of `let`s over the whole record; see the module docstring,
+item 2.  They are exactly the PPU dot body, and nothing else.  Their `Junky` proofs live in
+`NesMario/Proofs/StepCongPpu.lean` (the cells) and are bundled here so that a consumer can take the
+whole dot body as one hypothesis, e.g. before the CPU/bus half is assembled. -/
 
-/-- Hypothesis: the PPU dot body does not read `cyc`/`fault`.  (For `Ppu.decayStep`,
-`Ppu.tickCommon`, `Ppu.loadBg`, `Ppu.dotVisible`, `Ppu.dotPrerender`, `Ppu.tickWrap`,
-`Ppu.tickNoWrap` and `Ppu.tick` this is *not yet proved*; the eight `let`-chains have to be split
-into single-`if` layers first, as the module docstring explains.) -/
+/-- The PPU dot body does not read `cyc`/`fault`.
+
+Inhabited by `ppuDotBodyJunkFree` (`NesMario/Proofs/StepCongPpu.lean`): each of the eight
+`let`-chains is split into single-`if` cells, so no field of this structure is a hypothesis. -/
 structure PpuDotBodyJunkFree : Prop where
   /-- `PPU::load_bg`. -/
   loadBg : Junky Ppu.loadBg
