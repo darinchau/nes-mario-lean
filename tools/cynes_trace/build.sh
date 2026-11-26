@@ -43,3 +43,11 @@ ${CXX:-g++} -O2 -std=c++17 -I"$OUT/src" -o "$OUT/pc_audit.exe" \
     "$OUT/src/mapper.cpp" "$OUT/src/save_state.cpp"
 
 echo "built $OUT/pc_audit.exe"
+
+# Stack-discipline + indirect-store pointer audit (`python tools/stack_audit.py`).
+${CXX:-g++} -O2 -std=c++17 -I"$OUT/src" -o "$OUT/stack_audit.exe" \
+    "$ROOT/tools/cynes_trace/stack_audit.cpp" \
+    "$OUT/src/apu.cpp" "$OUT/src/cpu.cpp" "$OUT/src/nes.cpp" "$OUT/src/ppu.cpp" \
+    "$OUT/src/mapper.cpp" "$OUT/src/save_state.cpp"
+
+echo "built $OUT/stack_audit.exe"

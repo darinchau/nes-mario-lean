@@ -66,6 +66,19 @@ software-verification task. One file per topic; newest findings first inside eac
 | [86-4-2-first-attack.md](86-4-2-first-attack.md) | current | **4-2 attack started.** (a) forward beam search at the door (`tools/route/door_beam.py`, all 9 pads, emulator oracle): best gain over the TAS is **+2.90 frames**, and it never finds a lane crossing -- the door contributes <= 3 frames, not 13. (b) the warp room's floor route to the pipe is **walled**: holding B+right from four entry frames dead-ends at `x = 626.4` (ground) / `643.6` (shelf above) with `v -> 0` and no death, so the TAS's climb to `y = 288` and the 958.75 excursion are forced; the open question narrows to whether a *drop* to the pipe exists in `x 810..958` |
 | [87-terrain-inventory.md](87-terrain-inventory.md) | current | **What is and is not formalized about level data, the loader, and terrain.** Level *data* = yes (`Bounds/Level.lean`: ROM bytes embedded + byte-verified, `ProcessAreaData`/`DecodeAreaData` decoder, 5 `decide` tables). Loader *duration* = yes (`Bounds/Load.lean` 151/load, `Handoff.lean` 26/hand-off). Loader *content* (`AreaParserCore $8f2a`, 427 insns -> `MetatileBuffer $06a1` -> `$0500`/`$05d0`) = **no**. Terrain collision (`BlockBufferCollision $e3f0` 37 insns, `GetBlockBufferAddr $9be1` 19, `DoFootCheck $dcf6`, metatile->solid) = **no**; `Door.lean` formalizes `ImpedePlayerMove`'s effect only, taking the collision as measured. Python has it as an oracle dump (`endgame/terrain{,2,3}.py`). Two doc-level loose threads fixed: `NesMario/Endgame/Terrain.lean` cited but nonexistent; `route/rommap.py` carried the retracted "prefetch window" claim |
 
+### L6 continuation (pull request #9)
+
+The branch's original 60–67 numbers are preserved under `notes/l6/`, separate from the main series. Read the later corrections before using counts from the earlier notes.
+
+| Note | Scope |
+|---|---|
+| [60](l6/60-pc-not-in-ram.md) | Updated version of note 56: reduction to a finite address set |
+| [61](l6/61-stack-page.md), [62](l6/62-stack-and-pointers.md) | Stack-page census and measured stack discipline |
+| [63](l6/63-hcov.md) | What the conditional coverage theorem still assumes |
+| [64](l6/64-index-liveness.md) | Corrected guard census and index observations |
+| [65](l6/65-call-graph.md) | Block graph and transition coverage on replay |
+| [66](l6/66-off-table-entries.md), [67](l6/67-guard-vs-table.md) | Writer census and guard/table comparison; not an all-input reachability proof |
+
 ## Round map (which notes belong to which lead)
 
 Parallel worktrees each allocated its own note numbers, so the merged numbering has been
