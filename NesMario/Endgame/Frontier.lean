@@ -9,7 +9,7 @@
   That run completed with the per-frame cap never binding (869 final states), so the frontier
   is complete: no pad stream is missing from it.
 
-  The finish is the axe's bottom-right foot cell (`notes/59` section 24):
+  The finish is the axe's bottom-right foot cell (`notes/66` section 24):
   `x >= 196` on page 18, i.e. `x24 >= 1229824`, with `Player_Y_Speed >= 0`.
 -/
 
@@ -17,10 +17,10 @@ set_option maxRecDepth 200000
 
 namespace NesMario.Endgame.Frontier
 
-/-- Entry `x24` of the final room (`notes/59` section 1). -/
+/-- Entry `x24` of the final room (`notes/66` section 1). -/
 def roomEntryX24 : Nat := 1062912
 
-/-- The axe's column needs `x >= 196` on page 18 (`notes/59` section 24). -/
+/-- The axe's column needs `x >= 196` on page 18 (`notes/66` section 24). -/
 def axeTouchX24 : Nat := 1229824
 
 /-- The room's distance budget: `166912` units, i.e. `652` pixels. -/

@@ -1,6 +1,6 @@
-# 58 — L4: the ramp is gated by the skid reset (why 690 was optimistic)
+# 70 — L4: the ramp is gated by the skid reset (why 690 was optimistic)
 
-Target: **L4** from notes/57 — no input sequence from the TAS entry state at 16719 has
+Target: **L4** from notes/69 — no input sequence from the TAS entry state at 16719 has
 `x24 > 19792` at frame 16749. This note identifies the missing mechanism, states it as a lemma,
 measures it exhaustively over the pad alphabet, and rebuilds the floor with it.
 
@@ -69,7 +69,7 @@ measured `Σs`), water cap 24:
 
 | model | floor |
 |---|---|
-| ungated `F = 1.1875` from frame 0 (notes/56) | 690 |
+| ungated `F = 1.1875` from frame 0 (notes/68) | 690 |
 | gate at `v=0` only, cap 24 | 697 |
 | **gate `v < 2.375` or `v >= 11`, cap 24** | **697** |
 | gate as measured, but `Δx24 = 16·v` (no carry bookkeeping) | 695 |
@@ -96,7 +96,7 @@ small integer recurrence, not a search.
   ones — the case split in §1 covers it provided `v >= 11` is the only way to avoid both the
   reset and the single-direction case, which needs the `Player_MovingDir` write sites audited;
   (ii) redo the recurrence with exact integer carry semantics to pin 696 rather than 695-697.
-* The 690 in notes/56 was not wrong, only slack in `F`: it assumed the doubled friction from
+* The 690 in notes/68 was not wrong, only slack in `F`: it assumed the doubled friction from
   frame 1, which the skid reset forbids for 15 of the TAS's 30 ramp frames.
 
 ## 5. Formalised: the room is TAS-tight and the scalar gate is refuted

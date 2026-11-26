@@ -1,4 +1,4 @@
-# 61 — L5: the 20 PPU pipeline fields, and the close of stage 1
+# 82 — L5: the 20 PPU pipeline fields, and the close of stage 1
 
 Status: **stage 1 CLOSED**, up to the single machine-level hypothesis `CongF (step pad)` ("`step`
 erases `cyc`/`fault`"), which is the next piece of work and is already reduced in

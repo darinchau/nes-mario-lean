@@ -1,4 +1,4 @@
-# S8 — What "no ACE" has to mean (scoping lead L6 of `notes/54-handoff.md`)
+# 55 — What "no ACE" has to mean (scoping lead L6 of `notes/54-handoff.md`)
 
 *Opening question (before starting L6): "no ACE is really about all control flows being legal and that we don't
 write bytes to RAM and try to execute RAM. So, pc not moving to RAM must be one of the conditions?"*
@@ -16,7 +16,7 @@ Both halves of that sentence are new relative to `notes/54` (which assumed an NM
 page 7 above `$076F` was inert). §4 shows the page-7 premise is measurably false.
 
 > Follow-up: the weaker runtime obligation **W (`pc` never in RAM)** is developed in
-> `notes/60-pc-not-in-ram.md` — it is what a byte-level ACE argument actually needs (ROM is immutable),
+> `notes/56-pc-not-in-ram.md` — it is what a byte-level ACE argument actually needs (ROM is immutable),
 > and `NesMario/Bounds/{RamPc,DispatchRam}.lean` enumerate the 333 RAM successors of the dispatch.
 
 ## 1. The executive structure (why there is no race)

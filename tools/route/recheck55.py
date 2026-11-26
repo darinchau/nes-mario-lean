@@ -1,6 +1,6 @@
-"""Re-derive every quantitative claim in notes/55 from the live replay (no cached CSV).
+"""Re-derive every quantitative claim in notes/71 from the live replay (no cached CSV).
 
-Each claim in notes/55-l3-4-2-frame-budget.md is encoded below as EXPECTED and recomputed from a
+Each claim in notes/71-l3-4-2-frame-budget.md is encoded below as EXPECTED and recomputed from a
 fresh cynes replay of the TAS, so a rebase / ROM / harness change that invalidates a claim shows up
 as FAIL.  Also re-derives the distance/acceleration bounds and the slack profile.
 
@@ -17,7 +17,7 @@ from trace42 import trace, ROM  # noqa: E402
 
 MOVIE = os.path.join(ROM, '..', 'happylee_4m54_032_official.fm2')
 
-# ---------------------------------------------------------------- claims from notes/55
+# ---------------------------------------------------------------- claims from notes/71
 EXPECTED = {
     'total_frames': 1681,          # 6043..7723 inclusive
     'commit_frame': 7723,          # first frame with WorldNumber == 7

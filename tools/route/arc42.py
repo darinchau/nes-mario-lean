@@ -1,6 +1,6 @@
 """Jump-arc planner for the 4-2 door: can a *different arc shape* cross the tile column?
 
-Why (context: `notes/57-obstruction.md`, `notes/61-l3-door-lean.md`).  The underground leg of 4-2 has
+Why (context: `notes/73-obstruction.md`, `notes/78-l3-door-lean.md`).  The underground leg of 4-2 has
 one obstruction: a tile column whose top is `y = 144`, so the passable lane above it is
 `Player_Y_Position <= 127` (box top `<= 127`, feet `<= 143`).  Mario runs in on a terrace at
 `Y_Pos = 176` (feet 192), i.e. **below** the lane, and the TAS arrives at the column **descending**:
@@ -60,7 +60,7 @@ Metrics per run (one pass from the savestate at `T = 6740`, stop at commit / dea
   wedge    frames with `455 <= x <= 500` and `|X_Speed| <= 9`  TAS 28  <- the crawl
   fault    (frame, GES, OperMode) when `GES in {6,11}` or `OperMode != 1`   TAS none
 
-What it found (`notes/63-l3-door-arc.md`): the lane sits at `Y_Pos <= 127` but the approach corridor
+What it found (`notes/80-l3-door-arc.md`): the lane sits at `Y_Pos <= 127` but the approach corridor
 has a ceiling at `Y_Pos = 140` whose right edge is `x ~ 457`, ten px (four frames at 40 px/frame)
 before the face at `466.75`.  So the in-lane shot has sub-pixel horizontal margin, the contact at
 `Y = 126` is resolved *upwards* (Mario climbs the column top at `Y = 112`, a different route), and no

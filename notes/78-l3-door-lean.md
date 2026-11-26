@@ -1,6 +1,6 @@
-# 61 — L3 / the 4-2 door: a certified lower bound on the obstruction
+# 78 — L3 / the 4-2 door: a certified lower bound on the obstruction
 
-Round 2 of the L3 (4-2 frame rule) lead. Round 1 (`notes/55`, `notes/56`, `notes/59`,
+Round 2 of the L3 (4-2 frame rule) lead. Round 1 (`notes/71`, `notes/72`, `notes/76`,
 `NesMario/Bounds/Jump.lean`, `tools/route/fr42.py`) is merged into the main L3 branch; this round adds
 **only new files**: `NesMario/Bounds/Door.lean`, `tools/lemtest/door.py` and this note.
 
@@ -143,12 +143,12 @@ column. It crawls **13 px** (§1: 14 pushes, 3312 subpx) and then re-accelerates
 matches the executed route is `13 + 20 = 33`, and the TAS's 55–58 sits **22–25 frames above** it.
 
 **Consequence for the 4-2 frame rule.** A 4-2 gain must exceed 13 frames to move the boundary
-(`notes/55`, `tools/route/fr42.py`). The certified statement is "any route past this obstacle pays
+(`notes/71`, `tools/route/fr42.py`). The certified statement is "any route past this obstacle pays
 ≥ 33 frames"; the TAS pays 55. So this lemma proves the door *cannot* be free (33 > 0, which is the
 question that mattered: no route skips the cost entirely), but it does **not** rule out a 13-frame
 improvement — the window is 22 frames wide and a 13-frame saving fits inside it. To close the claim
 one would have to show that the 22 frames above the floor are not reachable, i.e. that the crawl +
-re-acceleration pair as executed is optimal, which needs the exact per-frame pad search (`notes/56`'s
+re-acceleration pair as executed is optimal, which needs the exact per-frame pad search (`notes/72`'s
 beam already failed on a 256-pad alphabet; this is the same wall).
 
 ## 5. Where the mode choice is really decided

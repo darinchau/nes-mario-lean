@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """L4: the gain-gated ramp bound for 8-4 room 4.
 
-The 690-frame floor (notes/56) lets `s` use the doubled friction `F = 1.1875` from the first
+The 690-frame floor (notes/68) lets `s` use the doubled friction `F = 1.1875` from the first
 frame.  It cannot: doubling needs `PlayerFacingDir != Player_MovingDir`, and in water
 `LRWater` ($b3aa) copies the pressed direction into `PlayerFacingDir` every frame, so the only
 way to double is a *skid* (pad 0x03 / opposite direction).  A skid with `|$0700| < $0b` hits

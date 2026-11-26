@@ -1,7 +1,7 @@
 """Authoritative terrain + special objects for a level area, decoded from ROM.
 
 The RAM block buffers (`$0500` / `$05d0`) are a *prefetch* window and disagree with the player's own
-cells when the camera leads the player (see notes/56), so geometry used as a *proof premise* must come
+cells when the camera leads the player (see notes/72), so geometry used as a *proof premise* must come
 from the decoded object stream, not from RAM.  This tool dumps `decode_area` output for one area.
 
 Usage:

@@ -1,11 +1,11 @@
-# 57 — 8-4 room 4: segment ledger, and where the 6 frames can and cannot be
+# 69 — 8-4 room 4: segment ledger, and where the 6 frames can and cannot be
 
-Follow-up to notes/56. Question: room 4's certified floor is 690 but the TAS takes 696 — which parts of
+Follow-up to notes/68. Question: room 4's certified floor is 690 but the TAS takes 696 — which parts of
 those 696 frames are already provably optimal, and where can the 6 frames possibly live?
 
 ## 1. The reduction that makes this answerable
 
-`Δx24 = 16·s` and `|s| ≤ 24` (notes/56 §3). After frame 16748 the TAS runs at exactly `s = 24` for every
+`Δx24 = 16·s` and `|s| ≤ 24` (notes/68 §3). After frame 16748 the TAS runs at exactly `s = 24` for every
 remaining step (measured: the distinct speeds on 16749-17415 are `{24}`), i.e. at the proven per-frame
 maximum. Two states therefore keep their relative lead from 16749 onward: no state can gain 1 unit on a
 state that is already moving at 384 units/frame.
@@ -66,7 +66,7 @@ The code caps the **grounded** water row at **16** (`MaxRightXSpdData[2] = $10`,
 `g = 30` — the whole ramp — reproduces the TAS exactly. Reading it the other way: **the 6 frames are worth
 exactly 9 ramp frames of early ±24-row access.** To prove 696 it suffices to prove that the ±24 row cannot
 be held, on average, more than ~0.727/frame of speed gain before 16749 — the frontier says no input
-sequence manages it, and the sweep in notes/56 §5 says why: every stroke outside 16741-16745 puts the
+sequence manages it, and the sweep in notes/68 §5 says why: every stroke outside 16741-16745 puts the
 player in a lane where the corridor stops him.
 
 ## 5. What is left to prove

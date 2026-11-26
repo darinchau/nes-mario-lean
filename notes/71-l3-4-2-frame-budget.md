@@ -1,4 +1,4 @@
-# 55 — L3: 4-2 frame budget (level start → 8-1 warp pipe) and where a ≥13-frame gain could hide
+# 71 — L3: 4-2 frame budget (level start → 8-1 warp pipe) and where a ≥13-frame gain could hide
 
 Status: current. Branch `l3-42-frame-budget`, based on `5c292d2` (re-verified on that base after the
 rebase; every number below is checked by `python tools/route/recheck55.py`, which replays the TAS and
@@ -92,14 +92,14 @@ frames of pipe approach.
 
 ### What the stall actually is
 
-> **Superseded: see `notes/57-obstruction.md`.** Two corrections. (1) The RAM block buffer is **not** a
+> **Superseded: see `notes/73-obstruction.md`.** Two corrections. (1) The RAM block buffer is **not** a
 > prefetch artifact — it *is* the data `BlockBufferCollision` reads; the error was the page mapping
 > (buffer column `c` of page `p` is `x = 256p + 16c`, and the parser renders a page ahead of the player).
 > (2) `PlatformCollisionFlag` is zero for all of 6740..6900, so the stall is a **tile** collision
 > (`ProcLoopCommand $dd28` → `jmp $dd41` → `ImpedePlayerMove`), and the strict stall is **15 frames
 > (6786..6803)**, not 58. The correct geometry is a brick pillar (solid `y 32..95` and `y 144..207`) with a
 > one-lane tunnel at `y 96..143` — so the obstruction costs *vertical* entry, which the jump model
-> (`notes/59`) must price. The `rommap.py` "no solid object at x 480..511" result is a decoder bug, not
+> (`notes/76`) must price. The `rommap.py` "no solid object at x 480..511" result is a decoder bug, not
 > terrain evidence.
 
 `ImpedePlayerMove $df4b` is the routine that runs on a *horizontal* solid collision. On the stall
@@ -199,7 +199,7 @@ movie frame `t` and reading the commit frame (`python tools/route/shift42.py --m
 on the `21m` grid. So a `k`-frame gain inside 4-2 is a `k`-frame gain at the 8-1 warp pipe, and the
 bound may be stated in level frames. The 21-frame quantization lives only in level-end hand-offs and is
 already formalized (`NesMario/Bounds/Timer.lean`). GES never takes the value `1` in `6043..7723`, so no
-vine is on this route. Details: `notes/56-l3-4-2-proof-scope.md` §1.
+vine is on this route. Details: `notes/72-l3-4-2-proof-scope.md` §1.
 
 ## Warp room: the rightward excursion
 

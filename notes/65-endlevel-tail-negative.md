@@ -1,4 +1,4 @@
-# 61 — The end-of-level tail: three negative results
+# 65 — The end-of-level tail: three negative results
 
 Status: **closed as negative** — none of the three candidate rungs after B2 is a usable lower bound.
 The headline stays at **13,322** (gap 4,349). This note exists so the three candidates are not
@@ -71,10 +71,10 @@ frames (`ceil(120/4)`) and **zero** for four flagpoles.
 ## 4. Consequence
 
 The only unconditional end-of-level rungs are the ones already proven: `DelayToAreaEnd`'s six
-`IntervalTimerControl` ticks (530 frames, notes/58) and the `ScreenRoutineTask` ladder pieces used by
+`IntervalTimerControl` ticks (530 frames, notes/62) and the `ScreenRoutineTask` ladder pieces used by
 B1/B2. Nothing else in the tail is input-independent in a way that yields a positive bound.
 
-Remaining real work is structural, as listed in `notes/60` §6:
+Remaining real work is structural, as listed in `notes/64` §6:
 
 1. **`hK`** — route canonicity (the decomposition hypothesis that all bounds are conditional on);
 2. **L5** — the per-frame physics facts (`hadv`, `hstep`, `hcap`, `hfrozen`, `hcover`) as

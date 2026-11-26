@@ -2,11 +2,11 @@ import NesMario.Endgame.Axe
 
 /-!
   `NesMario/Endgame/FinalRoom.lean` — the **acceleration rung** of the final-room bound
-  (notes/59, which corrects notes/54's L1).
+  (notes/66, which corrects notes/54's L1).
 
   `Axe.lean` bounds the room by the *flat* per-frame advance `16 · 40 = 640` subpixels, giving
   `258` frames (`finalRoom_frames_ge`).  That assumes the player is at top speed on frame 1.
-  The room actually starts at rest, and notes/59 §1-§6 pins the way it ramps:
+  The room actually starts at rest, and notes/66 §1-§6 pins the way it ramps:
 
   * `X_Physics` (`$b51c`) selects a *pair* of numbers per frame: a cap (`MaximumLeftSpeed` /
     `MaximumRightSpeed`, from `y`) and a friction adder (`FrictionAdderLow`, from `$00`).
@@ -18,19 +18,19 @@ import NesMario.Endgame.Axe
   * `MoveObjectHorizontally` (`$bf0f`) advances `x24` by `16 · (speed high byte)`.
 
   The entry flight is 21 frames of `V < 25·256` (the launch ledge is 24 px wide with a pit at
-  both ends, so no takeoff can carry more speed; notes/59 §6).  This file takes that one
+  both ends, so no takeoff can carry more speed; notes/66 §6).  This file takes that one
   empirical premise — `hflight`, the cap-24/adder-304 regime for the first `flightFrames`
   frames — and derives the frame bound that follows from it, granting every later frame the
   best pair (`456`, cap `40`).
 
   ## Threshold caveat
 
-  The finish condition used here is `axeColumn_necessary` (column >= 12, `x >= 189`).  notes/59
+  The finish condition used here is `axeColumn_necessary` (column >= 12, `x >= 189`).  notes/66
   §7 measures the axe's block from `Block_Buffer_1` and finds it at **column 13** (`$0500[6][13]
   = $c5`), i.e. `x >= 195`, `x24 >= 1229568`.  Column 12 is sound but six pixels weak: with the
   tight threshold the same profile and the same DP give **279**, which is exactly the TAS.  So
   the `275` below is a stepping-stone rung, not the final bound; `279` needs a column-13 lemma
-  plus the Pareto/frontier argument of notes/59 §8.
+  plus the Pareto/frontier argument of notes/66 §8.
 
   ## What is proved
 
@@ -44,7 +44,7 @@ import NesMario.Endgame.Axe
 
   The exact DP over the TAS's own mode choices crosses the tight threshold at `t = 279` (the
   TAS's frame), so the room is optimal; what is not yet formalized is the frontier/Pareto
-  argument over the mode schedule (notes/59 §8).
+  argument over the mode schedule (notes/66 §8).
 -/
 
 namespace NesMario.Endgame
@@ -147,7 +147,7 @@ theorem dist_le_maxDist (p spd : Nat → Nat) (n : Nat) (h0 : p 0 = roomEntryX24
               rw [sumTo]; omega
   exact key n
 
-/-- The axe's foot block is `Block_Buffer_1` row 6 column 13 (notes/59 §7: `$0500[6][13] = $c5`,
+/-- The axe's foot block is `Block_Buffer_1` row 6 column 13 (notes/66 §7: `$0500[6][13] = $c5`,
 measured with `tools/endgame/gate_probe.py foot`).  The feet's `BlockBuffer_X_Adder` is `$0d`, so
 a touch needs `x >= 195` in page 18, i.e. `x24 >= 1229568 = roomEntryX24 + 166656`. -/
 def axeTouchCol13 : Nat := roomEntryX24 + 166656
@@ -171,7 +171,7 @@ Same premises as `finalRoom_frames_ge_275`, but with the *measured* finish condi
 rather than relaxed: the profile grants the best `(adder, cap)` pair on every frame, which a real
 trajectory cannot do.  The TAS needs 279 because the pairs it can realise are worse by one frame
 during the flight exit and one frame while the `cap-40` regime is entered from below 25
-(notes/59 §5-§6); that 2-frame gap is what the exact-map DP measures and what is not formalized
+(notes/66 §5-§6); that 2-frame gap is what the exact-map DP measures and what is not formalized
 here. -/
 theorem finalRoom_frames_ge_277 (p spd : Nat → Nat) (n : Nat) (h0 : p 0 = roomEntryX24)
     (hstep : ∀ k, p (k + 1) ≤ p k + 16 * (spd (k + 1) / 256))
@@ -201,7 +201,7 @@ theorem maxDist_275 : roomGap ≤ maxDist 275 := by decide
 
 /-- **The final room takes at least 275 frames.**
 
-Premises: the entry-flight regime for the first `flightFrames` frames (notes/59 §6, the only
+Premises: the entry-flight regime for the first `flightFrames` frames (notes/66 §6, the only
 geometric input), the per-frame advance `16 · speed` of `MoveObjectHorizontally` (for every
 frame, the physics map), and the axe column condition `axeColumn_necessary`. -/
 theorem finalRoom_frames_ge_275 (p spd : Nat → Nat) (n : Nat) (h0 : p 0 = roomEntryX24)

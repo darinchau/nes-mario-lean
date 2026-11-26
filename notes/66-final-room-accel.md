@@ -1,4 +1,4 @@
-# 59 — The final room is optimal: 279 played frames (L1)
+# 66 — The final room is optimal: 279 played frames (L1)
 
 Closes L1 of notes/54 ("accel abstraction for the final room: 271 proven vs 277 envelope vs
 278 TAS"). Files: `tools/endgame/accel_abs.py` (frame-exact horizontal map + TAS replay),
@@ -809,7 +809,7 @@ value alone.
 
 **What it does not cover**, stated plainly: a routine *outside* the friction path writing
 `Player_X_Speed`.  In this room the only such writer is the axe handler (`$de1a`, writes 24); the
-springboard writes 0 and cannot fire here.  That is a ROM audit (`notes/59` §12.1), not yet a
+springboard writes 0 and cannot fire here.  That is a ROM audit (`notes/66` §12.1), not yet a
 Lean theorem -- it is the third item on the assumption list, and the only one with no machine
 check behind it.
 

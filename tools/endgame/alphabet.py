@@ -1,4 +1,4 @@
-"""How much of the 256-pad alphabet is redundant inside one BFS level? (notes/56 §5.7)
+"""How much of the 256-pad alphabet is redundant inside one BFS level? (notes/57 §5.7)
 
 `bfs2.py` enumerates all 256 pad bytes for every state of every level, at a cost of
 `256 · |R_d|` expansions.  Pads are *not* independent: a button that no animation

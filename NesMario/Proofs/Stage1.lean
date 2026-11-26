@@ -40,8 +40,8 @@ the junk fields on both sides and is satisfied by both writers; `CongF_ofJunky` 
 form where it applies (every other primitive).  `StepCong` reduces `Junky` to the single-`if`
 primitives of the CPU, APU and PPU pipeline (proved there), and the PPU dot body follows cell by
 cell in `NesMario/Proofs/StepCongPpu.lean` (`ppuDotBodyJunkFree`: all eight `PpuDotBodyJunkFree`
-fields, the last PPU residue of stage 1).  See `notes/61-l5-stage1-close.md` and
-`notes/62-ppu-dot-body-junkfree.md`.
+fields, the last PPU residue of stage 1).  See `notes/82-l5-stage1-close.md` and
+`notes/83-ppu-dot-body-junkfree.md`.
 -/
 namespace NesMario
 

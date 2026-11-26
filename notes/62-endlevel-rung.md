@@ -1,6 +1,6 @@
-# 58 — Scoping rung A: the end-of-level sequence is a *timer refund*, not a constant
+# 62 — Scoping rung A: the end-of-level sequence is a *timer refund*, not a constant
 
-Worktree L7, follow-up to `notes/57`. Rung A of `notes/54-handoff.md` §L7 was estimated at
+Worktree L7, follow-up to `notes/61`. Rung A of `notes/54-handoff.md` §L7 was estimated at
 "+2,300..2,700 frames" from the 2,802 frames the TAS spends in `ges 4+5`. That estimate is wrong,
 and the reason matters: the largest phase of the end-of-level sequence is the **game timer being
 cashed in for points at exactly one unit per frame**, i.e. it is a refund of the time the player

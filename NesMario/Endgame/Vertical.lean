@@ -2,7 +2,7 @@
   The vertical half of the 8-4 axe room, transcribed from the disassembly.
 
   Every place the ROM writes `Player_Y_Position` in this room is one of three routines; see
-  notes/59-final-room-accel.md section 12.1 for the audit.
+  notes/66-final-room-accel.md section 12.1 for the audit.
 
   * `ImposeGravity` ($b5dd-ish, via `VerticalForce`): 16.8 fixed point, `VerticalForce` is the
     impulse that decays by one per frame, `VerticalForceDown` its floor.

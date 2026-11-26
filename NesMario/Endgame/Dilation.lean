@@ -1,7 +1,7 @@
 /-
 # `NesMario/Endgame/Dilation.lean` — the distillation hypothesis, formalised
 
-`notes/59` §3 measures that pressing Start in the endgame room **stops the game loop** for 43
+`notes/60` §3 measures that pressing Start in the endgame room **stops the game loop** for 43
 frames (`GamePauseTimer $0777 := $2b`) and that the resume press runs one gameplay frame.  This
 file formalises the consequence that the search exploits: *frozen frames can be deleted from a
 pad sequence without changing the gameplay trajectory*, so a bounded search may restrict itself

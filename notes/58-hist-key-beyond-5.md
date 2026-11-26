@@ -1,19 +1,19 @@
-# 57 — A coarser key (`hist`) and the cost of the fifth frame
+# 58 — A coarser key (`hist`) and the cost of the fifth frame
 
-Status: `hist` key landed (EXPERIMENTAL, **endgame-local** — see the correction below and notes/58).
+Status: `hist` key landed (EXPERIMENTAL, **endgame-local** — see the correction below and notes/59).
 `pad2` re-proved M≤5 and `hist` M≤4 from clean output dirs; both frontier tables below are from
 those clean runs.
 
-> **Correction (notes/58).** The `hist` fuzz evidence below is all from the last 32 frames. Run
+> **Correction (notes/59).** The `hist` fuzz evidence below is all from the last 32 frames. Run
 > movie-wide (`keycheck --mode full`), `hist` diverges in 10/200 pairs at k=6 (first at frame
 > 17545) because engine subroutines 3/4/5/7/8 skip the `$B104` rewrite and `SaveAB $AF67` then copies
 > the stale `$000A` into the kept `$000D`. Use `dir` (`keep32` + drop `$000B/$000C` only) outside the
 > final room: it passes movie-wide at the same depth-2 frontier as `hist`.
-Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sound-pad-echo-key.md`.
+Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/57-sound-pad-echo-key.md`.
 
 ## TL;DR
 
-* `notes/56` fixed the key by keeping `$074A & 0x30`. The same audit applies one byte down the
+* `notes/57` fixed the key by keeping `$074A & 0x30`. The same audit applies one byte down the
   RAM map: `$000A/$000B/$000C` (`A_B_Buttons`, `Up_Down_Buttons`, `Left_Right_Buttons`) are
   **rewritten from the fresh `$06FC` by `$B107-$B117` before anything reads them**, so their
   boundary values are as dead as `$06FC` itself. Zeroing them (`masked_key_hist`) shrinks the
@@ -30,7 +30,7 @@ Scope: `tools/endgame/{common,bfs2,keycheck,alphabet}.py`, extends `notes/56-sou
   | key | k=4 | k=6 | k=8 | k=12 |
   |---|---|---|---|---|
   | `legacy` (notes/47 mask, `$074A` zeroed) | 14 | 13 | 11 | 11 |
-  | `keep32` (notes/56 fix) | 0 | 0 | 0 | 0 |
+  | `keep32` (notes/57 fix) | 0 | 0 | 0 | 0 |
   | `hist` (`$000A-$000C` also dropped) | **0** | **0** | **0** | **0** |
   | `hist_prev` (`$000D` also dropped) | 3 | 0 | 1 | 2 |
 
@@ -123,7 +123,7 @@ is exactly the lever that moves the wall one or two frames to the right.
 1. **Dead-write key coarsening** (this note). Gain: ×2.9 at the depth-3 level, more at depth 4+.
    Proof cost: one read/write audit per byte + the differential fuzz; still empirical, so certify
    with `pad2` and reconnoitre with `hist`.
-2. **Predicate terminal level** (`notes/56` §5.5): the last level tests `x24 ≥ A` and stores nothing,
+2. **Predicate terminal level** (`notes/57` §5.5): the last level tests `x24 ≥ A` and stores nothing,
    so it never materialises the leaf set. Already implemented in `bfs2`.
 3. **Parallelism**: `--jobs` is linear and already 20/24 cores. It buys time, not reach.
 4. **Bit-level liveness for the remaining pad echo**: `$074A` bits 0-3, 6-7 are already dropped.

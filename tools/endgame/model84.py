@@ -25,7 +25,7 @@ R = C.N.RAM_OFF
 F1, F2 = 152, 304                  # single / doubled water friction ($98)
 VSTAR = 11 * 256                   # skid reset threshold (|$0700| < 11)
 VMAX = 24 * 256                    # MaximumRightSpeed in the water (y=1 row)
-ROOM = 16325                       # units still to travel at 16719 (notes/56)
+ROOM = 16325                       # units still to travel at 16719 (notes/68)
 START = 16719
 SKID = [[0x03], [0x02], [0x01], [0x00]]
 

@@ -1,4 +1,4 @@
-# 59 — L3 jump: the vertical half of the player physics in Lean
+# 76 — L3 jump: the vertical half of the player physics in Lean
 
 Status: **current**. Code: `NesMario/Bounds/Jump.lean` (builds clean, no `sorry`, no new axioms).
 Harness: `tools/lemtest/` (`lemmodel.py`, `grid.py`, `sweep.py`, `apex.py`, `runall.py`; captured
@@ -225,7 +225,7 @@ pattern match dumps the whole file into the context.
    route (a stomp bounce is a free jump impulse).
 4. **Jumpspring** — `Y_Speed := $f4` (`-12`) and a 582 px rise; `jumpspring_apex` gives the number,
    but a route bound through a level that contains a jumpspring needs a case split (touch it or not);
-   `notes/55`/`56` are the place where the 4-2 object list is settled.
+   `notes/71`/`56` are the place where the 4-2 object list is settled.
 5. **Swimming / whirlpool** — indices `5`/`6` of the tables (`JumpMForceData[5] = 13`,
    `FallMForceData[6] = 9`, `InitMForceData[5] = 128`) are *weaker* forces, so every bound here still
    holds if a water level is treated as a jump.

@@ -1,7 +1,7 @@
-# 58 — Key soundness is region-local: a full-run audit, and the `dir` key
+# 59 — Key soundness is region-local: a full-run audit, and the `dir` key
 
 Status: `keycheck --mode full` landed; `keep32` and `dir` pass movie-wide, `hist` is measured
-unsound outside the final room. Companion to notes/56 (the `$074A` fix) and notes/57 (the `hist`
+unsound outside the final room. Companion to notes/57 (the `$074A` fix) and notes/58 (the `hist`
 key and the 5-frame proof).
 
 ## 1. Why the old fuzz was not enough
@@ -40,7 +40,7 @@ So the question "can this be generalised?" splits in two:
 | key | diverged | note |
 |---|---|---|
 | `legacy` | 40/300 | still very unsound, as expected |
-| `keep32` | 0/300 | the notes/56 key is fine outside the endgame |
+| `keep32` | 0/300 | the notes/57 key is fine outside the endgame |
 | `hist` | 6/300 | first at frame 1010 |
 | `drop_ab` | 6/300 | same frames as `hist` |
 | `drop_ud` | 0/300 | |
@@ -114,7 +114,7 @@ apart, which is the definition of an unsound dedupe for a BFS that keeps `$000D`
 The final room is special: over `17835..17867` every sampled root has `GameEngineSubroutine = 0`
 (the player is walking to the axe), `PlayerCtrlRoutine` runs every frame, so `$000A-$000C` are
 rewritten from the fresh pad before anything reads them. That is why the endgame fuzz passes 300/300
-while the full-run fuzz fails — the property is **region-local**, and notes/57's `hist` numbers are
+while the full-run fuzz fails — the property is **region-local**, and notes/58's `hist` numbers are
 only valid there.
 
 ## 5. The `dir` key
@@ -184,7 +184,7 @@ frontier state once per pad, so 10 k expansions/s is `24` cores × `~430` emulat
 
 1. **Validate the key in the region you search, with the plans that mirror it** (this note). A key
    that is sound at the endgame can be unsound 300 frames earlier (`hist`, frame 17545), and a key
-   that is sound 13 000 frames earlier can still be unsound at the endgame (the pre-notes/56 mask).
+   that is sound 13 000 frames earlier can still be unsound at the endgame (the pre-notes/57 mask).
    `keycheck` now does control, in-room fuzz, movie-wide fuzz and frontier fuzz in one tool.
 2. **Prefer keys whose dropped bytes have no propagator.** `$06FC` is safe because `ReadJoypads`
    rewrites it before every reader *and* nothing copies it into a kept byte. `$000B/$000C` are safe

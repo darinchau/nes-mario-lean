@@ -111,7 +111,7 @@ The 20 PPU pixel-pipeline fields used to be forgotten here; they are now carried
 (they are read by `Ppu.tick`, and `zeroHit`/`overflow` are architectural), so the `withPipe`
 lemmas of the S8 branch are superseded: the sharp stage-1 statement is `step_clean_abs` /
 `next_eq_abs_step` in `NesMario/Proofs/Stage1.lean`, whose residual hypothesis is exactly
-`CongF (step pad)` — "`step` does not read `cyc` or `fault`". See `notes/61-l5-stage1-close.md`. -/
+`CongF (step pad)` — "`step` does not read `cyc` or `fault`". See `notes/82-l5-stage1-close.md`. -/
 
 /-! ## Stage 0: the abstract step is the abstraction of the concrete step -/
 

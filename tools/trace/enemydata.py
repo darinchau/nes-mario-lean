@@ -11,7 +11,7 @@ This is a hand translation of `ProcessEnemyData $c144` .. `Inc2B $c25e` in
              in that case the byte IS an object (id = b1 & $3f) on the incremented page.
              Width 3 is measured, not assumed: `$c19f`/`$c1a2` do two `inc EnemyDataOffset`
              and `ProcLoopCommand` one more, and the emulator's `EnemyDataOffset` rests on
-             ODD offsets from `$a105` (5, 7, 9, 11 for the four spawns of notes/57b §4).
+             ODD offsets from `$a105` (5, 7, 9, 11 for the four spawns of notes/74 §4).
 
 Everything else is a 2-byte object: x = b0 & $f0, y = (b0 & $0f) << 4, id = b1 & $3f,
 bit6 of b1 = "secondary hard mode only".

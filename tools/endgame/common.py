@@ -135,7 +135,7 @@ _DIR_OFF = [N.RAM_OFF + a for a in DIRS]
 # frame counter, PPU scroll/tile cache, status timers) but not the game loop.
 # Measured as the union, over all 32 window states, of the savestate offsets that
 # differ between 1 and 8 frames of held pause (`.cache/endgame/drift3.py`,
-# notes/59): **37 bytes** of a 13 574-byte state, 18 of them in RAM
+# notes/60): **37 bytes** of a 13 574-byte state, 18 of them in RAM
 # ($0000, $00F1, $00FA, $01F7-$01F8, $06FC, $074A, $0777, $07A7-$07AD, $07B2,
 # $07BB, $07C6) and 19 emulator-internal (PPU/APU/CPU).  Per state at most 35 of
 # the 37 differ, so the drift set is stable across the room.
@@ -231,7 +231,7 @@ def masked_key(st):
     *before* it is conditionally rewritten at `$8E8E`, i.e. it holds the previous
     frame's Start/Select buttons for edge detection.  Only bits 4-5 can be seen,
     so the key keeps exactly those two bits and drops the (unobservable) dpad/A/B
-    bits of the old pad.  Zeroing `$074A` entirely (the pre-notes/56 mask)
+    bits of the old pad.  Zeroing `$074A` entirely (the pre-notes/57 mask)
     merges states that pause differently.
     """
     return _cached('pad2', st, lambda b: _mask(b))
@@ -253,7 +253,7 @@ def masked_key_pause(st):
 
     A paused frame runs the NMI but not the game loop, so it produces the parent
     state plus drift in `DRIFT` only (measured: 18 bytes, none of the PROBE
-    registers; `notes/59`).  Dropping those bytes makes the frozen copy of a state
+    registers; `notes/60`).  Dropping those bytes makes the frozen copy of a state
     dedupe with the state itself, which removes the 192 Start/Select pads from the
     *frontier* without shrinking the alphabet -- i.e. it is the 256-pad version of
     the `--alphabet 64` screen.  Not proved: the argument needs that no later
@@ -263,7 +263,7 @@ def masked_key_pause(st):
 
 
 def masked_key_legacy(st):
-    """Pre-notes/56 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
+    """Pre-notes/57 mask (zeroes `$074A/$074B` too): **unsound**; A/B only."""
     return _cached('legacy', st, lambda b: _mask(b, edge_keep=0))
 
 

@@ -1,10 +1,10 @@
 # L3 — 4-2, turning the budget into a proof: scope, existing model, and the crux
 
-Follows `notes/55-l3-4-2-frame-budget.md` (measured budget + searches) and `notes/54-handoff.md`.
+Follows `notes/71-l3-4-2-frame-budget.md` (measured budget + searches) and `notes/54-handoff.md`.
 This note answers three questions raised while picking the proof target: **are 4-2's transitions
 frame-rule bound**, **what does the existing Lean physics model already cover**, and **what must be
 proved, in what order, for "no 4-2 route beats X frames"**. It also retracts the geometry in
-`notes/55` §"Mechanics of the 58-frame stall" (§5 below explains why). Everything here is
+`notes/71` §"Mechanics of the 58-frame stall" (§5 below explains why). Everything here is
 reproducible from the committed tools.
 
 ## 1. Do 4-2's transitions quantize frames? **No.**
@@ -125,7 +125,7 @@ would flip the sign of the whole 4-2 question.
 
 ## 5. Correction: the obstruction is a tile collision after all — but the *band* is the point
 
-An earlier draft of this section said the stall's geometry was "not ROM-supported and withdrawn". **That draft was wrong**; `notes/57-obstruction.md` has the evidence. Three facts settle it:
+An earlier draft of this section said the stall's geometry was "not ROM-supported and withdrawn". **That draft was wrong**; `notes/73-obstruction.md` has the evidence. Three facts settle it:
 
 * `PlatformCollisionFlag` (`$03a2..$03a7`) is **zero on every frame of 6740..6900**, so `MovePlayerHorizontally`
   never takes the platform branch; `ImpedePlayerMove $df4b` is reached from the **tile** path
@@ -144,7 +144,7 @@ What follows for the proof:
 * The 525-frame bound is untouched (a tile `ImpedePlayerMove` frame advances `+1 px = 256 subpx ≤ 640`,
   and no sprite carry occurs because no platform collision is ever detected in the section).
 * The obstruction is a **vertical entry condition**, not a horizontal wall: a trajectory must occupy
-  `Y_Pos ∈ [96,143]` while crossing `x ∈ [512,735]`. Pricing it needs `clear_needs` from `notes/59`
+  `Y_Pos ∈ [96,143]` while crossing `x ∈ [512,735]`. Pricing it needs `clear_needs` from `notes/76`
   (jump envelope), which is exactly why the vertical model is on the critical path.
 * The `tools/route/rommap.py` claim that the area-`0x41` stream has "nothing solid at `x 480..511`" is a
   **decoder bug**, not terrain evidence; the area-object decode must be redone with the correct

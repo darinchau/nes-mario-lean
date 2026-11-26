@@ -1,4 +1,4 @@
-# 62 — The PPU dot body is junk-free (stage 1's PPU residue closed)
+# 83 — The PPU dot body is junk-free (stage 1's PPU residue closed)
 
 Status: **PPU residue of stage 1 closed.** `NesMario/Proofs/StepCongPpu.lean` proves all eight
 fields of `PpuDotBodyJunkFree` (`NesMario/Proofs/StepCong.lean:296`), with
