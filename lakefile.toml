@@ -54,3 +54,7 @@ root = "tools.AllGate"
 [[lean_exe]]
 name = "endgametool"
 root = "tools.Endgame"
+
+[[lean_exe]]
+name = "scenerygate"
+root = "tools.Scenery"
