@@ -24,6 +24,12 @@ that `PlayerBGCollision` reports a $6c metatile under the right foot.  This tool
 that predicate empirically as a function of (x24, y, Player_State, facing) by freezing
 the speed to zero at the frame before the TAS's entry and stepping one frame.
 
+    NOT AUTHORITATIVE for the threshold: `set_x24` teleports the player and leaves the other
+    hitbox halves / cached collision state stale, so different poke modes give different
+    "first trigger" values (274944 / 275184 / none).  The ROM-derived threshold is
+    `x24 >= 275200` (`BlockBuffer_X_Adder[$e3b0]` index 5/6 = 13, slot = ($86+13)>>4);
+    see notes/92 §1, §6 and `tools/vram/room4_scan.py` (cell predicate, kill-poke, buffer dump).
+
     PYTHONUTF8=1 python tools/vram/room4_exit.py --scan-x
     PYTHONUTF8=1 python tools/vram/room4_exit.py --scan-y --at 275152
     PYTHONUTF8=1 python tools/vram/room4_exit.py --check
