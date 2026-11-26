@@ -152,7 +152,7 @@ of the proven optimum on every leg we can bound, and what is left is diffuse per
 |---|---|---|---|
 | whole route (L7) | 13,322 | 17,671 | 4,349 |
 | final room (L1) | 279 | 279 | **0** |
-| 8-4 room 4 (L2) | 695 | 696 | **1** |
+| 8-4 room 4 (L2) | 696 | 696 | **0** (notes/85) |
 | 4-2 (L3) | 1,584 | 1,681 | 97 (structural part ≤ 56) |
 
 Nothing in the four rounds found a faster input sequence: 44,033 + 7,680 + 12,915 probes and
