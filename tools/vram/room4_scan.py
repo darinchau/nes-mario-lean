@@ -6,6 +6,8 @@ The sideways-pipe entry in 8-4 room 4 is not a position compare.  On a landing f
 cell up:
 
     BlockBufferColumnPos ($06a0) = (page & 1) << 4 | (($86 + 13) >> 4)
+    ($eb = BlockBufferAdderData[2] = 14 for a big player; passes y = 17,18 / 19,20 ->
+     X_Adder 2,2 / 13,13; the 13 px right half sets the earliest trigger)
     GetBlockBufferAddr ($9be1)   : high nibble selects Block_Buffer_1 ($0500) or
                                    Block_Buffer_2 ($05d0); low nibble is added to the
                                    base low byte, so the slot is `($86 + 13) & 15`
