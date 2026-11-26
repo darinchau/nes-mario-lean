@@ -10,8 +10,9 @@
 2. **Metatile buffer** -- `MetatileBuffer` ($06a1), the area parser's 208-byte output for the
    current screen, from the ROM's room data (`AreaData`).  `Block_Buffer_1` is a *copy* of it
    (`WriteBlockBuffer` / `AreaParserTaskHandler`), so the two must agree cell for cell; that is
-   the equivalence `buffer_eq_metatile` below, checked here at run time and stated in
-   `NesMario/Endgame/Terrain.lean`.
+   the equivalence `buffer_eq_metatile` below, checked here at run time.  (An earlier version of
+   this docstring said it was "stated in `NesMario/Endgame/Terrain.lean`" -- no such file exists;
+   the Lean side of this layer is not written.  See notes/87.)
 
 Floor convention: standing on the solid tile of row `r` means `y = 32 + 16 * r` (the foot cell
 sits at `y + 13`, which lands in row `r`, and `LandPlyr` masks `y` to `y & $f0 = 32 + 16r`).
