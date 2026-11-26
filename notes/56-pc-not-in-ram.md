@@ -1,4 +1,4 @@
-# S9 — "pc not in RAM" as the weaker no-ACE obligation (lead L6, part 2)
+# 56 — "pc not in RAM" as the weaker no-ACE obligation (lead L6, part 2)
 
 *Follow-up to `notes/55-no-ace-scoping.md`, which scoped L6 into "two run hypotheses" (W: pc never
 enters RAM; S: pc is always an instruction start). The reader's point, and the starting point of this

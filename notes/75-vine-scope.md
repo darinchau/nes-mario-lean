@@ -1,4 +1,4 @@
-# 58 — 4-2 vine scope (claim B of the 4-2 lower bound)
+# 75 — 4-2 vine scope (claim B of the 4-2 lower bound)
 
 Claim A = "no vine climb is used in the leg" (`GES ≠ 1`); claim B = "a vine climb is allowed".
 This note answers claim B from the ROM data plus emulator measurement (cynes).

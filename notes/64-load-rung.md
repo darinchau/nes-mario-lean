@@ -1,4 +1,4 @@
-# 60 — The level-load rung (B2)
+# 64 — The level-load rung (B2)
 
 Status: **written**, `lake build boundstool` 53 jobs OK, axioms clean (no `sorryAx`).
 New file: `NesMario/Bounds/Load.lean`. New tool command: `boundstool load`.
@@ -7,12 +7,12 @@ New file: `NesMario/Bounds/Load.lean`. New tool command: `boundstool load`.
 
 Every level entry (`OperMode ≠ 0`, `AltEntranceControl = 0`) spends **at least 151 frames** in the
 `OperMode_Task` ladder. The route enters seven levels (1-1, 4-1, 4-2, 8-1, 8-2, 8-3, 8-4; 1-2 is
-entered through the pipe that `notes/57` covers), so the rung is **7 · 151 = 1,057 frames**:
+entered through the pipe that `notes/61` covers), so the rung is **7 · 151 = 1,057 frames**:
 
 | part | frames |
 |---|---|
 | travel theorem (`routeLowerBoundRamp84`) | 11,735 |
-| end-of-level (`EndLevel.endLevelBound`, notes/58) | 530 |
+| end-of-level (`EndLevel.endLevelBound`, notes/62) | 530 |
 | seven level loads (`Load.loadFramesTotal`) | 1,057 |
 | **headline** (`headline_with_loads`) | **13,322** |
 | TAS | 17,671 |
@@ -135,7 +135,7 @@ Note these loads are *not* part of the travel legs: the legs start at the spawn 
 
 ## 6. Next steps, ranked
 
-> **Update (`notes/61`):** the three cheap end-of-level candidates listed here were investigated and
+> **Update (`notes/65`):** the three cheap end-of-level candidates listed here were investigated and
 > came back negative — the title/`Start` wait is not forced (`DemoTimer` is never decremented), the
 > castle walk is 1 frame on 8-2 (flagpole→castle is only 64 px in the level data), and `ges 4`
 > occurs once in the whole run. What remains unconditional is already in the bound.

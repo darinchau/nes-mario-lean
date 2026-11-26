@@ -1,4 +1,4 @@
-"""Differential validation of a BFS merge key, with a negative control (notes/56).
+"""Differential validation of a BFS merge key, with a negative control (notes/57).
 
 Why
 ---
@@ -103,7 +103,7 @@ def _mk_key(plan):
 # The fuzz perturbs exactly the complement, so a plan is by construction what the
 # corresponding key ignores -- there is no way to write the two out of sync.
 PLANS = {
-    # legacy (pre-notes/56): every pad-echo byte zeroed -- unsound
+    # legacy (pre-notes/57): every pad-echo byte zeroed -- unsound
     'legacy': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0), (BITMASK2, 0)],
     # the fixed mask: echoes dead, $074A/$074B only via bits 4-5
     'keep32': [(SAVED1, 0), (SAVED2, 0), (BITMASK1, 0x30), (BITMASK2, 0x30)],

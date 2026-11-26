@@ -1,12 +1,12 @@
 /-
 # `NesMario/Endgame/Prune.lean` — dominated moves and the pad-cover lemma
 
-This file formalises the *combinatorial* part of the game-time search in `notes/59`: why a
+This file formalises the *combinatorial* part of the game-time search in `notes/60`: why a
 bounded search may replace its 256-pad alphabet by a much smaller cover, and why a move that
 only burns frames can be dropped from a "shortest path" claim.
 
 Nothing here mentions the ROM.  The two ROM facts the endgame search relies on are hypotheses
-of the theorems below, measured (not proved) in `notes/59` §3-§4:
+of the theorems below, measured (not proved) in `notes/60` §3-§4:
 
 * **dilation** (§3): a Start press stops the game for 44 frames and the resume press runs one
   gameplay frame, so the paused child of a state has the same `≤ n`-step futures as the *idle*

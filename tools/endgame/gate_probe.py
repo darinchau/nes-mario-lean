@@ -1,4 +1,4 @@
-"""Gate probes for notes/59 section 7: can the 8-4 final room's axe be touched before
+"""Gate probes for notes/66 section 7: can the 8-4 final room's axe be touched before
 the TAS's 279th played frame?
 
 Two probes, both starting from the TAS's room entry:

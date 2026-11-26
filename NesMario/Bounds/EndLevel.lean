@@ -22,12 +22,12 @@ which is at least `106` frames and at most `126` — the same `d .. d+20` window
 `Bounds.Timer.outPh`, with `d = 106`.
 
 This rung counts the *provable* part of the end-of-level sequence only. The other two phases of
-`notes/58` are deliberately left out:
+`notes/62` are deliberately left out:
 
 * task 2 (`AwardGameTimerPoints` `$d312`) pays the remaining game timer out at one unit per frame.
   It is a refund of the time the player saved during the level, not an independent cost, so
   counting it here would double-count frames already bounded by the travel legs (rung A2 in
-  `notes/58` handles it as a coupling instead);
+  `notes/62` handles it as a coupling instead);
 * task 3 (`RaiseFlagSetoffFworks` `$d34e`) raises the flag from its post-slide `y` to `$72` at one
   pixel per frame. Measured 32 frames on all five flagpoles, but the ROM path that leaves the flag
   object at `y = $91` has not been identified yet, so it is not claimed;

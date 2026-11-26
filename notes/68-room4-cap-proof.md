@@ -1,4 +1,4 @@
-# 56 — 8-4 room 4: the 24 px/frame cap, proved, and the certified floor of 690
+# 68 — 8-4 room 4: the 24 px/frame cap, proved, and the certified floor of 690
 
 Room 4 of 8-4 (`16718`-`17415` in the TAS, water area: `AreaType $074E = 0`) is the one room in
 the run where a frame saved at the end would already be a frame saved overall — the room ends at a
@@ -142,5 +142,5 @@ Steps 2-4 are the same shape as the final-room model; nothing in §3/§4 blocks 
 * certified lower bound: **690 frames** from the TAS entry state;
 * stroke window: 16741-16745 all give the TAS's 17415 — no gain, no loss (measured, §5);
 * room-4 optimality at 696: **open**, gap 6 frames, gap is vertical/geometry (measured, §5);
-* L2's original "at most 5 frames" question: the cap-24 correction stands (notes/55), and the frame
+* L2's original "at most 5 frames" question: the cap-24 correction stands (notes/67), and the frame
   saved inside the room does reach the axe 1:1 (prop84 §3).

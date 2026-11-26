@@ -6,7 +6,7 @@ frames**, and the resume press then runs exactly one gameplay frame. So a Start 
 why the 192 Start/Select pad bytes can be dropped from the search *by proof* (§3), not by
 sampling. Up and Select are inert for a different reason: they only touch `$01F8`, a stack
 slot the ROM never addresses (§4). With those drops the ladder runs at 1/4 the per-frame cost
-and 1/13 the frontier, which took Claim(M) from 7 frames (notes/58, 12 354 s) to 11 frames
+and 1/13 the frontier, which took Claim(M) from 7 frames (notes/59, 12 354 s) to 11 frames
 (2 110 s) in the same room on the same machine.
 
 Notes/58 established that the sound key (`dir`) makes 7 frames affordable, and measured the
@@ -14,7 +14,7 @@ cost of an extra frame as `256·|R_{m-2}|`. This note removes a different factor
 product: most of the 256 pads are *pause* variants that add frozen copies of states, not new
 game positions. Dropping them is a 13x cut in the frontier and a ~50x cut in wall clock, which
 is how 8 and 9 frames fit into a night. It is a **screen, not a certificate** — the
-assumptions are stated in §3 and the sound horizon stays at notes/58's 7 frames until they
+assumptions are stated in §3 and the sound horizon stays at notes/59's 7 frames until they
 are discharged.
 
 ## 1 The 192 pads that do not play the game
@@ -23,7 +23,7 @@ Of the 256 pad bytes, 192 carry `$10` (Start) or `$20` (Select). Start toggles
 `GamePauseStatus` through the edge latch in `ReadJoypads`; Select does nothing in 8-4. A
 paused frame runs the NMI (sound engine, PPU, counters) but not the game loop, so it produces
 a state that is the previous game state plus NMI drift. The 256-pad BFS keeps `$074A & $30`
-in its key (notes/56), so those frozen copies survive dedupe and each one is expanded 256 ways
+in its key (notes/57), so those frozen copies survive dedupe and each one is expanded 256 ways
 next level: the frontier is inflated by pause phase at every depth.
 
 `bfs2 --alphabet 64` plays only pads with bits 4-5 clear (`tools/endgame/bfs2.py`, `PADS`)
@@ -52,7 +52,7 @@ itself used 64 pads. `M=10` and `M=11` were measured with the corrected counter.
 
 All rungs report `0 goal, x24max=1229456`, i.e. no terminal state has
 `OperMode == 2 && WorldNumber == 7`. Frontier growth is 2.0-2.4x per frame, the same shape as
-notes/58, but the constant is ~13x smaller than the 256-pad run at the same depth
+notes/59, but the constant is ~13x smaller than the 256-pad run at the same depth
 (`|R_5|` 7 872 vs 149 888 at `M=6`; `|R_6|` 31 200 vs 338 080 at `M=7`), and the per-frame cost
 `64·|R_{m-1}|` is 4x cheaper than `256·|R_{m-1}|` on top of that.
 
@@ -124,7 +124,7 @@ It proves, exactly:
 
 > no sequence of <= M pads **without Start/Select** reaches the goal from `state_at(A - M)`.
 
-It is a strict subset of the notes/58 search, so by itself it cannot extend the sound claim.
+It is a strict subset of the notes/59 search, so by itself it cannot extend the sound claim.
 The tempting argument — "pause only delays the game, so deleting pause frames cannot lose a
 goal" — is **not** free, and a first attempt to test it fails loudly:
 
@@ -172,7 +172,7 @@ are the measured facts of §3-§4; `keycheck`/`pausecheck`/`inert.py` are their 
 
 §3 measured that a Start press stops the game loop for 43 frames, and §2 *deletes* those frames.
 The deletion is not obvious -- "pause is harmless" is false at the byte level (§3: 43 bytes of
-residue move, and notes/56 showed the pause flag itself is live) -- so it is now a Lean theorem
+residue move, and notes/57 showed the pause flag itself is live) -- so it is now a Lean theorem
 with two measured hypotheses instead of an argument from plausibility.
 
 The model is a deterministic dynamics `f : α -> Pad -> α` with a gameplay projection
@@ -226,7 +226,7 @@ same collapse from the key side instead (both in `tools/endgame/`, both off by d
 - What this does **not** show: those 37 bytes are not inert. Several of them (`$0000`, `$01F7`,
   `$01F8`, `$0777`) are also pad-sensitive in the same frames, so the pause key merges states
   that differ for reasons other than pausing. It is a candidate for `keycheck`, not a sound
-  key, and the ladder above still uses `dir` (notes/58).
+  key, and the ladder above still uses `dir` (notes/59).
 
 
 1. Key experiment: add `$0002-$0003`, `$0013-$0014`, `$002E`, `$00A0-$00A7`, `$00B8-$00BC`
@@ -235,7 +235,7 @@ same collapse from the key side instead (both in `tools/endgame/`, both off by d
    game loop, the pause-free ladder becomes the sound search and 10-12 frames are a night's
    work at the measured 2x-per-frame cost.
 2. The 1 075 missing `pad2` terminal parts from `M=6` are still the only assumption-free
-   certificate beyond 5 frames; the 256-pad `dir` 7-frame result (notes/58) is the sound
+   certificate beyond 5 frames; the 256-pad `dir` 7-frame result (notes/59) is the sound
    horizon until they are rerun.
 3. A positive hit anywhere should be replayed at 256 pads before it is believed: the
    pause-free path to it may be a subset path, but a goal state found by any sequence is a

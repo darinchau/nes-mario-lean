@@ -346,7 +346,7 @@ def eightFourCmd : IO UInt32 := do
   return 0
 
 open NesMario.Bounds in
-/-- `handoff`: print the area-reload rung of the pipe hand-off (`notes/55`, `Handoff.lean`). -/
+/-- `handoff`: print the area-reload rung of the pipe hand-off (`notes/61`, `Handoff.lean`). -/
 def handoffCmd : IO UInt32 := do
   IO.println "== pipe hand-off rung (B1) =="
   IO.println s!"  ChangeAreaTimer vertical    {changeAreaTimerVertical}   (`HandlePipeEntry` `$defa`)"
@@ -382,7 +382,7 @@ def headlineCmd : IO UInt32 := do
   return 0
 
 open NesMario.Bounds in
-/-- `load`: print rung B2, the level-load reload (`notes/60`, `Load.lean`). -/
+/-- `load`: print rung B2, the level-load reload (`notes/64`, `Load.lean`). -/
 def loadCmd : IO UInt32 := do
   IO.println "== level-load reload (B2) =="
   IO.println s!"  ScreenTimer armed with    {loadTicks}   (`$88a5` `lda #$07`, one tick per firing frame)"
@@ -396,7 +396,7 @@ def loadCmd : IO UInt32 := do
   return 0
 
 open NesMario.Bounds in
-/-- `endlevel`: print rung A1, the `DelayToAreaEnd` constants (`notes/58`, `EndLevel.lean`). -/
+/-- `endlevel`: print rung A1, the `DelayToAreaEnd` constants (`notes/62`, `EndLevel.lean`). -/
 def endLevelCmd : IO UInt32 := do
   IO.println "== end-of-level constants (A1) =="
   IO.println s!"  DelayToAreaEnd ticks       {delayTicks}   (`$d399`, one tick per firing frame)"

@@ -7,7 +7,7 @@ Goal predicate (unchanged from `bfs.py`, notes/46/47): the RTA end state is
 Claim(M): from `state_at(A - M)` no input sequence of length ``<= M-1`` reaches a goal
 state; `A = 17867`.  The movie is the witness that length ``M`` suffices.
 
-Dedupe keys (see `notes/53-pad-sufficiency-and-bfs.md`; `tools/endgame/padcheck.py`
+Dedupe keys (see `notes/57-sound-pad-echo-key.md` (the M=4 key) and `notes/59-region-local-key-audit.md`; `tools/endgame/padcheck.py`
 is the static dataflow check behind them)
 ---------------------------------------------------------------------------
 ``full``  blake2b of the whole 13574-byte savestate -- no assumption at all.
@@ -76,7 +76,7 @@ from search.nes import Emu, RAM_OFF   # noqa: E402
 
 A = 17867                            # first state with OperMode == 2
 ALPHABET = bytes(range(256))         # every pad byte; U+D and L+R are legal (notes/46)
-DROP_FROZEN = False                   # skip successors that only paused (notes/59)
+DROP_FROZEN = False                   # skip successors that only paused (notes/60)
 LO, HI = A - 32, A
 OUT_BASE = os.path.join(C.CACHE, 'endgame', 'bfs2')
 OUT = OUT_BASE                       # set by `run` to a (key, prune)-specific directory
@@ -123,8 +123,8 @@ def key_pad2(st):
 def key_hist(st):
     """EXPERIMENTAL: also drop ``$000A-$000C`` (recomputed from the fresh pad).
 
-    Sound on the 4-frame `keycheck` fuzz, not proved; see notes/56 §5.7.  The
-    *full-run* fuzz (notes/58) shows ``$000A`` is live outside the final room, so
+    Sound on the 4-frame `keycheck` fuzz, not proved; see notes/57 §5.7.  The
+    *full-run* fuzz (notes/59) shows ``$000A`` is live outside the final room, so
     this key is endgame-local only.
     """
     return C.masked_key_hist(st)
@@ -145,7 +145,7 @@ def key_pause(st):
 
     Collapses the 192 Start/Select pads into their parent state instead of
     dropping them (compare `--alphabet 64`), so Claim(M) still quantifies over
-    every pad.  See `common.masked_key_pause` and notes/59.
+    every pad.  See `common.masked_key_pause` and notes/60.
     """
     return C.masked_key_pause(st)
 

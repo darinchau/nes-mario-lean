@@ -3,7 +3,7 @@
 
 Reduction (this is why the search is only 30 frames deep):
 
-  * dx24 <= 384 per frame, proved (notes/56 §3): |Player_X_Speed| <= 24 in this room.
+  * dx24 <= 384 per frame, proved (notes/68 §3): |Player_X_Speed| <= 24 in this room.
   * the TAS runs at exactly s = 24 from frame 16748 all the way to the pipe collision 17415
     (measured: 666 consecutive frames at 24).
   * therefore, after 16748 no state can gain on the TAS: both are capped at 384 units/frame, so

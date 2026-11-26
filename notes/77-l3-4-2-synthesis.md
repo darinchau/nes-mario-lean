@@ -1,7 +1,7 @@
-# 60 — 4-2: what the four worker results say together
+# 77 — 4-2: what the four worker results say together
 
-Worker branches: `NesMario/Bounds/Jump.lean` + `tools/lemtest/` (vertical physics), `notes/57b-sprite-2e.md`
-(sprite `$2e`), `notes/57-obstruction.md` (the obstruction), `notes/58-vine-scope.md` (vine present vs
+Worker branches: `NesMario/Bounds/Jump.lean` + `tools/lemtest/` (vertical physics), `notes/74-sprite-2e.md`
+(sprite `$2e`), `notes/73-obstruction.md` (the obstruction), `notes/75-vine-scope.md` (vine present vs
 absent). This note is the combination, and it changes what the negative evidence is allowed to say.
 
 ## 1. The four verdicts
@@ -9,9 +9,9 @@ absent). This note is the combination, and it changes what the negative evidence
 | worker | question | verdict | artifact |
 | --- | --- | --- | --- |
 | jump | vertical physics | **proved**, axioms `[propext, Quot.sound]`, 0 `sorry`: `Y_Speed ∈ [-5,4]` px/frame; vertical move **≤ 6 px/frame** (`ymove_per_frame_le`, 1535 subpx); apex of a jump **≤ 82.5 px** (`jump_apex_le` 21120 subpx, 87.5 px with an impulse-frame warm-up); ceiling hit sets `Y_Speed := 1`, i.e. you fall on the bump frame (`ceilingHit_falls`); **airborne horizontal advance ≤ 640 subpx/frame** (`jump_advance_le`) | `NesMario/Bounds/Jump.lean` |
-| sprite2e | what is sprite `$2e`? | `PowerUpObject` in slot 5 (the mushroom from the bumped brick at f = 6779): a pickup, never solid, never carrying; `PlatformCollisionFlag` is `$00` for all of 6740..6920; the area's 7 lift objects (`$26`×2, `$27`×5) first spawn at f = 6932, ≥ 180 px ahead | `notes/57b-sprite-2e.md` |
-| obstruction | what stops Mario? | a **tile** collision: brick/pipe column at `x 480..511` with solid `y 32..95` and `y 144..207`, leaving a **48-px one-lane tunnel at `y 96..143`**; strict stall 15 frames (6786..6803), the rest is the climb and the traverse | `notes/57-obstruction.md` |
-| vine | does 4-2 have a vine, and is it cheaper? | **exactly one** vine brick (`ptr 0x41`, ROM `0xad08` = `03 85`, page 4 col 0 row 3 → `x = 1024`, `y = 80`); the `Vine_AutoClimb` exit re-enters the warp room through `AreaPointer $2f` as an **alt-2 entrance**, and `VineEntr $b0ac` needs `VineHeight == $60` *in that room*: **316 frames**, vs the pipe's **25**. Dominated by ≥ 267 | `notes/58-vine-scope.md` |
+| sprite2e | what is sprite `$2e`? | `PowerUpObject` in slot 5 (the mushroom from the bumped brick at f = 6779): a pickup, never solid, never carrying; `PlatformCollisionFlag` is `$00` for all of 6740..6920; the area's 7 lift objects (`$26`×2, `$27`×5) first spawn at f = 6932, ≥ 180 px ahead | `notes/74-sprite-2e.md` |
+| obstruction | what stops Mario? | a **tile** collision: brick/pipe column at `x 480..511` with solid `y 32..95` and `y 144..207`, leaving a **48-px one-lane tunnel at `y 96..143`**; strict stall 15 frames (6786..6803), the rest is the climb and the traverse | `notes/73-obstruction.md` |
+| vine | does 4-2 have a vine, and is it cheaper? | **exactly one** vine brick (`ptr 0x41`, ROM `0xad08` = `03 85`, page 4 col 0 row 3 → `x = 1024`, `y = 80`); the `Vine_AutoClimb` exit re-enters the warp room through `AreaPointer $2f` as an **alt-2 entrance**, and `VineEntr $b0ac` needs `VineHeight == $60` *in that room*: **316 frames**, vs the pipe's **25**. Dominated by ≥ 267 | `notes/75-vine-scope.md` |
 
 ## 2. What combines cleanly
 
@@ -44,7 +44,7 @@ column. Every component of that sentence is now either proved (`Jump.lean`) or m
 the *coupling* — "you cannot be at `v = 40` in the lane before frame k because the rise costs k frames
 and the lane is only 48 px tall" — needs block collision and depenetration in the step function, which no
 branch has yet (`PlayerBGCollision $dc64`, `BlockBufferColli_Head/Feet`, `ImpedePlayerMove $df4b` are all
-absent; `notes/56` §2 lists them).
+absent; `notes/72` §2 lists them).
 
 Consequence, stated plainly:
 
@@ -52,10 +52,10 @@ Consequence, stated plainly:
   door is worth at most 22 of the 63 underground frames (§6), the rest is spread over the acceleration
   ramp (48 frames of ramp where the bound allows a 20-frame one) and the 26 one-pixel hop frames.
 * **Not certified:** "no 4-2 gain of ≥ 13 frames exists". The 31 118 exhaustive/local probes
-  (`notes/55` § searches) found nothing, but they inherit the TAS's tail, so they establish *no small
+  (`notes/71` § searches) found nothing, but they inherit the TAS's tail, so they establish *no small
   local improvement*, not optimality.
 * **What would close it:** a step function with terrain + collision + depenetration, then an entry-cost
-  lemma at the door. Budget: raise the Lean tree from `Bounds/` to `Step/` (as scoped in `notes/56` §3).
+  lemma at the door. Budget: raise the Lean tree from `Bounds/` to `Step/` (as scoped in `notes/72` §3).
 
 ## 4. Next actions
 
@@ -64,7 +64,7 @@ Consequence, stated plainly:
    page control). Its "nothing solid at `x 480..511`" line is currently wrong and misled one round.
 2. Port `Jump.lean`'s vocabulary into the step function: `PlayerBGCollision $dc64` head/feet cases and
    `ImpedePlayerMove $df4b` (the `+1 px`, `X_Speed := 0`, `SideCollisionTimer := $10` triple is already
-   specified in `notes/57` §5).
+   specified in `notes/73` §5).
 3. Then the door lemma: from any state at `x ≤ 480` with the column ahead, reaching `x ≥ 736` costs at
    least (rise frames) + (traverse frames), and compare against 588 − (frame of first contact).
 
@@ -79,7 +79,7 @@ is a different objective, not a shortcut on this one. (`tools/route/ace_scope.py
 replay `SMB_GameEndGlitch_ACE_TAS.bk2` through cynes; it desyncs against the NES ROM for the
 Second-Quest reason above and was removed rather than shipped broken.)
 
-## 6. Round 2 — the door lemma (`notes/61-l3-door-lean.md`, `NesMario/Bounds/Door.lean`)
+## 6. Round 2 — the door lemma (`notes/78-l3-door-lean.md`, `NesMario/Bounds/Door.lean`)
 
 Proved, axioms `[propext, Quot.sound]`, `lake build` clean:
 

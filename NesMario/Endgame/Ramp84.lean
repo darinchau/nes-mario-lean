@@ -4,7 +4,7 @@
   Units: `Player_X_Speed` (`$57`) is in 1/256 px per frame and `Δx24 = 16 * $57`, so a frame
   carries `$57` units (this file calls them units, `16` units = 1 px).
 
-  Water facts (from the listing, see notes/55/56/58):
+  Water facts (from the listing, see notes/67/56/58):
   * friction `$98` = `F1 = 152` per frame, doubled to `F2 = 304` when
     `PlayerFacingDir != Player_MovingDir` (`GetXPhy` `$b55e`-`$b56f`),
   * a skid with `|$0700| < $0b` zeroes `$57` first (`GetPlayerAnimSpeed` `$b5b3`: `cmp #$0b`),

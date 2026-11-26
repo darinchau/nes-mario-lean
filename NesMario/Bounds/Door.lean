@@ -441,7 +441,7 @@ theorem crawlMeasured_floor : 13 + 20 = 33 := rfl
 
 /-- **`door_min_floor`** — the combined statement: the door costs at least `96` frames, and the TAS
 spends `55`.  A floor above the measurement means the TAS cannot be taking either mode *whole* — see
-`notes/61-l3-door-lean.md` §4 for what that says about the measured `W`. -/
+`notes/78-l3-door-lean.md` §4 for what that says about the measured `W`. -/
 theorem door_min_floor (n : Nat) (hcover : doorMin ≤ n) : 96 ≤ n := by
   have h := doorMin_eq
   omega

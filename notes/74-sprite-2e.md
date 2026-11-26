@@ -1,4 +1,4 @@
-# 57b — 4-2 underground: the sprite at the 58-frame stall is a **power-up** (`Enemy_ID = $2e`), not a platform
+# 74 — 4-2 underground: the sprite at the 58-frame stall is a **power-up** (`Enemy_ID = $2e`), not a platform
 
 Worker #2 brief: `.cache/pix/02-sprite2e.md`. Branch `pi-web-agent-l3-sprite2e`, base `6a9ea0d`.
 Tool added: `tools/trace/sprite_trace.py` (per-frame dump of all six sprite slots + the enemy-stream

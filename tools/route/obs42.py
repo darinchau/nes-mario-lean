@@ -1,4 +1,4 @@
-"""Obstruction evidence for the 4-2 underground stall (notes/57).
+"""Obstruction evidence for the 4-2 underground stall (notes/73).
 
 Prints, in one pass over the movie:
   1. every change of `TerrainControl $0727` in the window, with frame / player x / renderer page+col

@@ -1,7 +1,7 @@
-# 4-2 obstruction: what is actually at the 58-frame slow section
+# 73 — 4-2 obstruction: what is actually at the 58-frame slow section
 
 Status: **evidence-backed**; the "forced or avoidable" verdict is still open and is the vertical-model
-question (`notes/59`, worker `l3-jump`). Tools: `tools/route/obs42.py`, `tools/trace/bufwatch.py`,
+question (`notes/76`, worker `l3-jump`). Tools: `tools/route/obs42.py`, `tools/trace/bufwatch.py`,
 `tools/trace/stall42.py` (all replay the TAS movie and dump the RAM/ROM state around the section).
 
 ## 1. It is a tile collision, not a sprite
@@ -11,7 +11,7 @@ calling `PlatformCollision`) is **zero for every frame in 6740..6900**. `ImpedeP
 routine that zeroes `X_Speed`, reloads `SideCollisionTimer $0785 := $10` and adds `$01` to
 `Player_X_Position $0086` — therefore runs from its **tile** entry point, `ProcLoopCommand $dd28` →
 `jmp $dd41` (which also sets `Player_MovingDir $0045 := 0`). A sprite does exist nearby
-(`Enemy_ID = $2e`, absolute `x = 448`, `y = 134`, ID decoded in `notes/57b-sprite-2e.md`) but it is not what
+(`Enemy_ID = $2e`, absolute `x = 448`, `y = 134`, ID decoded in `notes/74-sprite-2e.md`) but it is not what
 stops Mario.
 
 The strict stall (all three symptoms at once: `$0785 = $10`, `X_Speed = 0`, `x` creeping `+1 px/frame`) is
@@ -44,7 +44,7 @@ Consequences to carry into the proof:
   (page 2 col 0) and cannot pass at floor height; he must be inside `y 96..143` while crossing
   `x 512..735`.
 * That is a *vertical* condition, so the cost of this obstruction is decided by the jump model, not by the
-  horizontal cap. That is precisely the lemma `notes/59` must supply (`clear_needs`: to occupy
+  horizontal cap. That is precisely the lemma `notes/76` must supply (`clear_needs`: to occupy
   `Y_Pos ∈ [96,143]` across `x ∈ [512,735]`, a trajectory must leave the ground with enough speed and at a
   small enough x).
 
@@ -54,9 +54,9 @@ Consequences to carry into the proof:
 *renderer* row (`BackgroundScenery`-style), not the object kind, so collision (`BlockBufferCollision`,
 which reads the buffer bytes above) is unaffected. Do not treat it as a geometry change.
 
-## 4. Correction to `notes/55`: the buffer was right, the page mapping was wrong
+## 4. Correction to `notes/71`: the buffer was right, the page mapping was wrong
 
-`notes/55` now carries a banner saying the buffer reading was a "prefetch artifact" and that the ROM stream
+`notes/71` now carries a banner saying the buffer reading was a "prefetch artifact" and that the ROM stream
 shows nothing at `x 480..511`. That banner is **wrong on both counts** and is superseded by this note:
 
 * The block buffer is not a prefetch window — it is the buffer `BlockBufferCollision` reads. What varies is
@@ -64,17 +64,17 @@ shows nothing at `x 480..511`. That banner is **wrong on both counts** and is su
   `x = 468..524` (page 1). Buffer column `c` of page `p` is absolute `x = 256*p + 16*c`.
 * `tools/route/rommap.py` finding "no solid object at `x 480..511`" is therefore a **decoder** problem, not
   terrain evidence. The ROM object stream for area `0x41` has not been decoded correctly yet (open item;
-  `notes/57b-sprite-2e.md` shows the same decoder family producing checkpoint records and lift IDs for the
+  `notes/74-sprite-2e.md` shows the same decoder family producing checkpoint records and lift IDs for the
   enemy stream, so the area-object decoder deserves the same suspicion).
 
 ## 5. What is still open
 
 1. **Forced or avoidable.** The tile data says "enter the tunnel at `y 96..143`", not "spend 58 frames".
-   Whether the TAS's climb is optimal needs (a) the jump envelope (`notes/59`) and (b) a search that does
-   not inherit the TAS tail (the earlier probes, `notes/55` §search, all inherited it).
+   Whether the TAS's climb is optimal needs (a) the jump envelope (`notes/76`) and (b) a search that does
+   not inherit the TAS tail (the earlier probes, `notes/71` §search, all inherited it).
 2. **ROM object decode of area `0x41`** must be redone with the correct column/page semantics
    (`CurrentColumnPos` increments per object, `TerrainControl` selects a renderer, `$0e`/`$0f` rows are
    control records) before any "no solid object at x" claim is usable.
-3. The 45-frame estimate for "removing the stall" (`notes/55`) is an *upper* bound on the recoverable time:
+3. The 45-frame estimate for "removing the stall" (`notes/71`) is an *upper* bound on the recoverable time:
    the minimum cost of crossing this obstruction is at least the time to get into the band plus the traverse,
    and the traverse alone is `14 tiles / 40 px-per-frame ≈ 5.6 frames` of pure run at cap speed.

@@ -1,4 +1,4 @@
-# 63 — L3, the 4-2 "door": can a different jump *arc* buy back the 55 wasted frames?
+# 80 — L3, the 4-2 "door": can a different jump *arc* buy back the 55 wasted frames?
 
 Status: **negative for the objective, positive for the metric.** `tools/route/arc42.py`, 12,915 runs over four
 pad families: **0 commits** (the objective stays 7723, i.e. no arc reaches 8-1 earlier than the TAS), but the

@@ -1,4 +1,4 @@
-# 57 — The area-reload rung (B1): pipe hand-offs are 170/174 frames, proven
+# 61 — The area-reload rung (B1): pipe hand-offs are 170/174 frames, proven
 
 Worktree L7. Rung **B** of `notes/54-handoff.md` §L7, first increment. Takes the 8-4 pipe hand-off
 out of the "measured rungs" column: the headline bound no longer depends on frame counts read off

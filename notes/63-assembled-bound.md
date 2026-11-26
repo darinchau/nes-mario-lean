@@ -1,6 +1,6 @@
-# 59 — Assembling the lower bound (closes the L7 line)
+# 63 — Assembling the lower bound (closes the L7 line)
 
-> **Update (`notes/60`, rung B2):** the headline is now **13,322** = 11,735 (travel) + 530
+> **Update (`notes/64`, rung B2):** the headline is now **13,322** = 11,735 (travel) + 530
 > (end-of-level) + 1,057 (seven level loads of 151 frames each), leaving a gap of 4,349
 > frames. The 12,265 figure below is the travel + end-level stage; `Load.lean`
 > (`headline_with_loads`, `headline_with_loads_gap`) is the composed statement.
@@ -41,10 +41,10 @@ per-part cost on both sides is discharged from ROM facts rather than from the tr
 
 | hypothesis | what it asserts | where discharged |
 |---|---|---|
-| `hnf` | each prefix leg is reached only after its `frozen` pipe-timer frames | ROM `ChangeAreaTimer` (notes/57) — structural |
+| `hnf` | each prefix leg is reached only after its `frozen` pipe-timer frames | ROM `ChangeAreaTimer` (notes/61) — structural |
 | `hspd0`, `hstep`, `hcap` | speed starts ≤0, rises ≤2/frame, never exceeds `spdCap` | `MovePlayerHorizontally` update (notes/48) |
 | `hadv` | position rises ≤ `16 · speed` per frame | the 24-bit add `16·spd` (notes/48) |
-| `hfrozen` | during the frozen tail the position is non-increasing | `ChgAreaMode` zeroes control (notes/57) |
+| `hfrozen` | during the frozen tail the position is non-increasing | `ChgAreaMode` zeroes control (notes/61) |
 | `hcover` | the position actually reaches `spawn + 256·D` | per-leg destination |
 | `hscap` … `hscap40` | the five 8-4 sections: cap, advance, coverage, speed facts | `MaxRightXSpdData` (28/18/10) + section starts |
 | `h84` | the four hand-offs cost ≥ 684 frames | **discharged** by `handoff_sum_le` ← `Handoff.handoffFrames_ge` (48/52 + 22 + 1 + 1 + 96) |
@@ -78,7 +78,7 @@ No `sorryAx`, no `native_decide`, no custom axioms.
 
 **Closed (the L7 line — "more lower-bound rungs").** Every frame of the decomposed route now has a
 rung derived from the ROM: 12 prefix legs (existing `Route` ramps), five 8-4 sections (existing
-`EightFour`), four hand-off/reload windows (notes/57), end-of-level `DelayToAreaEnd` (notes/58).
+`EightFour`), four hand-off/reload windows (notes/61), end-of-level `DelayToAreaEnd` (notes/62).
 The 11,735/530/12,265 chain no longer depends on any measurement of the HappyLee trace; the trace
 only supplies the TAS side (17,671) and the per-part arrival phases that *verify* the rungs are
 tight-ish (`routeBoundRamp84Proven_eq_measured` was retired in the B1 step; the measured rungs are
@@ -105,8 +105,8 @@ takes 17,671, so 5,406 frames of slack are still unaccounted for by these rungs.
 
 Both rungs added in this session are ROM-derived:
 
-* B1 (`notes/57`): the four pipe hand-off windows are 170/174 frames, not the measured-agnostic 144.
-* A1 (`notes/58`): the end-of-level `DelayToAreaEnd` refund is ≥ 530 frames (six interval ticks on
+* B1 (`notes/61`): the four pipe hand-off windows are 170/174 frames, not the measured-agnostic 144.
+* A1 (`notes/62`): the end-of-level `DelayToAreaEnd` refund is ≥ 530 frames (six interval ticks on
   `IntervalTimerControl`, 106–126 per level), not zero.
 
 The remaining 5,406 frames are *not* claimed to be slack in the route: they are the sum of the
@@ -115,7 +115,7 @@ bounded at all in this chain (the L5 trajectory, and `hK`), and the TAS's own in
 
 ## 5. Next steps (unchanged priority)
 
-1. B2 — level-load reload (138 = 12 + 126) for the 10 non-pipe area entries (`notes/58` §2).
+1. B2 — level-load reload (138 = 12 + 126) for the 10 non-pipe area entries (`notes/62` §2).
 2. L5 — turn the per-frame `hadv`/`hstep` hypotheses into lemmas about `Step` (the largest
    remaining piece of the travel bound).
 3. L1 — acceleration abstraction for the final room (≤7 frames), then the seam at

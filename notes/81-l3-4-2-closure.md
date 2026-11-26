@@ -1,6 +1,6 @@
-# 64 — L3 round closure: 4-2 from frame budget to closed negative evidence
+# 81 — L3 round closure: 4-2 from frame budget to closed negative evidence
 
-This note is the index and the verdict for the whole L3 4-2 round. Detail lives in `notes/55`–`notes/63`;
+This note is the index and the verdict for the whole L3 4-2 round. Detail lives in `notes/71`–`notes/80`;
 this page is what a reader should take away, and what the next round should not redo.
 
 ## 1. The claim under test
@@ -14,7 +14,7 @@ question is therefore exactly: **does 4-2 admit a gain of ≥ 13 frames?**
 
     4-2 ≥ 617 (ROM-forced) + 525 (underground) + 442 (warp room) = 1584        TAS = 1681        slack = 97
 
-Hypotheses H1–H5 and where each is discharged are in `notes/62` §1. Machine-checked pieces
+Hypotheses H1–H5 and where each is discharged are in `notes/79` §1. Machine-checked pieces
 (`NesMario/Bounds/`, 0 `sorry`):
 
 | lemma | statement |
@@ -25,7 +25,7 @@ Hypotheses H1–H5 and where each is discharged are in `notes/62` §1. Machine-c
 | `door_cost_floor` | back to cap speed after a stop: ≥ 20 frames |
 | `crawlMeasured_floor` | the measured 13-px crawl + re-acceleration: ≥ 33 frames |
 | `modeB_seq` | rise 9 + cross above the lane: ≥ 117 frames (so "stay above" is ≥ 59 *worse*) |
-| vine (notes/58) | the vine entrance costs 316 vertical vs the pipe's 25 (≥ 267 worse) |
+| vine (notes/75) | the vine entrance costs 316 vertical vs the pipe's 25 (≥ 267 worse) |
 
 ## 3. Why the claim cannot be certified from the bound
 

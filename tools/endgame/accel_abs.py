@@ -1,7 +1,7 @@
 """L1 -- exact horizontal physics of the 8-4 final room (task L1, notes/54 section 2).
 
 The ROM control flow, transcribed and validated frame-by-frame against the TAS
-(see `notes/55-accel-abstraction.md`):
+(see `notes/66-final-room-accel.md`):
 
   PlayerMovementSubs $b329   CrouchingFlag; jsr PlayerPhysicsSub (-> X_Physics)
                              then JumpEngine -> state sub

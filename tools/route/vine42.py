@@ -16,7 +16,7 @@ Part 1 -- the ROM data.  `bounds_level.decode_area` already implements
   * a **standing vine** is `Enemy_ID $2f` (`VineObjectHandler` $b94b) and is only
     ever created by `Setup_Vine`, never by enemy data.
 
-Part 2 -- the cost model.  See notes/58-vine-scope.md for the derivation; the
+Part 2 -- the cost model.  See notes/75-vine-scope.md for the derivation; the
 constants are from `.cache/smb.asm`:
 
   * `ProcClimb` ($b450): on the vine with UP held, `Climb_Y_SpeedData[1] = $ff`

@@ -18,7 +18,7 @@ Everything is stated as arithmetic on the bytes the ROM reads, in the style of `
 decimal tables, the derived equation in the docstring, proofs by `omega`/`decide`.
 
 `tools/lemtest/` re-runs the same equations as Python against cynes and the ROM; see
-`notes/59-l3-jump-lean.md` for the differential-testing numbers and for the list of what stays
+`notes/76-l3-jump-lean.md` for the differential-testing numbers and for the list of what stays
 unmodelled (block collision, `ImpedePlayerMove` depenetration, sprite carry).
 
 Byte-level vocabulary (`.cache/smb.asm`):
@@ -159,7 +159,7 @@ theorem vyMove_signed (s high high' pos du m c₁ pc pos' du' z : Nat) (adder : 
 /-! ### One-frame bounds
 
 `vyMove` is the only thing that changes the vertical coordinate during a jump: the collision
-routines rewrite the *velocity* (`Y_Speed`, `$0709`), never the position — see `notes/59` §6. -/
+routines rewrite the *velocity* (`Y_Speed`, `$0709`), never the position — see `notes/76` §6. -/
 
 /-- The rise of one frame is bounded by the speed alone, because `Y_MoveForce` only ever *subtracts*
 from the rise: `-vyMove ≤ 256·|speed|`. -/
@@ -209,7 +209,7 @@ accumulator is `≥ $80` (`$c00b` `cmp #$80; bcc ChkUpM`).  So "the speed never 
 one-frame statement: it needs the hypothesis `hfrac` below, which says the accumulator is already
 `≥ $80` whenever the speed sits at the cap.  That hypothesis is not gratuitous — it is what the
 ROM's own reset (`$c015` `MoveForce := 0`, followed by `+d` per frame with `d ≥ 30`) maintains, and
-`tools/lemtest/` checks it on every frame of the TAS (`notes/59` §5). -/
+`tools/lemtest/` checks it on every frame of the TAS (`notes/76` §5). -/
 
 /-- **`ySpeed_le_cap`**: with the accumulator at `≥ $80`, the clamp fires as soon as the speed byte
 tries to pass `$04`, so the speed stays `≤ 4`. -/
@@ -545,7 +545,7 @@ theorem jump_advance_le (f : Nat → Nat → Nat) (n pos : Nat)
 The route bound refers to these four lemmas by the names below; each is a thin wrapper so the
 statement is greppable and so its proof lives in exactly one place.  The fifth deliverable,
 `clear_needs`, is **not** here: it needs the block-collision model (`PlayerBGCollision $dc64`,
-`CheckForSolidMTiles`, `ImpedePlayerMove $df4b`), which does not exist yet; `notes/59-l3-jump-lean.md`
+`CheckForSolidMTiles`, `ImpedePlayerMove $df4b`), which does not exist yet; `notes/76-l3-jump-lean.md`
 §6 states the lemma it will become and lists the missing pieces.
 -/
 
