@@ -99,3 +99,46 @@ The TAS's first contact with the pipe columns is at 16478 (y = 63, above the lip
    slack by inspection.
 3. Re-check whether the 74-frame transition can be shortened (`AreaChangeTimer` is
    written to `$40` and incremented by 4/frame at `$9c0f`).
+
+## 7. Two-jump / braking search: trigger 16494 exists, destination depends on the lip half
+
+`r3two.py` (first arc + return arc) and the direct family
+`r3grid.py --jump 82 --post 04` (jump with A+Left, brake in the air, then Down)
+were run from the canonical states 16440–16472.
+
+**Result: the trigger fires 55 frames earlier than the TAS.** Earliest group, all the
+same arc shifted by one frame:
+
+```
+  L=16454 hold=26 -> trigger 16494   (play 140, -55)
+  L=16455 hold=25 -> trigger 16494
+  L=16456 hold=24 -> trigger 16494
+  L=16457 hold=23 -> trigger 16494
+  L=16455 hold=27 -> trigger 16496 ... 16500 (longer holds overshoot)
+```
+
+Trajectory of the winning arc (`L=16456 hold=24`, trace): jump at 16456 from x 3338.75,
+s = +40 → 18 (A+Left brakes 1 subpx/frame), apex y = 49 at 16481–16484 while crossing the
+pipe columns, descends to y = 80 at **16494 with x = 3406**, `Player_State` = 0, `GES` = 3,
+x frozen from then on. 27 of 96 first-arc variants die, and every launch at L <= 16453 dies
+regardless of hold, so 16454 is the earliest survivable launch.
+
+**Caveat — this is not yet a time save.** Replaying the full movie with the new pads gives
+a *different transition*: at 16630 the state is `GES` = 7, `AreaPointer` = **$65**,
+y = 178 (still in an entrance script), whereas the canonical is `GES` = 8,
+`AreaPointer` = **$02** (water) from 16623. `PlayerEntranceCtrl` is $24 there.
+
+Hypothesis: the vertical-pipe destination is selected from the metatile under the feet,
+and the lip is two metatiles wide — `$10` in column 4, `$11` in column 5. `ChkPBtm` reads
+column `(x+3)>>4` first, so
+
+* landing at x 3380–3391 → foot column 4 → `$10` → canonical destination ($02, water),
+* landing at x >= 3392 → foot column 5 → `$11` → the other entry ($65, `ent` = $24).
+
+The TAS triggers at x = 3404 — hmm, `(3404+3)>>4 = 4` (page 13, x = 76 → column 4) → `$10`;
+the 16494 hit is at x = 3406 (`(78+3)>>4 = 5`) → `$11`. So the saving requires landing
+**16–26 px further left**, i.e. one more braking frame or a shorter final descent.
+
+Next: sweep the flight pad tail (drop A / hold `0x02` near the apex) to land at
+x 3380–3391 with the same 16494 timing, then re-verify that `AreaPointer` = $02 and the
+water-room entry state matches the canonical one before claiming the 55 frames.
