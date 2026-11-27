@@ -66,6 +66,23 @@ block columns right in screen-relative coordinates and the route wall-stops. The
 statements about the bound, not replay properties; the threshold itself is tested by the frozen
 single-frame kill-poke (`room4_exit.py`, `notes/92` §6).
 
+### The movie sits exactly on the bound
+
+Replaying the 4:54 movie's own pads from the room-4 entry and summing `$57` *after* each step:
+
+```
+Σ$57 over frames 16719..17413 (695 frames)  = 16301  = M(695)
+Σ$57 over frames 16719..17414 (696 frames)  = 16325  = M(696)
+final x24 = 275536 = 14336 + 16·16325, remainder 0
+speeds    = 1,2,2,3,4,4,5,5, … reaching 24 during frame 16748 (index 29)
+```
+
+So the movie attains `M(696)` exactly, and (because post-30 speeds are capped at 24) its prefix
+sum at 30 frames is `M(30) = 341`.  The ramp constant is therefore not slack: it is *attained*
+by the movie, i.e. `341` cannot be replaced by anything smaller, and the DP envelope
+`M(n) = 341 + 24(n − 30)` is exact on the trajectory the theorem is applied to.  This is the
+machine side of the `ramp_bound` premise (§4).
+
 ## 2. Which bytes are used, and what they may be relaxed to
 
 | entry datum | used by | may be relaxed to |
