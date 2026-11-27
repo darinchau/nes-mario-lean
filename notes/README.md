@@ -115,6 +115,7 @@ reassigned by lead (files renamed, cross-references rewritten). The blocks are:
 | 99 | [A6 formalized to one per-frame inequality](99-a6-per-frame-envelope.md) | `Envelope.lean`: `velTab` = `maxDistY`'s ramp (kernel-checked), `hprof_of_step_le`, `finalRoom_frames_ge_279_of_step`, `Reach_floor_mono`; A6 is now `hstep` only |
 | 100 | [A6a: the DP certificate, and the producer's provenance](100-a6a-dp-certificate.md) | `ramp_y.py` reproduces `maxDistY` to the subpixel (6 attested segments, final 167184); `Envelope.lean` gains `run_mem_reach`, `dpCeil`, `dpCeil_sound`, `hstep_of_dp` (row at `k+1`) |
 | 101 | [Room 4's 30-frame ramp: `341` is a theorem (and it is tight)](101-room4-ramp.md) | `NesMario/Endgame/Room4Ramp.lean`: `ramp_30 : Ramp 30 a s → s ≤ 341` for *all* inputs of `Room4WaterStep.update` (256-entry pad/collision quotient via `bv_decide`, then an exact layer DP; `rampBound_30` by `native_decide`), plus `ramp_341_attained` (kernel `decide`). Python replica `tools/endgame/room4_ramp.py` gives the table for `n ≤ 42` (629). Retires the last measured constant in the room-4 chain |
+| 102 | [Room 4: where the optimality claim stands](102-room4-optimality-ledger.md) | consolidated premise ledger (9 rows: 1–6 closed, 7 decode-certified, 8–9 hypotheses), axiom ledger (`propext/choice/Quot.sound` + one `native_decide` + `bv_decide` certificates), the seven negative counterexample attempts, and the remaining work in cost order |
 
 ## Resources in this repo
 
