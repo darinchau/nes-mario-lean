@@ -51,3 +51,30 @@ function that is one frame too permissive fails the check loudly; one that is to
 silently — by *shrinking* the reachable set and passing with a smaller envelope.  So the run must be
 preceded by the attested-trajectory comparison (note 101's gate), which is why this note stops at
 "compiles".
+
+## Where `F` acts, and why it cannot be chosen loosely
+
+`F` is read in exactly one place, `footOf` → `landTest`, and it decides one bit per frame:
+grounded (`.land` → `land`, `state := 0`) or not (`bgDefault`, `state := 2`). That bit is the *next*
+frame's `latchRom` input, i.e. the ground cap (40) versus the air cap (24) — so `F` is not a detail
+of the collision model, it *is* the schedule that `velTab` records. Measured: floor everywhere → 277,
+attested floor → 279.
+
+The two failure directions are not symmetric:
+
+| `F` too solid | DP over-approximates | envelope larger, crossing earlier (277/278) | loud |
+| `F` too empty | DP under-approximates | rung still reads 279, theorem about a weaker machine | **silent** |
+
+Soundness needs `F_dp ⊇ F_game`; tightness needs `F_dp ⊆ F_game` up to the 112 subpixels of slack at
+`t = 278`; hence `F` must be the real floor to within ~7 px accumulated. This is why the attested
+floor (the cells the TAS touched) is unusable: it is a strict subset, i.e. the silent direction, and
+it is circular to begin with.
+
+Two corrections are therefore required, and the first is done:
+
+1. **World addressing** (`done`): `footOf` now uses `(px + 3) / 16` with no `& 15`, because
+   `Block_Buffer_1/2` is a 16-column scrolling window while the room spans pages 16-18. No wrap, so
+   the displacement bug of note 96 §6 cannot recur.
+2. **`F` = the parser's output** (`open`): the room's floor is `AreaParser`'s image of 8-4's level
+   data, so `F` should be that function, validated against the emulator's block buffers the way
+   `Horizontal`/`Vertical` were. That discharges A4 together with A6a.

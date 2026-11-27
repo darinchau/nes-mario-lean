@@ -42,11 +42,17 @@ structure S where
   x : Nat
 deriving DecidableEq, Repr
 
-/-- The world column of a metatile under the player's feet: `x24 / 256` is `Player_X_Position`. -/
+/-- The cells under the player's feet, in **world** coordinates.
+
+    `Vertical.footCells` returns the *buffer* column (`& 15`), because that is what
+    `GetBlockBufferAddr` addresses.  The buffer is a 16-column window that scrolls with the screen,
+    so a floor table indexed that way is only meaningful for one screen -- the room spans pages
+    16-18.  World addressing drops the `& 15`: the room, not the screen, is the reference, and
+    there is no wrap to be careful about. -/
 def footOf (F : Nat → Nat → UInt8) (x24 : Nat) (y : Nat) : UInt8 × UInt8 :=
   let px := x24 / 256
-  let (l, r) := footCells px y
-  (F l.1 l.2, F r.1 r.2)
+  let row := footRow y
+  (F ((px + 0x03) / 16) row, F ((px + 0x0c) / 16) row)
 
 /-- One frame of the machine, over the pads the DP explores. -/
 def stepS (F : Nat → Nat → UInt8) (p : Nat) (s : S) : S :=
