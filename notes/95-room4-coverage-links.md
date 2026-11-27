@@ -158,6 +158,11 @@ certified.
 4. the water-step bounds for all controller paths — `Room4WaterStep.prefix_bounds`;
 5. **new**: the write side (§2) and the row side (§3) of the coverage hypothesis.
 
+Closed since this note: the ramp constant (`341` is now a theorem over the full input space
+*and* attained, so it cannot be sharpened — `NesMario/Endgame/Room4Ramp.lean`,
+`notes/101-room4-ramp.md`), and the in-room absence of the eight override-writer families on the
+booked trajectory (`tools/vram/room4_dispatch_check.py`, notes/98 §6).
+
 Open: §4 (dispatch — decode certified in note 97, the `Cpu.cpuTick` induction remains) and the
 DP audit. The entry state itself is over-conditioned: `notes/98` shows the position enters only
 through `14000 ≤ x24 < 14384` and the motion state only through the 341-unit ramp
