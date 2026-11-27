@@ -185,7 +185,9 @@ short enumeration, and a pure `x` recurrence where it is not.
    is a stub with non-ROM tables (`jumpForce = [4,4,4,4]` vs `JumpMForceData $20,$20,$1e,$28,$28,
    $0d,$04`; `jumpSpeed = [0xD8,0xE0,0xE8,0xF0]`, which is `MaxLeftXSpdData`, vs `JumpYSpdData
    $FC,$FC,$FC,$FB,$FB,$FE,$FF`; `fallForce = [0,0,0,0]` vs `FallMForceData $70,$70,$60,$90,$90,
-   $0a,$09`; `landRule` requires a nybble < 5 that no python path uses). Until this is fixed the
+   $0a,$09`; `landRule` requires a nybble < 5, but `tools/endgame/vertical.py:93`'s ground path is
+   the bare snap with no nybble test, so the two models do not pin the same function). The ROM
+   bytes are in `decompiled.html` at `$b404`/`$b40b`/`$b426`. Until this is fixed the
    279 rung has no Lean vertical model and `maxDistY` is an unproven table.
 2. **A6 in the §7 shape**: 24-frame vertical prefix + `y`-free cap-phase recurrence. Reuse the
    room-4 worktree's "dominating `Run` from local machine bounds" template and `Dilation.lean`'s
