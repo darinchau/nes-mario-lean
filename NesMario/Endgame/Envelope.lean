@@ -146,4 +146,71 @@ theorem Reach_floor_mono {α : Type} (step : α -> List α) {floorDP floorReal :
     forall k, Reach (stepOn floorDP step) init k ⊆ Reach (stepOn floorReal step) init k :=
   Reach_mono (stepOn_mono step hsub) init
 
+/-! ## A6a: the certificate a DP emits, and the extraction lemma
+
+`ramp_y.py` (the producer of `maxDistY`) is a DP over the machine's own registers: it starts from
+the entry state and, frame by frame, keeps every successor over a pad alphabet, with the y
+dimension supplied by `Vertical.lean`.  Formalized, that is `stepPads` + `Reach`, and the two
+lemmas below say what such a run buys:
+
+* `run_mem_reach` -- every run of the machine is a run of the DP (so the DP over-approximates);
+* `dpCeil_sound`  -- a `Bool` check of one row per frame yields the per-frame ceiling.
+
+The row is indexed by `k + 1`, not `k`: the ROM's position update is `x24 += 16 * speed` with the
+speed *after* the frame's physics (`MovePlayerHorizontally`, and `ramp.step_map` applies the new
+speed in the same frame).  So the advance of frame `k` is the speed at frame `k + 1`, and `velTab`
+is read at `k`.  That is exactly the off-by-one that has bitten this project twice.
+-/
+
+/-- The pad alphabet of the sweep: `lr` and `B` are the only horizontal inputs (`A` enters through
+    the jump trigger, which the vertical model supplies). -/
+def pads8 : List Nat := [0, 1, 2, 3, 0x40, 0x41, 0x42, 0x43]
+
+/-- One frame of the abstract machine, over every pad. -/
+def stepPads {α : Type} (f : α → Nat → α) (pads : List Nat) (a : α) : List α :=
+  pads.map (f a)
+
+/-- **The DP over-approximates the machine.**  Any run using pads from `pads` is a DP run. -/
+theorem run_mem_reach {α : Type} (f : α → Nat → α) (pads : List Nat) (init : α)
+    (s : Nat → α) (p : Nat → Nat) (h0 : s 0 = init)
+    (hstep : ∀ k, s (k + 1) = f (s k) (p k)) (hp : ∀ k, p k ∈ pads) :
+    ∀ k, s k ∈ Reach (stepPads f pads) [init] k := by
+  intro k
+  induction k with
+  | zero => simp [Reach, h0]
+  | succ k ih =>
+    simp only [Reach, List.mem_flatMap, stepPads, List.mem_map]
+    exact ⟨s k, ih, p k, hp k, (hstep k).symm⟩
+
+/-- **A6a's certificate**: one `Bool` row per frame, checked by reduction over the DP. -/
+def dpCeil {α : Type} (f : α → Nat → α) (pads : List Nat) (init : α)
+    (speed : α → Nat) (ceil : List Nat) : Bool :=
+  (List.range 279).all fun k =>
+    (Reach (stepPads f pads) [init] (k + 1)).all fun s => decide (speed s ≤ ceil.getD k 0)
+
+/-- `dpCeil` says: every state reachable at frame `k + 1` advances by at most `ceil k`. -/
+theorem dpCeil_sound {α : Type} (f : α → Nat → α) (pads : List Nat) (init : α)
+    (speed : α → Nat) (ceil : List Nat) (h : dpCeil f pads init speed ceil = true) :
+    ∀ k, k < 279 → ∀ s ∈ Reach (stepPads f pads) [init] (k + 1), speed s ≤ ceil.getD k 0 := by
+  intro k hk s hs
+  have hrow := (List.all_eq_true.mp h) k (List.mem_range.mpr hk)
+  exact of_decide_eq_true ((List.all_eq_true.mp hrow) s hs)
+
+/-- **A6a ⟹ the per-frame ceiling.**  A checked DP plus the ROM's position update
+    (`x24 (f a p) = x24 a + speed (f a p)`) gives the hypothesis `hprof_of_step_le` needs. -/
+theorem hstep_of_dp {α : Type} (f : α → Nat → α) (pads : List Nat) (init : α)
+    (speed x24 : α → Nat) (ceil : List Nat)
+    (hcheck : dpCeil f pads init speed ceil = true)
+    (hx : ∀ a p, x24 (f a p) = x24 a + speed (f a p))
+    (s : Nat → α) (p : Nat → Nat) (h0 : s 0 = init)
+    (hstep : ∀ k, s (k + 1) = f (s k) (p k)) (hp : ∀ k, p k ∈ pads)
+    (k : Nat) (hk : k < 279) : x24 (s (k + 1)) ≤ x24 (s k) + ceil.getD k 0 := by
+  have hmem : s (k + 1) ∈ Reach (stepPads f pads) [init] (k + 1) :=
+    run_mem_reach f pads init s p h0 hstep hp (k + 1)
+  have hc : speed (s (k + 1)) ≤ ceil.getD k 0 :=
+    dpCeil_sound f pads init speed ceil hcheck k hk (s (k + 1)) hmem
+  have hpos : x24 (s (k + 1)) = x24 (s k) + speed (s (k + 1)) := by
+    rw [hstep k, hx (s k) (p k)]
+  omega
+
 end NesMario.Endgame
