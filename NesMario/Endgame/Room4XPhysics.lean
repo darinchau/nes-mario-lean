@@ -82,4 +82,15 @@ theorem capOf_guarded {r : RowData} (h : Guarded r) :
   have hges7 : r.ges.toNat ≠ 7 := by omega
   by_cases hs : r.state <;> by_cases hw : r.water <;> simp [capOf, capRow, hs, hw, h25, hges7]
 
+/-- Corollary used by the room bound: on guarded data the cap the ROM imposes is the model's
+`ground ? 16 : 24`, and its friction unit is the model's `152`.  The remaining bridge to
+`update` is syntactic (the ROM step with these two rows *is* `update`), not numerical. -/
+theorem guarded_friction_forms {r : RowData} (h : Guarded r) :
+    fricOf r = 152 ∧ (capOf r = 16 ∨ capOf r = 24) := by
+  obtain ⟨_, hf, hc, _⟩ := guarded_rows h
+  have hges := h.2.2
+  have hges7 : r.ges.toNat ≠ 7 := by rw [hges]; decide
+  refine ⟨hf, ?_⟩
+  rcases hc with hc | hc <;> simp [capOf, hges7, hc]
+
 end NesMario.Room4XPhysics
