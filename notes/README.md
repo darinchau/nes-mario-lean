@@ -126,6 +126,7 @@ reassigned by lead (files renamed, cross-references rewritten). The blocks are:
 | 105 | [Room 4: the dispatch induction](105-room4-dispatch-induction.md) | route (b): `Room4Induction` proves `Inv_step`/`inv_all` for every controller byte and every `n` (no frame-count bound), so the ledger of `frames_to_pipe_of_bounds` becomes a theorem (`ledger_le`) and `FrameBounds.cap` a corollary (`cap_of_dispatch`); `FrameBounds` shrinks to `{rest, gain, skid}` with the ledger premise gone. Four residual ROM obligations (R1 `FrameLaw`/write-set exclusion, R2 the generic opcode-table lemma, R3 page/floor/cap, R4 `gain`/`skid`) listed with verbatim goal text. Axioms `propext/choice/Quot.sound`, no `sorry` |
 | 101 | [A6a's step function: prerequisites and skeleton](101-a6a-step-design.md) | `stepRom`'s inputs, `Land`/`landTest`/`footCells`, and `accel_abs.frame`'s auxiliary rules read and fixed; the pad list + trajectory check is the validation gate before `native_decide` |
 | 102 | [A6a step function landed](102-a6a-step-function.md) | `Dp.lean`: `stepS` = `stepRom` × `Vertical` × foot probe, compiles clean; A6a still needs the `F` table (A4) + the `native_decide` run |
+| 103 | [A4: probe validated, buffer is not a floor oracle](103-a4-buffer-validation.md) | 53/53 grounded frames on solid cells with ROM addressing; naive buffer stitch has 1958 conflicts → A4 needs the parser |
 ## Resources in this repo
 
 | Path | What it is |
