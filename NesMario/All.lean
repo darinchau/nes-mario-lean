@@ -78,6 +78,7 @@ import NesMario.Endgame.Room4
 import NesMario.Endgame.Room4Ramp
 import NesMario.Endgame.Room4Dispatch
 import NesMario.Endgame.Room4EntryState
+import NesMario.Endgame.Room4EntryOnly
 import NesMario.Endgame.Room4Simulation
 import NesMario.Endgame.Room4WaterStep
 import NesMario.Endgame.Room4XPhysics
