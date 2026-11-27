@@ -75,6 +75,7 @@ import NesMario.Endgame.L4DP
 import NesMario.Endgame.Prune
 import NesMario.Endgame.Ramp84
 import NesMario.Endgame.Room4
+import NesMario.Endgame.Room4EntryState
 import NesMario.Endgame.Room4Simulation
 import NesMario.Endgame.Room4WaterStep
 import NesMario.Endgame.Room4XPhysics
