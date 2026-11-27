@@ -1,6 +1,7 @@
 import NesMario.Endgame.Room4EntryState
 import NesMario.Endgame.Room4Simulation
 import NesMario.Endgame.Room4DispatchInduction
+import NesMario.Endgame.Room4SpeedLaw
 
 /-!
 # Room 4, conditional on the entry state alone
@@ -22,7 +23,9 @@ Two generations of the statement are kept:
 * `no_entry_before_696_of_dispatch` — the ledger is *derived* from the per-frame write-set
   obligation of `Room4Induction` (`notes/105`), so only `FrameBounds` and the trigger cell remain;
 * `no_entry_before_696_of_ramp` — `FrameBounds.cap` and the ledger both derived, leaving the ramp
-  arithmetic `gain`/`skid` (`notes/104`) and the trigger cell.
+  arithmetic `gain`/`skid` (`notes/104`) and the trigger cell;
+* `no_entry_before_696_of_speedlaw` — `gain`/`skid`/`cap`/`rest` all derived from the `$b51c`–`$b58b`
+  transcription (`Room4SpeedLaw`), leaving only per-frame *write-set* coverage and the trigger cell.
 
 The trigger cell (`hit`) is the decode glue of `notes/92`; it is the last non-ramp premise.
 -/
@@ -110,6 +113,25 @@ theorem no_entry_before_696_of_ramp (entry : Nes) (pad : Nat → UInt8) {n pos i
     (hi : SideIndex i) (hit : ((pos / 256 + xA i) / 16, row) ∈ pipeBottoms) : 696 ≤ n :=
   no_entry_before_696_of_dispatch entry pad e hdisp
     (bounds_of_dispatch entry pad n hdisp rest gain skid) contact hi hit
+
+/-- **The last generation: the ramp arithmetic is gone too.** `Room4SpeedLaw.frameBounds_of_romLaw`
+derives all four `FrameBounds` fields from the ROM transcription (`$b51c`–`$b58b`), the entry
+projection (`AtEntry`: five snapshot bytes `$57 = $705 = $700 = 0`, `$33 = 1`, `$45 = 0`,
+`$703 = 0`) and the per-frame speed projection (`Step`, the bus half of the coverage obligation).
+
+What remains is a single per-frame *write-set* obligation covering nine bytes — `FrameLaw` for
+`$86`/`$6d`/`$0400` (route (b)) and `Step.frame` for `$57`/`$705`/`$700`/`$33`/`$45`/`$703`
+(route (a)) are the two halves of the same statement, and `FrameLaw`-style coverage for all nine
+bytes is what obligation R2 of `notes/105` discharges at once. -/
+theorem no_entry_before_696_of_speedlaw (entry : Nes) (pad : Nat → UInt8) {n pos i row : Nat}
+    (e : EntryOk entry)
+    (hdisp : ∀ t, DispatchObligation (machine entry pad t) (pad t))
+    (hAt : Room4SpeedLaw.AtEntry (machine entry pad))
+    (hStep : Room4SpeedLaw.Step (machine entry pad) n)
+    (contact : pos = X24 (machine entry pad n))
+    (hi : SideIndex i) (hit : ((pos / 256 + xA i) / 16, row) ∈ pipeBottoms) : 696 ≤ n :=
+  no_entry_before_696_of_dispatch entry pad e hdisp
+    (Room4SpeedLaw.frameBounds_of_romLaw hAt hStep) contact hi hit
 
 /-- The same statement with the machine prefix already abstracted away. -/
 theorem no_entry_before_696_of_run (entry : Nes) {n pos v : Nat} {x : L4DP.St} {i row : Nat}
