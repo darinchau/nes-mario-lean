@@ -42,6 +42,30 @@ the whole measured window leaves `[14000, 14336]`. So under *any* threshold cons
 measurement, the movie's entry position is inside the 696 window — and it is exactly on the top
 boundary of the intersection, which is the tightest form the conditioning can take.
 
+### 1.1 Measured tightness of the 695-frame maximum
+
+`tools/vram/room4_window_edge.py` replays the movie's own pads from the entry state with `x24`
+poked (the fraction byte `$0400` carries the shift, so the ledger base moves by exactly the poke):
+
+| `X0` | `U(X0)` | first fire (elapsed room-4 frames) |
+|---|---|---|
+| `14336` (movie) | 16304 | **696** |
+| `14383` | 16302 | **696** |
+| `14384` | 16301 | no fire — the shifted run wall-stops |
+
+The `14383` row is the informative one: with one unit *more* demand than `16301` the movie's own
+pads still need 696 frames, i.e. they carry **exactly `16301` units in 695 frames** — the
+`M(695)` in §1 is not merely an upper bound, it is attained by the movie's own schedule. So the
+695-frame impossibility at `X0 = 14336` has a real margin of 3 units, while the window's top edge
+(`14384`) is where one more unit of entry position would put a 695-frame contact *inside* the
+bound.
+
+The `14384` row is **not** a counterexample to anything: from `16805` on, the shifted trajectory
+freezes (`x24 = 41472`, `$57 = 0`) because a 48-subpixel entry shift moves the whole route three
+block columns right in screen-relative coordinates and the route wall-stops. The window edges are
+statements about the bound, not replay properties; the threshold itself is tested by the frozen
+single-frame kill-poke (`room4_exit.py`, `notes/92` §6).
+
 ## 2. Which bytes are used, and what they may be relaxed to
 
 | entry datum | used by | may be relaxed to |
