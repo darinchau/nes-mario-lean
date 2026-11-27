@@ -74,6 +74,7 @@ software-verification task. One file per topic; newest findings first inside eac
 | [93-room4-machine-to-run.md](93-room4-machine-to-run.md) | current | Conditional Lean proof of machine-speed dominance: constructs a `Run` from local frame bounds. Includes a six-input counterexample to an overly strong skid inequality; proving the revised bounds from room entry remains open. |
 | [94-room4-water-paths.md](94-room4-water-paths.md) | current | Proves cap, gain and skid for all inputs on the modeled water update; whole-frame path coverage remains open. Includes the post-exit counterexample to an unscoped cap. |
 | [95-room4-coverage-links.md](95-room4-coverage-links.md) | current | Proves the bus/write side (`CpuRam.lean`) and the `$b51c` row side (`Room4XPhysics.lean`) of the `paths` hypothesis; the dispatch side remains open. |
+| [98-room4-entry-state-sensitivity.md](98-room4-entry-state-sensitivity.md) | current | **Entry-state sensitivity.** Room 4's answer depends on the entry `x24` only through the window `[14000, 14384)` (width 384) and on the motion state only through the 341-unit ramp; `NesMario/Endgame/Room4EntryState.lean` proves the impossibility side position-only. |
 
 ### L6 continuation (pull request #9)
 

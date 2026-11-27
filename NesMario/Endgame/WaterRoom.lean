@@ -167,6 +167,12 @@ private theorem envelope {n x v} (r : Run n x v) :
     · have := ih.2 (by omega)
       omega
 
+/-- Public form of the speed envelope: the per-frame cap, and the 341-unit ramp followed by
+the cap. Exposed so that entry-position variants (see `Room4EntryState`) can reuse it. -/
+theorem speed_envelope {n x v} (r : Run n x v) :
+    v ≤ 24*n ∧ (30 ≤ n → v ≤ 341 + 24*(n-30)) :=
+  envelope r
+
 /-- A necessary time for contact, not a statement about all machine-level room exits.
 The dominance premise is an upper bound; it does not require exact equality of travel. -/
 theorem frames_to_pipe {n x v pos i row} (r : Run n x v) (hx : pos ≤ 14336 + 16*v)
