@@ -66,10 +66,15 @@ build (`Room279.lean` imports the module but only in prose).
 
 ## Two facts that changed the picture
 
-* **The vertical speed range is `[-5, 5]`, not `[-4, 4]`.** `JumpYSpdData` gives `$fb = -5` for
+* **The vertical speed range is `[-5, 5]`, not `[-4, 4]`.** `PlayerYSpdData` gives `$fb = -5` for
   `jumpIndex` 3/4, and the clamp is conditional on `mf ≥ $80`, so the speed can also step *up* to
   `5` for a frame (`vstep(144, 1, 4, 255, 0, 0x28) = (148, 1, 5, 39, 255)`). Any statement of the
-  form "at most 4 px per frame" is false; the honest bound is `|dy| ≤ 5`.
+  form "at most 4 px per frame" is false; the honest bound is `|dy| ≤ 5`, which the closure
+  (`notes/scratch/vclose.py`) confirms: advance in `[-5,5]`.
+* **The force rule is a sequence, not a choice.** `$b37a-$b380` needs A held on two consecutive
+  frames, and the `DiffToHaltJump` fallback (`$b382`) can only fire at the jump origin while still
+  rising, so on land the impulse runs for a prefix and then the falling force for ever. Modelling
+  the force as "one of the two, freely" over-approximates the arc (advance `≤ 7` instead of `5`).
 * **The DP's vertical model is a simplification.** `floor_lab.dp` applies one frame of the jump
   impulse and then `V.FALL_FORCE[k]` for every airborne frame (no hold-A impulse rule), and zeroes
   the vertical speed on ground frames. That is why note 96's §4 DP trails a phantom surface
