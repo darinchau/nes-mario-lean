@@ -155,3 +155,64 @@ water-room entry state matches the canonical one before claiming the 55 frames.
 * Consequence: the bucket's duration is `195 play + 74 transition + 95 emerge = 364`, and
   any gain in this bucket is exactly the gain in the trigger frame — a 16494 trigger would
   move room-4 control from 16718 to 16663 (−55).
+
+## 9. Task 1-3 of §7: the landing was moved left — the lip-half rule is refuted
+
+Tools: `tools/endgame/r3lift.py` (braking-jump family with an A-drop delay `t` and a
+ground-brake window `g`), `tools/endgame/r3diff.py` (field diff of two runs at the trigger).
+
+**Task 1 — shift the landing left: done, x moved 3406 -> 3396..3402, destination unchanged.**
+Sweeping `L = 16452..16458`, `h2 = 23..29`, `t = 0..12`, `g = 0..7` (343 + 16 variants) gives
+69 triggers, **all at frame 16494 (play 140, -55)**, all exiting with `AreaPointer = $65`.
+The landing x is 3396..3402 — page-13 column 4, i.e. the `$10` metatile, the "left half" the
+TAS uses (it triggers at x = 3404, `(3404+3)>>4 = 4`, also `$10`). So both runs press the
+*same* left foot cell on the *same* metatile and still split $02 vs $65. **§7's lip-half rule
+is refuted.**
+
+**Task 3 — what actually differs at the trigger** (`tools/endgame/r3diff.py`, both runs dumped
+on their first `GES=3` frame, plus 80 frames later):
+
+| field | canonical 16549 | braking 16494 |
+|---|---|---|
+| `$86`/`$CE` (x, y) | 76 / 80 | 69 / 80 |
+| `$0057` X_Speed | -40 (`$d8`) | +17 (`$11`) |
+| `$0033` facing | 2 (left) | 1 (right) |
+| `$0700` | `$28` (= 40 = \|X_Speed\|) | `$11` (= 17 = \|X_Speed\|) |
+| `$06EE` PlayerEntranceCtrl | `$24` | `$24` |
+| `$0750`/`$0751` AreaPointer | `$02` / `$00` | `$65` / `$01` |
+| foot cells (row 5) | c4=`$10` c5=`$11` | c4=`$10` c5=`$11` |
+
+Terrain, row, y and `PlayerEntranceCtrl` are identical; the *only* non-derivative difference is
+the **sign of X_Speed / `PlayerFacingDir`**. The working rule is therefore:
+
+> the exit pipe loads the next area from the *movement* state — arriving on the lip moving right
+> gives `AreaPointer = $65`, arriving moving left gives `$02` (water).
+
+Note `$0700` is not a counter here: it tracks `|X_Speed|` (40 vs 17), and it is 0 during the load.
+
+**Task 1b — the entry does not need Down in this family.** With `g = 0..7` (Down only after
+0..7 frames of ground braking, `0x02` = Left in between) the trigger frame is 16494 in *every*
+case, i.e. the entry fires on the landing frame while moving right, without the Down bit. In the
+canonical run the landing at 16547 (pad `0x42`, no Down) did *not* trigger and 16548 (`0x04`) did.
+So the "Down + standing" rule of §2 is the *left-facing* branch of `ChkPBtm`; the right-facing
+branch is automatic. This also means the 16494 family cannot be rescued by holding Down.
+
+**Task 2 — water-room entry not yet reproduced.** Canonical at trigger+80: page 0, x 56, y 234,
+`s=0`, `$000E=7`, `$0750=$02`; braking at trigger+80: page 1, x 56, y 234, `$0751=$01`,
+`$0750=$65` — a different load (floor metatiles `$62` under the feet instead of `$00`). No save
+can be claimed until `$02` is produced at an earlier trigger.
+
+## 10. Consequence: the reverse must happen in the air, so the TAS shape is forced
+
+Since (a) X_Speed is frozen while airborne (`0x82` held 25 frames keeps s = +18), (b) reversing
+needs ground contact, and (c) the pipe only yields `$02` when arriving with s < 0, every
+water-exiting route has the shape
+
+    ground -> right jump -> floor landing right of the pipe -> reverse -> jump back left -> lip
+
+which is exactly the TAS's structure (16461 launch, 16501 floor landing, 16502 reverse jump,
+16547 lip landing at s = -40). The remaining slack is the **first** arc (how early it can land on
+the floor right of the pipe) and the **return** hop, not the pipe itself. The next experiment is
+therefore `r3two.py` phase A with its landing detector fixed to "state 0 and y >= 128" *after*
+the pipe columns (x >= 3430), then phase B from that landing with 1-2 ground frames of `0x02`
+before `0x82`.
