@@ -61,3 +61,37 @@ Three consequences for the ledger:
 lake build NesMario.Endgame.Prof
 python notes/scratch/profile_experiment.py   # the same numbers, from the python side
 ```
+
+## The prefix sweep: 25 is impossible, and 24 is unsound too
+
+`notes/scratch/prefix_sweep.py` enumerates **every** pad sequence over the 8 pad classes that
+`X_Physics` distinguishes (`lr = pad & 3`, `B = pad & 0x40`; nothing else reaches the horizontal
+step), carrying the full 16.8 `V` via `ramp.step_map`, from the entry state `(V, facing, md) =
+(0, 1, 0)`.
+
+| sweep | `t=20` | 21 | 22 | 23 | **24** | first `|V| > 24` | first `V = 40` |
+|---|---|---|---|---|---|---|---|
+| air only | 12 | 13 | 13 | 14 | **14** | never (cap 24) | never |
+| ground only | 21 | 22 | 23 | **24** | **26** | `t = 24` | — |
+| free (either mode per frame) | **24** | 25 | 26 | 27 | **28** | `t = 21` | `t = 31` |
+
+So `|V| ≤ 24` is a sound premise only
+
+* through `t = 23` if the run is grounded every frame (it reaches `V = 26` at `t = 24`), and
+* through `t = 20` for arbitrary runs (the free sweep is at `25` by `t = 21`).
+
+Feeding those back into the two-regime recurrence:
+
+| prefix | sound? | `t=278` | `t=279` | crossing |
+|---|---|---|---|---|
+| 20 (all runs) | yes | 167840 | 168480 | 277 |
+| 23 (grounded runs only) | yes for those | 167104 | 167744 | 278 |
+| 24 | **no** (`V = 26` at `t = 24`) | 166848 | 167488 | 278 |
+| 25 | **no** (worse) | 166592 | 167232 | 279 |
+
+**A 25-frame prefix cannot be triggered**, and a 24-frame prefix is not sound either: the fastest
+grounded ramp is already at `26` when the prefix would have to still cap it at `24`.  The `279`
+that `profD 25` produces is therefore an artefact of an unsatisfiable premise, and the best a
+two-regime profile can honestly certify is **278** (grounded runs) or **277** (all runs) — both
+below the `279` the DP table already encodes.  Note 98's conclusion stands with two independent
+margins, not one.
