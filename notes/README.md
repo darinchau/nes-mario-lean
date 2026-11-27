@@ -112,6 +112,7 @@ reassigned by lead (files renamed, cross-references rewritten). The blocks are:
 | 84 | consolidation of all seven returned branches: review, gates, defect list | 84 |
 | 91 | **L2** 8-4 room 3: bucket anatomy (trigger 16549, water room playable from 16623), exit-pipe geometry, 1-frame obstacle gate, kinematic floor 16455, 1-pad local optimum | 91 |
 | 98 | [A6 cannot be a two-regime profile](98-a6-two-regime-is-short.md) | the §7 split is one frame short: prefix 24 crosses t=278 (`Prof.prof24_crosses_278`), prefix 25 gives 279 but is unsound (V=26 at t=24); A6 must be an abstract (V, mf, flags) DP |
+| 99 | [A6 formalized to one per-frame inequality](99-a6-per-frame-envelope.md) | `Envelope.lean`: `velTab` = `maxDistY`'s ramp (kernel-checked), `hprof_of_step_le`, `finalRoom_frames_ge_279_of_step`, `Reach_floor_mono`; A6 is now `hstep` only |
 
 ## Resources in this repo
 
