@@ -33,7 +33,7 @@ the state changes there (`probe_pipe_entry.py`). Open question for the author of
 | A3 | vertical map `ImposeGravity` / `MovePlayerVertically` / foot check / land rule | `NesMario/Endgame/Vertical.lean` (ROM transcription, note 97); `tools/endgame/xcheck_vertical.py` | **done** — python↔Lean checksum and 720/720 ROM-patched states; caveat: `|dy| ≤ 5`, not 4 |
 | A4 | terrain: which frames can be grounded | was `ramp_y.floors` (TAS-attested) | **cut to one local bit** (§4–§6) |
 | A5 | gate: `x24 ≥ roomEntryX24 + 166656` ⇒ axe fires | `Room279.lean:81` (`roomGap13_eq`), `Frontier.lean:104` (`axeGateX24 = 1229824`) | measured, both below the envelope 1230096 |
-| A6 | `hprof`: every run satisfies `p t ≤ roomEntryX24 + maxDistY t` for `t ≤ 278` | `Room279.lean:87-93`, table `Room279.lean:39` | **open** — this is the theorem |
+| A6 | `hprof`: every run satisfies `p t ≤ roomEntryX24 + maxDistY t` for `t ≤ 278` | `Room279.lean:87-93`, table `Room279.lean:39` | **open** — the theorem; note 98 kills the §7 two-regime certificate (one frame short) |
 
 `maxDistY` is `decide`-checked (280 entries; `maxDistY_278_lt` 166544 < 166656 ≤
 `maxDistY_279_ge`). The table is the research object; `hprof` is the statement about it.
