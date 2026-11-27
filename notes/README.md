@@ -108,6 +108,7 @@ reassigned by lead (files renamed, cross-references rewritten). The blocks are:
 | 85 | **L2** the 8-4 room-4 frame closed at 0 (was 1) | 85 |
 | 86 | **L3** 4-2 attack: door <= 2.9 frames by beam search; warp-room floor route walled at x 626.4 | 86 |
 | 96 | 8-4 axe room: assumption ledger for the 279 rung; floor rebuilt from the block buffers and cut to one local fact | 96 |
+| 97 | 8-4 axe room A3: `Endgame/Vertical.lean` is the ROM's vertical model; python↔Lean and ROM↔model both pass | 97 |
 | 84 | consolidation of all seven returned branches: review, gates, defect list | 84 |
 | 91 | **L2** 8-4 room 3: bucket anatomy (trigger 16549, water room playable from 16623), exit-pipe geometry, 1-frame obstacle gate, kinematic floor 16455, 1-pad local optimum | 91 |
 

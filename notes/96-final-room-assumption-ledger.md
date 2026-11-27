@@ -30,7 +30,7 @@ the state changes there (`probe_pipe_entry.py`). Open question for the author of
 |---|---|---|---|
 | A1 | entry state `x24 = 1062912` (page 16, x 56, sub 0), `Player_Y_Position = 144`, `V = 0`, facing 1, moving-dir 1 | hypothesis of `finalRoom_frames_ge_279` (`Room279.lean:87`) | **pinned by ROM** — see §3; needs the entrance-routine lemma, not new physics |
 | A2 | horizontal map `X_Physics $b51c` / `ImposeFriction $b5cc` / `MoveObjectHorizontally $bf0f` | `NesMario/Endgame/Horizontal.lean:96-155`, `rom_within_ceiling`, `rom_le_profile`, `bandStep_band` | done; python map agrees 6 888/6 888 frames |
-| A3 | vertical map `ImposeGravity` / `MovePlayerVertically` / foot check | `tools/endgame/vertical.py` (replay 278/278) | **python only**: `NesMario/Endgame/Vertical.lean` is a stub with non-ROM tables (§3) |
+| A3 | vertical map `ImposeGravity` / `MovePlayerVertically` / foot check / land rule | `NesMario/Endgame/Vertical.lean` (ROM transcription, note 97); `tools/endgame/xcheck_vertical.py` | **done** — python↔Lean checksum and 720/720 ROM-patched states; caveat: `|dy| ≤ 5`, not 4 |
 | A4 | terrain: which frames can be grounded | was `ramp_y.floors` (TAS-attested) | **cut to one local bit** (§4–§6) |
 | A5 | gate: `x24 ≥ roomEntryX24 + 166656` ⇒ axe fires | `Room279.lean:81` (`roomGap13_eq`), `Frontier.lean:104` (`axeGateX24 = 1229824`) | measured, both below the envelope 1230096 |
 | A6 | `hprof`: every run satisfies `p t ≤ roomEntryX24 + maxDistY t` for `t ≤ 278` | `Room279.lean:87-93`, table `Room279.lean:39` | **open** — this is the theorem |
@@ -181,14 +181,14 @@ short enumeration, and a pure `x` recurrence where it is not.
 
 ## 9. Ranked next steps
 
-1. **A3: port `tools/endgame/vertical.py` into `NesMario/Endgame/Vertical.lean`.** The current file
-   is a stub with non-ROM tables (`jumpForce = [4,4,4,4]` vs `JumpMForceData $20,$20,$1e,$28,$28,
-   $0d,$04`; `jumpSpeed = [0xD8,0xE0,0xE8,0xF0]`, which is `MaxLeftXSpdData`, vs `JumpYSpdData
-   $FC,$FC,$FC,$FB,$FB,$FE,$FF`; `fallForce = [0,0,0,0]` vs `FallMForceData $70,$70,$60,$90,$90,
-   $0a,$09`; `landRule` requires a nybble < 5, but `tools/endgame/vertical.py:93`'s ground path is
-   the bare snap with no nybble test, so the two models do not pin the same function). The ROM
-   bytes are in `decompiled.html` at `$b404`/`$b40b`/`$b426`. Until this is fixed the
-   279 rung has no Lean vertical model and `maxDistY` is an unproven table.
+1. ~~**A3: port `tools/endgame/vertical.py` into `NesMario/Endgame/Vertical.lean`.**~~ **Done (note
+   97).** The module is now the ROM's own tables and branches, with python↔Lean and ROM↔model
+   cross-checks; two facts from it: the vertical speed range is `[-5,5]` (not `[-4,4]`, so `|dy|`
+   can reach 5), and the DP's vertical rule is a simplification that `hprof` must replace.
+   (Superseded text, kept for the record: the older stub had `jumpForce = [4,4,4,4]` vs
+   `JumpMForceData $20,$20,$1e,$28,$28,$0d,$04`; `jumpSpeed = [0xD8,0xE0,0xE8,0xF0]`, which is
+   `MaxLeftXSpdData`, vs `PlayerYSpdData $FC,$FC,$FC,$FB,$FB,$FE,$FF`; `fallForce = [0,0,0,0]` vs
+   `FallMForceData $70,$70,$60,$90,$90,$0a,$09`.)
 2. **A6 in the §7 shape**: 24-frame vertical prefix + `y`-free cap-phase recurrence. Reuse the
    room-4 worktree's "dominating `Run` from local machine bounds" template and `Dilation.lean`'s
    frozen-pad deletion.
