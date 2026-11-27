@@ -23,8 +23,9 @@ Two corrections to the existing map:
 
 * room 3 **ends** at the trigger (16549), not at the bucket boundary; the 74 frames
   after it are a scripted vertical pipe (49) plus the load (25).
-* the water room is playable from 16623, i.e. the 95-frame emergence at 16623–16717 is
-  charged to the *room 3* bucket. Any room-4 accounting must start at 16623.
+* the water room's emerge script starts at 16623 and its first control frame is 16718, so
+  the 95-frame emergence at 16623–16717 is charged to the *room 3* bucket: the transition
+  after the trigger is 74 frames (49 descent + 25 load), then 95 frames of emergence.
 
 Because `VerticalPipeEntry` never touches `Player_X_Position`, the 49-frame descent and
 the 25-frame load are independent of how the trigger was reached: **the only optimisable
@@ -142,3 +143,15 @@ the 16494 hit is at x = 3406 (`(78+3)>>4 = 5`) → `$11`. So the saving requires
 Next: sweep the flight pad tail (drop A / hold `0x02` near the apex) to land at
 x 3380–3391 with the same 16494 timing, then re-verify that `AreaPointer` = $02 and the
 water-room entry state matches the canonical one before claiming the 55 frames.
+
+## 8. Is the 74-frame transition fixed? Yes.
+
+* Item 3 of the plan ("re-check `AreaChangeTimer`) answered by measurement: the canonical
+  trigger 16549 → emergence start 16623 = **74 frames**, and the braking variant's trigger
+  16494 → emergence start **16568** = **74 frames** as well, even though it changes the
+  destination. So the descent (49) + load (25) length does not depend on the approach, the
+  pipe half, or the destination; the emerge script is 95 frames in both runs
+  (y falls 240→145 at 1 px/frame, stopping at y < $91).
+* Consequence: the bucket's duration is `195 play + 74 transition + 95 emerge = 364`, and
+  any gain in this bucket is exactly the gain in the trigger frame — a 16494 trigger would
+  move room-4 control from 16718 to 16663 (−55).
