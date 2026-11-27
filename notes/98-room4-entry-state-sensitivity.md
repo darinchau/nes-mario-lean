@@ -5,7 +5,7 @@ entry position (`14336`) and with the whole entry tuple assumed. Which parts of 
 ~2 KB of RAM are load-bearing, and how far can each be relaxed?
 
 Tooling: `NesMario/Endgame/Room4EntryState.lean` (new), `WaterRoom.speed_envelope` (new public
-form of the private envelope). Everything below is `lake build`-checked; the only axioms are
+form of the private envelope), `tools/vram/room4_dispatch_check.py` (corroboration, §6). Everything below is `lake build`-checked; the only axioms are
 `propext`, `Classical.choice`, `Quot.sound` (`#print axioms`, see §5).
 
 ## 1. The chain, as a function of the entry position
@@ -115,6 +115,32 @@ Unchanged by this note:
 | | `in_room_of_x0_ge` | `14000 ≤ X0 → 275200 − X0 ≤ 16325·16` |
 | | `needFrom_{14000,14383,14384}` | the demand at the three edges: `16325`, `16302`, `16301` |
 | | `entry_in_window`, `window_width` | `14336 ∈ [14000, 14384)`, width `384` |
+
+## 6. Machine corroboration for the premise `notes/97` isolates
+
+`notes/97` shows the bytes `L4DP` actually consumes (`$86`/`$6d`/`$0400`) have eight writer
+families outside `PlayerCtrlRoutine` (vine `$b410`, whirlpool `$b81f`, platform `$d619`, climb
+`$dead`, impede `$df79`, scroll clamp `$b01a`, area init `$9168`, respawn `$c091`), so §2's
+"unused" rows are unused *provided none of those families fires*.  That is checkable on the
+machine over the whole room:
+
+```
+PYTHONUTF8=1 python tools/vram/room4_dispatch_check.py
+frames 16719..17414
+  Player_State values seen : [0, 1]        # no climbing/platform/spring states
+  abs speed ($0700) values : [1..24]       # never above the cap
+  state violations         : 0
+  ledger violations        : 0             # x24(+1) - x24 = 16 * $57 on every frame
+  abs > 24 violations      : 0
+  verdict: no override-writer evidence
+```
+
+The ledger identity is the sharp part: each of the eight families writes `$86`/`$6d`/`$0400`
+*directly*, so any one of them firing would break `Δx24 = 16·$57` on that frame.  Over the
+696 frames it never breaks, and `$57` stays inside `[-24, 24]` (so `$0700`/`$0705` never carry
+an absolute that friction did not produce).  This does not *prove* unreachability of the eight
+families from an arbitrary entry state — that is the remaining work `notes/97` §3 names — but it
+shows the premise holds on the only trajectory the theorem is applied to.
 
 Reproduce:
 
