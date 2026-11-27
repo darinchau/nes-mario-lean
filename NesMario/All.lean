@@ -81,6 +81,7 @@ import NesMario.Endgame.Room4DispatchInduction
 import NesMario.Endgame.Room4EntryState
 import NesMario.Endgame.Room4EntryOnly
 import NesMario.Endgame.Room4Simulation
+import NesMario.Endgame.Room4SpeedLaw
 import NesMario.Endgame.Room4WaterStep
 import NesMario.Endgame.Room4XPhysics
 import NesMario.Endgame.WaterRoom
