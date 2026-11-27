@@ -74,6 +74,8 @@ theorem guarded_rows {r : RowData} (h : Guarded r) :
     fricRow r = 1 ∧ fricOf r = 152 ∧ (capRow r = 1 ∨ capRow r = 2) ∧ capOf r ≤ 24
 theorem capOf_guarded {r : RowData} (h : Guarded r) :
     capOf r = if r.state && r.water then 16 else 24
+theorem guarded_friction_forms {r : RowData} (h : Guarded r) :
+    fricOf r = 152 ∧ (capOf r = 16 ∨ capOf r = 24)
 ```
 
 with `Guarded r := r.ab.toNat ≤ 24 ∧ r.running = 0 ∧ r.ges.toNat = 8` — exactly the invariant
@@ -84,7 +86,18 @@ is the model's `ground` flag with `cap ≤ 24`. The three rows the audit flagged
 by guard (rows), harmless by §2 (`$0400`), and still open only as a *dispatch* question
 (`$070e`, §4).
 
-Axioms: `propext, Quot.sound`.
+Axioms: `propext, Quot.sound` on all three theorems.
+
+**Bridge still syntactic.** What the room bound consumes is not the table values but the
+step *function*: the ROM's step with rows `(friction 152, cap 16/24)` is `update` itself. That
+step-equality (`rowUpdate r a u = update a u` for guarded, invariant data) is true but was
+resisted by the syntactic shape of the `Id.run do` bodies — `bv_decide` covers BitVec
+hypotheses but the goal there is a record equality inside `pure`, so it needs a hand-written
+`Motion.ext` bridge rather than a decision procedure. It is a formalisation chore, not a
+mathematical gap: the arithmetic of both bodies is identical once `guarded_friction_forms`
+fixes the two rows (that is exactly the check the audit performed numerically, 0/16 000).
+The honest status is therefore: **row exclusion proved, step-equality pending as a syntactic
+lemma** — nothing is assumed about the rows any more.
 
 ## 4. What is left: the dispatch side, as one lemma
 
