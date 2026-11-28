@@ -27,7 +27,7 @@ page 7 above `$076F` was inert). §4 shows the page-7 premise is measurably fals
 | *all* game logic runs inside the NMI handler | `$8175: jsr OperModeExecutionTree` at the end of NMI (`$8082`..`$8181`) |
 | NMI work: `InitScroll`, `UpdateScreen`, `SoundEngine`, `ReadJoypads`, `PauseRoutine`, `UpdateTopScore`, `MoveSpritesOffscreen`, `SpriteShuffler`, then `OperModeExecutionTree` | `$80AB,$80C3,$80E4,$80E7,$80EA,$80ED,$814A,$814D,$8175` |
 | NMIs are masked for the whole handler and re-enabled just before `rti` | `$8082`..`$808C` clear bit 7 of `Mirror_PPU_CTRL_REG1`; `$817C: 09 80` sets it again |
-| there is no IRQ: single `sei` at reset, **no `cli` anywhere**, and `$4017` is never written, so `I` is never cleared (the APU frame IRQ may sit enabled-but-masked forever) | `$8000: 78`; grep `cli` → 0 hits; grep `$4017` → 0 hits |
+| there is no IRQ: single `sei` at reset, **no `cli` anywhere**, so `I` is never cleared; and the one `$4017` write (`$F2DB: sta JOY2`, `SndOn`, reached every non-title frame via `SoundEngine` `$80E4`) stores `#$FF`, i.e. **sets bit 6, the frame-IRQ inhibit**, so the APU frame IRQ is actively disabled as well as masked | `$8000: 78`; grep `cli` → 0 hits; `$F2D9: a9 ff` → `$F2DB: 8d 17 40` |
 | the IRQ vector is dead data anyway | `$FFFE: .dd2 BrickShatterEnvData+6` = `$FFF0`, inside CHR/data |
 
 So a 6502 instruction boundary is the only place anything can happen, and the only thing that can happen there is
