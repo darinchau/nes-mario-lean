@@ -25,3 +25,4 @@ import NesMario.Bounds.StackDiscipline
 import NesMario.Bounds.Hcov
 import NesMario.Bounds.ZeroPage
 import NesMario.Bounds.WriterEntry
+import NesMario.Bounds.Coverage
