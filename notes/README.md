@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [110-route-coverage-skeleton.md](110-route-coverage-skeleton.md) | current | Explicit finite route-case coverage, alternative lower bounds, and machine/objective-level 17,671-frame deadline interfaces; coverage itself remains open |
 | [108-machine-bridge-cpu-congruence.md](108-machine-bridge-cpu-congruence.md) | current | Clean-state `CongM` infrastructure and complete PPU `vwrite`/`regRead`/`regWrite` congruence for the exact-machine `CongF (step pad)` bridge |
 | [109-stage1-congruence-closed.md](109-stage1-congruence-closed.md) | current | Exact CPU opcode/tick/frame-step congruence; Stage 1 and Reach no longer require `CongF (step pad)` as a hypothesis |
 | [00-tooling-setup.md](00-tooling-setup.md) | current | Project-scoped `lean4` skill install (vendored `cameronfreer/lean4-skills`), helper-runtime env, verification evidence, host quirks, open gaps |
