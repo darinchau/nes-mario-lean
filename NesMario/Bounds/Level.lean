@@ -64,6 +64,14 @@ def romChunks : List Chunk := [
       0x1E, 0x22, 0x6A, 0x2E, 0x23, 0xAB, 0x0F, 0x09, 0x1E, 0x41, 0x68, 0x1E,
       0x2A, 0x8A, 0x2E, 0x23, 0xA2, 0x2E, 0x32, 0xEA, 0xFF,
   ]⟩,
+  /- area pointer $41 ($a105): 4-2: row-$0e override to the $2f warp room,
+     plus the later alternate entrances; needed by the route graph census -/
+  ⟨0xA105, [
+      0x0F, 0x02, 0x1E, 0x2F, 0x60, 0xE0, 0x3A, 0xA5, 0xA7, 0xDB, 0x80, 0x3B,
+      0x82, 0x8B, 0x02, 0xFE, 0x42, 0x68, 0x70, 0xBB, 0x25, 0xA7, 0x2C, 0x27,
+      0xB2, 0x26, 0xB9, 0x26, 0x9B, 0x80, 0xA8, 0x82, 0xB5, 0x27, 0xBC, 0x27,
+      0xB0, 0xBB, 0x3B, 0x82, 0x87, 0x34, 0xEE, 0x25, 0x6B, 0xFF,
+  ]⟩,
   /- area pointer $02 ($a19b): 8-4 water section: exit -> 8-4, page 16 -/
   ⟨0xA19B, [
       0x47, 0x9B, 0xCB, 0x07, 0xFA, 0x1D, 0x86, 0x9B, 0x3A, 0x87, 0x56, 0x07,
@@ -71,11 +79,18 @@ def romChunks : List Chunk := [
   ]⟩,
 ]
 
-/-- The ROM byte at CPU address `a` (`0` outside the embedded ranges). -/
-def romByte (a : Nat) : Nat :=
+/-- The ROM byte at CPU address `a`, or `none` when the compiled subset does not
+contain that address.  The distinction matters for variable-length enemy streams. -/
+def romByte? (a : Nat) : Option Nat :=
   match romChunks.find? (fun c => c.addr ≤ a && a < c.addr + c.bytes.length) with
-  | some c => c.bytes.getD (a - c.addr) 0
-  | none => 0
+  | some c =>
+      if h : a - c.addr < c.bytes.length then
+        some (c.bytes.get ⟨a - c.addr, h⟩)
+      else none
+  | none => none
+
+/-- The ROM byte at CPU address `a` (`0` outside the embedded ranges). -/
+def romByte (a : Nat) : Nat := (romByte? a).getD 0
 
 /-- `n` ROM bytes from CPU address `a`. -/
 def romBytes (a n : Nat) : List Nat := (List.range n).map fun i => romByte (a + i)
@@ -338,12 +353,16 @@ def row0eOverrides (ptr : Nat) : List (Nat × Nat × Nat) :=
     match fuel with
     | 0 => []
     | fuel + 1 =>
-      let b0 := romByte (base + off)
-      if b0 = 0xFF then []
-      else if b0 % 16 = 0x0E then
-        (romByte (base + off + 2) / 32, romByte (base + off + 1),
-          romByte (base + off + 2) % 32) :: go base (off + 3) fuel
-      else go base (off + 2) fuel
+      match romByte? (base + off) with
+      | none => []
+      | some b0 =>
+        if b0 = 0xFF then []
+        else if b0 % 16 = 0x0E then
+          match romByte? (base + off + 1), romByte? (base + off + 2) with
+          | some b1, some b2 =>
+              (b2 / 32, b1, b2 % 32) :: go base (off + 3) fuel
+          | _, _ => []
+        else go base (off + 2) fuel
   go (enemyDataAddr ptr) 0 200
 
 /-- The row-`$0e` override that applies in `world`: `(areaPointer, entrancePage)`. -/
