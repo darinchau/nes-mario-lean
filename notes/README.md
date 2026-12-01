@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [116-route-write-events-and-reset-boundary.md](116-route-write-events-and-reset-boundary.md) | current | RAM event lemmas for all graph transition kinds and a proved reset-shape counterexample; choose reset segmentation, no-death restriction, or reset-aware walks before item 3 |
 | [115-post-boot-route-domain.md](115-post-boot-route-domain.md) | current | Exact power/reset RAM lemmas, post-boot reachability domain, and conditional validity induction from the route step law |
 | [114-route-entry-domain-boundary.md](114-route-entry-domain-boundary.md) | historical | Arbitrary-state counterexample and domain choice; superseded by the selected post-boot domain in note 115 |
 | [113-route-validity-and-step-law.md](113-route-validity-and-step-law.md) | current | Proved valid-key closure, compression correctness, and the generic exact-machine `RouteStepLaw` to graph-path bridge; SMB machine laws remain open |
