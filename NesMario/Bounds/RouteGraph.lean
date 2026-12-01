@@ -341,6 +341,23 @@ def machineRouteTrace (entry : Nes) (pads : List UInt8) : List RouteKey :=
 def MachineRouteValid (entry : Nes) : Prop :=
   ∀ pads key, key ∈ machineKeyTrace entry pads → key.Valid
 
+/-- Power-on RAM is zero-filled, so an arbitrary `Nes.rom` entry is not already a valid
+route-key state.  Reachable post-boot states must therefore be specified separately. -/
+theorem machineRouteKey_rom_invalid (rom : Rom) :
+    ¬ (machineRouteKey (Nes.rom rom)).Valid := by
+  intro h
+  have h8 : (8 : UInt8) < 8 := by
+    simpa [RouteKey.Valid, machineRouteKey, Smb.r8, Nes.rom, Nes.power] using h.1
+  exact (by decide) h8
+
+/-- The unqualified arbitrary-power-on validity invariant is false. -/
+theorem machineRouteValid_rom_false (rom : Rom) :
+    ¬ MachineRouteValid (Nes.rom rom) := by
+  intro h
+  apply machineRouteKey_rom_invalid rom
+  apply h [] (machineRouteKey (Nes.rom rom))
+  simp [machineKeyTrace, machineRams]
+
 /-- The machine-side validity invariant descends to the compressed route trace. -/
 theorem mem_machineRouteTrace_valid (entry : Nes) (hvalid : MachineRouteValid entry)
     {pads : List UInt8} {key : RouteKey} (hk : key ∈ machineRouteTrace entry pads) : key.Valid :=
