@@ -1,7 +1,9 @@
 # 114 — Route entry domain: genuine boundary, with correction
 
-Status: item 1 of the ordered plan (valid reachable RAM keys) has a genuine domain boundary.
-Items 2–3 are intentionally not advanced until the entry/reachability domain is chosen.
+Status: historical boundary note.  The user selected option (a), post-boot reachability
+(m01924); the explicit domain and conditional validity induction are now implemented in
+`notes/115-post-boot-route-domain.md` and `NesMario/Bounds/RouteDomain.lean`.  The actual
+SMB step law remains open.
 
 ## Correct finding
 
