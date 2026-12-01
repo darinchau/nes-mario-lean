@@ -18,15 +18,3 @@ first in every Bash call that needs them:
 ```bash
 source scripts/lean4-env.sh && lean4-skills-preflight
 ```
-
-## Reply style
-
-End your answer with a ## Summary section, placed last, with a line (---) above it. Bottom line only. Nothing new. Show a line only when there is new content.
-
-- TL;DR: Always. What was done this round. One line only.
-- Result: After experiment rounds. Positive/negative/mixed. Key figures. One line only.
-- Next: Action items, only if I must do something. Numbered, action in **bold**
-- Decide: Decisions I need to make. Question numbered, then options laid out as (a), (b), ...
-- Risks: Things worth flagging
-- Git: Always. Commits you have made in this step.
-- Acronyms: Always. Acronyms used.
