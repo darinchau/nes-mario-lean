@@ -7,7 +7,8 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
-| [114-route-entry-domain-boundary.md](114-route-entry-domain-boundary.md) | current | Corrected counterexample: arbitrary `Nes` states with world byte ≥8 violate route validity; real `Nes.ofINes` RAM is zero-filled. Item 1 needs an explicit reachable post-boot entry domain before items 2–3 |
+| [115-post-boot-route-domain.md](115-post-boot-route-domain.md) | current | Exact power/reset RAM lemmas, post-boot reachability domain, and conditional validity induction from the route step law |
+| [114-route-entry-domain-boundary.md](114-route-entry-domain-boundary.md) | historical | Arbitrary-state counterexample and domain choice; superseded by the selected post-boot domain in note 115 |
 | [113-route-validity-and-step-law.md](113-route-validity-and-step-law.md) | current | Proved valid-key closure, compression correctness, and the generic exact-machine `RouteStepLaw` to graph-path bridge; SMB machine laws remain open |
 | [112-route-graph-census.md](112-route-graph-census.md) | current | ROM-derived 144-key graph, 4717-path Lean/Python census, exact-machine route projection, and explicit machine-coverage/non-ACE obligations |
 | [110-route-coverage-skeleton.md](110-route-coverage-skeleton.md) | current | Explicit finite route-case coverage, alternative lower bounds, and machine/objective-level 17,671-frame deadline interfaces; coverage itself remains open |
