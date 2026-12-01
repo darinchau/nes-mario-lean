@@ -341,22 +341,15 @@ def machineRouteTrace (entry : Nes) (pads : List UInt8) : List RouteKey :=
 def MachineRouteValid (entry : Nes) : Prop :=
   ∀ pads key, key ∈ machineKeyTrace entry pads → key.Valid
 
-/-- Power-on RAM is zero-filled, so an arbitrary `Nes.rom` entry is not already a valid
-route-key state.  Reachable post-boot states must therefore be specified separately. -/
-theorem machineRouteKey_rom_invalid (rom : Rom) :
-    ¬ (machineRouteKey (Nes.rom rom)).Valid := by
-  intro h
-  have h8 : (8 : UInt8) < 8 := by
-    simpa [RouteKey.Valid, machineRouteKey, Smb.r8, Nes.rom, Nes.power] using h.1
-  exact (by decide) h8
-
-/-- The unqualified arbitrary-power-on validity invariant is false. -/
-theorem machineRouteValid_rom_false (rom : Rom) :
-    ¬ MachineRouteValid (Nes.rom rom) := by
-  intro h
-  apply machineRouteKey_rom_invalid rom
-  apply h [] (machineRouteKey (Nes.rom rom))
-  simp [machineKeyTrace, machineRams]
+/-- An arbitrary machine state whose world byte is outside the eight-world domain cannot
+satisfy the unqualified validity invariant.  Reachability assumptions are therefore essential. -/
+theorem machineRouteValid_not_of_world (entry : Nes)
+    (hworld : 8 ≤ Smb.worldNumber entry.ram) : ¬ MachineRouteValid entry := by
+  intro hvalid
+  have hk := hvalid [] (machineRouteKey entry) (by simp [machineKeyTrace, machineRams, machineRouteKey])
+  have hlt : Smb.worldNumber entry.ram < 8 := by
+    simpa [machineRouteKey, ramRouteKey] using hk.1
+  exact (Nat.not_lt_of_ge hworld) hlt
 
 /-- The machine-side validity invariant descends to the compressed route trace. -/
 theorem mem_machineRouteTrace_valid (entry : Nes) (hvalid : MachineRouteValid entry)
