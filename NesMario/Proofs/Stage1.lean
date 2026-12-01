@@ -1,6 +1,6 @@
 import NesMario.Proofs.Cong
 import NesMario.Proofs.StepCong
-import NesMario.Proofs.StepCongPpu
+import NesMario.Proofs.StepCongCpuTick
 
 /-!
 # Stage 1: `abs`-sufficiency of the frame abstraction
@@ -119,9 +119,10 @@ theorem concretize_abs_clean (rom : ByteArray) (base n : Nes)
 
 /-- **Stage 1 (step form).**  If the step erases the junk fields (weak `CongF` congruence), then
 running it from `Nes.clean n` and from `n` has the same abstraction. -/
-theorem step_clean_abs (pad : UInt8) (h : CongF (step pad)) (n : Nes) :
+theorem step_clean_abs (pad : UInt8) (n : Nes) :
     abs (step pad (Nes.clean n)) = abs (step pad n) := by
-  have h1 : Nes.clean (step pad (Nes.clean n)) = Nes.clean (step pad n) := (h n).symm
+  have h1 : Nes.clean (step pad (Nes.clean n)) = Nes.clean (step pad n) :=
+    (step_cong pad n).symm
   calc abs (step pad (Nes.clean n))
       = abs (Nes.clean (step pad (Nes.clean n))) := (abs_clean _).symm
     _ = abs (Nes.clean (step pad n)) := by rw [h1]
@@ -134,13 +135,13 @@ theorem next_eq_abs_step (rom : ByteArray) (base n : Nes) (pad : UInt8)
     (hb : Nes.ofINes rom = .ok base)
     (hprg : n.prg = base.prg) (hchr : n.chr = base.chr)
     (hpad1 : n.pad1 = base.pad1) (hfrozen : n.frozen = base.frozen)
-    (hfr : n.frameReady = base.frameReady) (hcong : CongF (step pad)) :
+    (hfr : n.frameReady = base.frameReady) :
     GameState.next rom pad (abs n) = .ok (abs (step pad n)) := by
   have hc := concretize_abs_clean rom base n hb hprg hchr hpad1 hfrozen hfr
   unfold GameState.next
   rw [hc]
   show Except.ok (abs (step pad (Nes.clean n))) = Except.ok (abs (step pad n))
-  rw [step_clean_abs pad hcong n]
+  rw [step_clean_abs pad n]
 
 /-! ## 5. The frame-boundary predicate (stage 2's obligation) -/
 

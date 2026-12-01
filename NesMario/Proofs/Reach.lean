@@ -46,10 +46,10 @@ theorem next_correct_of_concretize (rom : ByteArray) (pad : UInt8) (n : Nes)
 /-- **Frame map, reachable form.**  A frame boundary plus non-interference of the junk fields gives
 exactness.  (This is `next_eq_abs_step`, restated as the stage-3 interface.) -/
 theorem next_correct_reachable (rom : ByteArray) (pad : UInt8) (n : Nes)
-    (h : frameBoundary rom n) (hcong : CongF (step pad)) :
+    (h : frameBoundary rom n) :
     GameState.next rom pad (abs n) = .ok (abs (step pad n)) := by
   obtain ⟨base, hb, hprg, hchr, hpad1, hfrozen, hfr⟩ := h
-  exact next_eq_abs_step rom base n pad hb hprg hchr hpad1 hfrozen hfr hcong
+  exact next_eq_abs_step rom base n pad hb hprg hchr hpad1 hfrozen hfr
 
 /-- Parameterised by the ROM's own initial state rather than by a `frameBoundary` proof, for callers
 that already hold `Nes.ofINes rom = .ok base`. -/
@@ -57,9 +57,9 @@ theorem next_correct_of_boundary (rom : ByteArray) (base n : Nes) (pad : UInt8)
     (hb : Nes.ofINes rom = .ok base)
     (hprg : n.prg = base.prg) (hchr : n.chr = base.chr)
     (hpad1 : n.pad1 = base.pad1) (hfrozen : n.frozen = base.frozen)
-    (hfr : n.frameReady = base.frameReady) (hcong : CongF (step pad)) :
+    (hfr : n.frameReady = base.frameReady) :
     GameState.next rom pad (abs n) = .ok (abs (step pad n)) :=
-  next_eq_abs_step rom base n pad hb hprg hchr hpad1 hfrozen hfr hcong
+  next_eq_abs_step rom base n pad hb hprg hchr hpad1 hfrozen hfr
 
 /-- The converse direction of the definition, for completeness: `next` really does run the full
 emulator from the concretised state. -/
