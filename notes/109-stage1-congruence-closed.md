@@ -76,8 +76,7 @@ theorem step_clean_abs (pad : UInt8) (n : Nes) :
 theorem next_eq_abs_step (rom : ByteArray) (base n : Nes) (pad : UInt8)
     (hb : Nes.ofINes rom = .ok base)
     (hprg : n.prg = base.prg) (hchr : n.chr = base.chr)
-    (hpad1 : n.pad1 = base.pad1) (hfrozen : n.frozen = base.frozen)
-    (hfr : n.frameReady = base.frameReady) :
+    (hfrozen : n.frozen = base.frozen) (hfr : n.frameReady = base.frameReady) :
     GameState.next rom pad (abs n) = .ok (abs (step pad n))
 ```
 
@@ -95,13 +94,25 @@ additional assumption renamed as a theorem.
   `next_correct_reachable`: only the standard logical axioms (`propext`, `Classical.choice`,
   `Quot.sound`), with no `sorryAx` and no `native_decide` introduced by this work.
 
+## Follow-up: `pad1` is not a boundary invariant
+
+While starting Stage 2, I found that the original `frameBoundary` required `n.pad1 = base.pad1`.
+That is false after a nonzero controller byte: `Nes.step` starts with `{ n with pad1 := pad }`.
+The field is already dead at entry because `step` overwrites it before any read.  The new
+`concretize_abs_clean_romPad` lemma allows the ROM's `pad1` in the concretized state, and
+`next_eq_abs_step` removes the `hpad1` premise by reducing the two step inputs after that
+overwrite.  `frameBoundary` and the two `Reach` wrappers now omit `pad1`; the root build remains
+green.  This is a correctness fix to the proposed Stage 2 invariant, not an extra assumption.
+
 ## What is still open
 
 This closes the non-interference half of the bridge, not the entire optimality proof.  The next
-bridge obligation is Stage 2: preservation of `frameBoundary` by `step`, followed by the
-wall-clock/abstract-game-frame relationship and the remaining route/physics assumptions.  The
-existing notes 82/83/107 are historical where they describe Stage 1 as conditional; this note
-records the discharged API.
+bridge obligation is Stage 2: preservation of `frameBoundary` by `step` on the valid-ROM and
+reachable execution domain, followed by the wall-clock/abstract-game-frame relationship and the
+remaining route/physics assumptions.  A universal theorem for arbitrary ROMs would be false:
+malformed code can fault/freeze, and a run that never raises `frameReady` can exhaust the
+200,000-tick fuel.  The existing notes 82/83/107 are historical where they describe Stage 1 as
+conditional; this note records the discharged API.
 
 No controller input or reference movie was changed.  Scratch experiments under `scratch/` are
 not part of the proof or the commit.
