@@ -6,6 +6,7 @@ import NesMario.Frame
 import NesMario.Proofs.Basic
 import NesMario.Proofs.Boundary
 import NesMario.Proofs.Reach
+import NesMario.Proofs.StepCongCpu
 import NesMario.Proofs.NonInterference
 import NesMario.Endgame.Axe
 import NesMario.Endgame.Prune
