@@ -17,7 +17,8 @@ import NesMario.Proofs.StepCongCpuTick
 Stage 1 is the statement that the abstraction is *sufficient*: two states at a frame boundary that
 agree on `abs` and on the ROM evolve to states that agree on `abs`.  Such states always differ on
 `cyc` (and possibly `fault`), so the bridge between them is `Nes.setJunk c d` — overwrite exactly
-those two fields — together with `Junky (step pad)`: "the step reads neither `cyc` nor `fault`".
+those two fields — together with the proved `CongF (step pad)`: "the step's cleaned result does not
+ depend on `cyc` or `fault`".
 
 * `abs_setJunk` — `abs` cannot see the two junk fields;
 * `concretize_abs_eq_iff` — `concretize rom (abs n) = .ok n` iff `n` agrees with the ROM's initial
@@ -32,16 +33,13 @@ those two fields — together with `Junky (step pad)`: "the step reads neither `
 * `frameBoundary` / `frameBoundary_ofINes` — the predicate stage 2 (`NesMario/Proofs/Reach.lean`)
   must preserve, and the fact that the ROM's own initial state satisfies it.
 
-The residual hypothesis is `CongF (step pad)` (`NesMario/Proofs/Cong.lean:125`), *not*
-`Junky (step pad)`: `Junky` also requires the step not to *write* the junk fields, which is false for
-`apuTick` (`cyc := n.cyc + 1`) and `setFault` (`fault := n.fault <|> some msg`) — see
-`notes/45-abs-commutation-proof.md` §8.6.  `CongF f := ∀ n, clean (f n) = clean (f (clean n))` erases
-the junk fields on both sides and is satisfied by both writers; `CongF_ofJunky` recovers the `Junky`
-form where it applies (every other primitive).  `StepCong` reduces `Junky` to the single-`if`
-primitives of the CPU, APU and PPU pipeline (proved there), and the PPU dot body follows cell by
-cell in `NesMario/Proofs/StepCongPpu.lean` (`ppuDotBodyJunkFree`: all eight `PpuDotBodyJunkFree`
-fields, the last PPU residue of stage 1).  See `notes/82-l5-stage1-close.md` and
-`notes/83-ppu-dot-body-junkfree.md`.
+The non-interference proof is now closed by `NesMario/Proofs/StepCongCpuTick.lean` (`step_cong`).
+The weaker `CongF` relation is necessary: `Junky` also requires the step not to *write* the junk
+fields, which is false for `apuTick` (`cyc := n.cyc + 1`) and `setFault`
+(`fault := n.fault <|> some msg`) — see `notes/45-abs-commutation-proof.md` §8.6.  `CongF f :=
+∀ n, clean (f n) = clean (f (clean n))` erases the junk fields on both sides and is satisfied by
+both writers; `CongF_ofJunky` recovers the `Junky` form where it applies.  The opcode, tick and
+fuel-loop assembly is recorded in `notes/109-stage1-congruence-closed.md`.
 -/
 namespace NesMario
 
@@ -115,10 +113,27 @@ theorem concretize_abs_clean (rom : ByteArray) (base n : Nes)
   rw [concretize_abs_setJunk rom base n hb hprg hchr hpad1 hfrozen hfr]
   rw [ofINes_junk rom base hb |>.1, ofINes_junk rom base hb |>.2, Nes.setJunk_zero]
 
+/-- The concrete realiser, retaining the ROM's initial `pad1` only until `step` overwrites it.
+Unlike `concretize_abs_clean`, this does not require the input state's `pad1` to agree with the
+ROM: `abs` forgets that field and `step` initializes it from the controller byte. -/
+theorem concretize_abs_clean_romPad (rom : ByteArray) (base n : Nes)
+    (hb : Nes.ofINes rom = .ok base)
+    (hprg : n.prg = base.prg) (hchr : n.chr = base.chr)
+    (hfrozen : n.frozen = base.frozen) (hfr : n.frameReady = base.frameReady) :
+    concretize rom (abs n) = .ok ({ Nes.clean n with pad1 := base.pad1 }) := by
+  let n' : Nes := { n with pad1 := base.pad1 }
+  have habs : abs n' = abs n := by
+    rfl
+  have hc := concretize_abs_clean rom base n' hb
+    (by simpa [n'] using hprg) (by simpa [n'] using hchr) (by rfl)
+    (by simpa [n'] using hfrozen) (by simpa [n'] using hfr)
+  rw [habs] at hc
+  exact hc
+
 /-! ## 4. Stage 1 in the sharp form -/
 
-/-- **Stage 1 (step form).**  If the step erases the junk fields (weak `CongF` congruence), then
-running it from `Nes.clean n` and from `n` has the same abstraction. -/
+/-- **Stage 1 (step form).**  Running the proved step from `Nes.clean n` and from `n` has the
+same abstraction. -/
 theorem step_clean_abs (pad : UInt8) (n : Nes) :
     abs (step pad (Nes.clean n)) = abs (step pad n) := by
   have h1 : Nes.clean (step pad (Nes.clean n)) = Nes.clean (step pad n) :=
@@ -129,32 +144,32 @@ theorem step_clean_abs (pad : UInt8) (n : Nes) :
     _ = abs (step pad n) := abs_clean _
 
 /-- **Stage 1.**  At a frame boundary, the abstract frame map applied to `abs n` *is* the
-abstraction of the machine step from `n`.  The only hypothesis beyond the boundary fields is
-`CongF (step pad)`: the step does not depend on `cyc`/`fault`. -/
+abstraction of the machine step from `n`.  The initial `pad1` is irrelevant because `step`
+overwrites it with `pad`; all remaining boundary fields are explicit hypotheses. -/
 theorem next_eq_abs_step (rom : ByteArray) (base n : Nes) (pad : UInt8)
     (hb : Nes.ofINes rom = .ok base)
     (hprg : n.prg = base.prg) (hchr : n.chr = base.chr)
-    (hpad1 : n.pad1 = base.pad1) (hfrozen : n.frozen = base.frozen)
-    (hfr : n.frameReady = base.frameReady) :
+    (hfrozen : n.frozen = base.frozen) (hfr : n.frameReady = base.frameReady) :
     GameState.next rom pad (abs n) = .ok (abs (step pad n)) := by
-  have hc := concretize_abs_clean rom base n hb hprg hchr hpad1 hfrozen hfr
+  have hc := concretize_abs_clean_romPad rom base n hb hprg hchr hfrozen hfr
   unfold GameState.next
   rw [hc]
-  show Except.ok (abs (step pad (Nes.clean n))) = Except.ok (abs (step pad n))
+  change Except.ok (abs (step pad (Nes.clean n))) = Except.ok (abs (step pad n))
   rw [step_clean_abs pad n]
 
 /-! ## 5. The frame-boundary predicate (stage 2's obligation) -/
 
 /-- At a frame boundary the fields `abs` does not carry are at the values `Nes.ofINes` gives them:
-the ROM, `pad1 = 0`, `frozen = false`, `frameReady = false` (those are the structure defaults of
-`Nes`, `NesMario/Machine.lean:47,65,76`).  (`cyc`/`fault` are free.) -/
+the ROM, `frozen = false`, and `frameReady = false` (those are the structure defaults of
+`Nes`, `NesMario/Machine.lean:47,65,76`).  (`cyc`/`fault`/`pad1` are free: the first two are junk,
+and `step` overwrites the last one.) -/
 def frameBoundary (rom : ByteArray) (n : Nes) : Prop :=
   ∃ base, Nes.ofINes rom = .ok base ∧ n.prg = base.prg ∧ n.chr = base.chr ∧
-    n.pad1 = base.pad1 ∧ n.frozen = base.frozen ∧ n.frameReady = base.frameReady
+    n.frozen = base.frozen ∧ n.frameReady = base.frameReady
 
 /-- The ROM's own initial state is a frame boundary. -/
 theorem frameBoundary_ofINes {rom : ByteArray} {base : Nes} (h : Nes.ofINes rom = .ok base) :
     frameBoundary rom base :=
-  ⟨base, h, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨base, h, rfl, rfl, rfl, rfl⟩
 
 end NesMario
