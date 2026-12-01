@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [114-power-on-route-domain-boundary.md](114-power-on-route-domain-boundary.md) | current | Proved arbitrary `Nes.rom` power-on route validity is false; decision needed between a post-boot domain and full boot/death/invalid-state coverage |
 | [113-route-validity-and-step-law.md](113-route-validity-and-step-law.md) | current | Proved valid-key closure, compression correctness, and the generic exact-machine `RouteStepLaw` to graph-path bridge; SMB machine laws remain open |
 | [112-route-graph-census.md](112-route-graph-census.md) | current | ROM-derived 144-key graph, 4717-path Lean/Python census, exact-machine route projection, and explicit machine-coverage/non-ACE obligations |
 | [110-route-coverage-skeleton.md](110-route-coverage-skeleton.md) | current | Explicit finite route-case coverage, alternative lower bounds, and machine/objective-level 17,671-frame deadline interfaces; coverage itself remains open |
