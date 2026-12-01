@@ -50,6 +50,33 @@ def routeKeys : List RouteKey :=
     (List.range 4).flatMap fun level =>
       (List.range (worldSize world)).map fun area => ⟨world, level, area⟩
 
+/-- A key is valid exactly when all three ROM table indices are in range.  This is
+an invariant to be established for machine states, not an assumption that arbitrary
+RAM already satisfies it. -/
+def RouteKey.Valid (key : RouteKey) : Prop :=
+  key.world < 8 ∧ key.level < 4 ∧ key.area < worldSize key.world
+
+/-- The finite key list is precisely the valid-key invariant. -/
+theorem mem_routeKeys_iff_valid (key : RouteKey) : key ∈ routeKeys ↔ key.Valid := by
+  simp only [routeKeys, List.mem_flatMap, List.mem_range, List.mem_map]
+  constructor
+  · rintro ⟨w, hw, l, hl, a, ha, hkey⟩
+    cases hkey
+    exact ⟨by omega, by omega, by omega⟩
+  · rintro ⟨hw, hl, ha⟩
+    refine ⟨key.world, ?_, key.level, ?_, key.area, ?_, rfl⟩
+    · omega
+    · omega
+    · exact ha
+
+set_option maxRecDepth 100000 in
+/-- The census has one key for each of the 36 area slots and four level counters. -/
+theorem routeKeys_length : routeKeys.length = 144 := by decide
+
+set_option maxRecDepth 100000 in
+/-- No valid area triple occurs twice in the census. -/
+theorem routeKeys_nodup : routeKeys.Nodup := by decide
+
 /-- The ROM area pointer selected by `FindAreaPointer` ($9c13). -/
 def keyPointer (key : RouteKey) : Nat := findAreaPointer key.world key.area
 
@@ -116,6 +143,22 @@ def routeEdges (key : RouteKey) : List RouteEdge :=
       [⟨⟨key.world + 1, 0, 0⟩, .world⟩]
     else []
   normal ++ pipe ++ nextWorld ++ (warpPointers key).flatMap (warpEdgesFrom key)
+
+/-- Boolean form of edge closure, used to keep the finite proof kernel-evaluable. -/
+def routeEdgesClosed : Bool :=
+  routeKeys.all fun key => (routeEdges key).all fun e => routeKeys.contains e.dest
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 2000000 in
+/-- Every edge in the candidate graph has a valid destination. -/
+theorem routeEdgesClosed_true : routeEdgesClosed = true := by decide
+
+/-- Edge closure in the valid-key invariant, without exposing the Boolean implementation. -/
+theorem routeEdges_closed {key : RouteKey} (hk : key ∈ routeKeys)
+    {e : RouteEdge} (he : e ∈ routeEdges key) : e.dest.Valid := by
+  apply (mem_routeKeys_iff_valid e.dest).mp
+  apply List.contains_iff_mem.mp
+  apply (List.all_eq_true.mp ((List.all_eq_true.mp routeEdgesClosed_true) key hk)) e he
 
 /-- A list of keys is a candidate path when every adjacent pair is an explicit edge. -/
 def routePath : List RouteKey → Bool
@@ -211,10 +254,131 @@ def compressKeys : List RouteKey → List RouteKey
       if key = next then compressKeys (next :: rest)
       else key :: compressKeys (next :: rest)
 
+/-- One projected frame relation: a key may stay fixed or follow one candidate edge. -/
+def RouteStep (before after : RouteKey) : Prop :=
+  before = after ∨ ∃ e ∈ routeEdges before, e.dest = after
+
+/-- Every adjacent pair in a projected trace is a permitted frame relation. -/
+def routeStepPath : List RouteKey → Prop
+  | [] => True
+  | [_] => True
+  | before :: after :: rest => RouteStep before after ∧ routeStepPath (after :: rest)
+
+/-- The first key value of a nonempty list survives consecutive-key compression. -/
+theorem compressKeys_head? (key : RouteKey) (rest : List RouteKey) :
+    (compressKeys (key :: rest)).head? = some key := by
+  induction rest generalizing key with
+  | nil => rfl
+  | cons next rest ih =>
+    by_cases h : key = next
+    · subst next
+      simpa [compressKeys] using ih key
+    · simp [compressKeys, h]
+
+/-- Compressing consecutive duplicate keys turns a frame relation trace into a candidate
+route path.  This is the generic bridge; the machine-specific `RouteStep` proof remains
+an explicit obligation. -/
+theorem compressKeys_routePath : ∀ keys : List RouteKey, routeStepPath keys →
+    routePath (compressKeys keys) = true
+  | [], _ => rfl
+  | [_], _ => rfl
+  | before :: after :: rest, h => by
+    rcases h with ⟨hstep, htail⟩
+    by_cases heq : before = after
+    · subst after
+      simpa [compressKeys] using compressKeys_routePath (before :: rest) htail
+    · have htail' := compressKeys_routePath (after :: rest) htail
+      have hhead := compressKeys_head? after rest
+      cases hcomp : compressKeys (after :: rest) with
+      | nil =>
+        rw [hcomp] at hhead
+        simp at hhead
+      | cons key keys =>
+        have hkey : key = after := by
+          rw [hcomp] at hhead
+          injection hhead
+        subst key
+        have htail'' : routePath (after :: keys) = true := by
+          simpa [hcomp] using htail'
+        have hany : (routeEdges before).any (fun e => e.dest == after) = true := by
+          rcases hstep with heq' | ⟨e, he, hdest⟩
+          · exact (heq heq').elim
+          · apply List.any_eq_true.mpr
+            exact ⟨e, he, by simp [hdest]⟩
+        simp only [compressKeys, heq, ↓reduceIte, hcomp, routePath, hany, htail'',
+          Bool.true_and]
+
+/-- Compression selects existing keys; it never manufactures a new key. -/
+theorem mem_compressKeys {key : RouteKey} : ∀ {keys : List RouteKey},
+    key ∈ compressKeys keys → key ∈ keys
+  | [], h => by
+    change key ∈ ([] : List RouteKey) at h
+    exact h
+  | [before], h => by
+    change key ∈ [before] at h
+    exact h
+  | before :: after :: rest, h => by
+    by_cases heq : before = after
+    · subst after
+      have h' : key ∈ compressKeys (before :: rest) := by
+        simpa [compressKeys] using h
+      have h'' := mem_compressKeys h'
+      rcases List.mem_cons.mp h'' with rfl | hrest
+      · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hrest)
+    · have h' : key = before ∨ key ∈ compressKeys (after :: rest) := by
+        simpa [compressKeys, heq] using h
+      rcases h' with rfl | h'
+      · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (mem_compressKeys h')
+
 /-- Candidate route events of a finite exact-machine run.  No claim is made that this
 list is nonempty, valid, or complete for an arbitrary run. -/
 def machineRouteTrace (entry : Nes) (pads : List UInt8) : List RouteKey :=
   compressKeys (machineKeyTrace entry pads)
+
+/-- Validity of every raw frame key is the machine-side index invariant. -/
+def MachineRouteValid (entry : Nes) : Prop :=
+  ∀ pads key, key ∈ machineKeyTrace entry pads → key.Valid
+
+/-- The machine-side validity invariant descends to the compressed route trace. -/
+theorem mem_machineRouteTrace_valid (entry : Nes) (hvalid : MachineRouteValid entry)
+    {pads : List UInt8} {key : RouteKey} (hk : key ∈ machineRouteTrace entry pads) : key.Valid :=
+  hvalid pads key (mem_compressKeys hk)
+
+/-- The game-specific one-frame obligation at one machine state. -/
+def RouteStepLaw (n : Nes) : Prop :=
+  ∀ pad : UInt8, RouteStep (machineRouteKey n) (machineRouteKey (NesMario.step pad n))
+
+/-- The one-frame obligation at every prefix reachable from `entry`. -/
+def MachineRouteStepLaw (entry : Nes) : Prop :=
+  ∀ pads : List UInt8, RouteStepLaw (Endgame.run NesMario.step entry pads)
+
+/-- A prefix-indexed step law gives the adjacent-pair relation on every machine key trace. -/
+theorem routeStepPath_machineKeyTrace (entry : Nes) (pads : List UInt8)
+    (hlaw : MachineRouteStepLaw entry) : routeStepPath (machineKeyTrace entry pads) := by
+  induction pads generalizing entry with
+  | nil => trivial
+  | cons pad pads ih =>
+    cases pads with
+    | nil =>
+      simp only [machineKeyTrace, machineRams_cons, machineRams_nil, List.map_cons,
+        List.map_nil, routeStepPath]
+      exact ⟨hlaw [] pad, trivial⟩
+    | cons next rest =>
+      simp only [machineKeyTrace, machineRams_cons, List.map_cons, routeStepPath]
+      refine ⟨hlaw [] pad, ?_⟩
+      apply ih
+      intro ps
+      change RouteStepLaw (Endgame.run NesMario.step entry (pad :: ps))
+      exact hlaw (pad :: ps)
+
+/-- Consequently, the compressed exact-machine projection is a graph path whenever the
+machine step law has been proved.  This does not yet prove the law itself, endpoint
+conditions, simplicity, or the finite path-length bound. -/
+theorem machineRouteTrace_routePath (entry : Nes) (pads : List UInt8)
+    (hlaw : MachineRouteStepLaw entry) : routePath (machineRouteTrace entry pads) = true :=
+  compressKeys_routePath _ (routeStepPath_machineKeyTrace entry pads hlaw)
 
 /-- A route trace satisfies the candidate graph's shape, including its endpoints. -/
 def candidateTrace (entry : Nes) (pads : List UInt8) : Prop :=
