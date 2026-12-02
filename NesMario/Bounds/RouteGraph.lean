@@ -160,6 +160,30 @@ theorem routeEdges_closed {key : RouteKey} (hk : key ∈ routeKeys)
   apply List.contains_iff_mem.mp
   apply (List.all_eq_true.mp ((List.all_eq_true.mp routeEdgesClosed_true) key hk)) e he
 
+/-- A rank which strictly increases along every valid ROM-derived edge. -/
+def routeRank (key : RouteKey) : Nat := key.world * 20 + key.level * 5 + key.area
+
+def routeEdgesRank : Bool :=
+  routeKeys.all fun key => (routeEdges key).all fun e =>
+    decide (routeRank key < routeRank e.dest)
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 2000000 in
+theorem routeEdgesRank_true : routeEdgesRank = true := by decide
+
+/-- Every edge from a valid key strictly increases `routeRank`. -/
+theorem routeEdges_rank {key : RouteKey} (hvalid : key.Valid)
+    {e : RouteEdge} (he : e ∈ routeEdges key) : routeRank key < routeRank e.dest := by
+  have hkey := (List.all_eq_true.mp routeEdgesRank_true) key
+    ((mem_routeKeys_iff_valid key).mpr hvalid)
+  exact of_decide_eq_true ((List.all_eq_true.mp hkey) e he)
+
+/-- A list of strictly increasing ranks. -/
+def strictRanks : List Nat → Prop
+  | [] => True
+  | [_] => True
+  | before :: after :: rest => before < after ∧ strictRanks (after :: rest)
+
 /-- A list of keys is a candidate path when every adjacent pair is an explicit edge. -/
 def routePath : List RouteKey → Bool
   | [] => true
@@ -186,6 +210,57 @@ def pathsFromFuel : Nat → RouteKey → List (List RouteKey)
 def simplePath : List RouteKey → Bool
   | [] => true
   | key :: rest => !rest.contains key && simplePath rest
+
+/-- Valid paths have strictly increasing ranks. -/
+theorem routePath_strictRanks : ∀ path : List RouteKey, routePath path = true →
+    (∀ key ∈ path, key.Valid) → strictRanks (path.map routeRank)
+  | [], _, _ => trivial
+  | [_], _, _ => trivial
+  | before :: after :: rest, hp, hvalid => by
+    have hp' : (routeEdges before).any (fun e => e.dest == after) = true ∧
+        routePath (after :: rest) = true := by
+      simpa only [routePath, Bool.and_eq_true] using hp
+    obtain ⟨e, he, hdest⟩ := List.any_eq_true.mp hp'.1
+    have hd : e.dest = after := beq_iff_eq.mp hdest
+    have hrank : routeRank before < routeRank after := by
+      rw [← hd]
+      exact routeEdges_rank (hvalid before List.mem_cons_self) he
+    exact ⟨hrank, routePath_strictRanks (after :: rest) hp'.2
+      (fun key hk => hvalid key (List.mem_cons_of_mem _ hk))⟩
+
+/-- A member later in a strict-rank list has a strictly larger rank. -/
+theorem strictRanks_lt_of_mem {x y : Nat} {rest : List Nat}
+    (hs : strictRanks (x :: rest)) (hy : y ∈ rest) : x < y := by
+  cases rest with
+  | nil => simp at hy
+  | cons z zs =>
+    rcases List.mem_cons.mp hy with rfl | hy
+    · exact hs.1
+    · exact Nat.lt_trans hs.1 (strictRanks_lt_of_mem hs.2 hy)
+
+/-- Valid graph paths are automatically simple. -/
+theorem simplePath_of_routePath : ∀ path : List RouteKey, routePath path = true →
+    (∀ key ∈ path, key.Valid) → simplePath path = true
+  | [], _, _ => rfl
+  | key :: rest, hp, hvalid => by
+    have hstrict := routePath_strictRanks (key :: rest) hp hvalid
+    have hnot : key ∉ rest := by
+      intro hk
+      have hrankmem : routeRank key ∈ rest.map routeRank :=
+        List.mem_map.mpr ⟨key, hk, rfl⟩
+      have hlt := strictRanks_lt_of_mem hstrict hrankmem
+      omega
+    have hc : rest.contains key = false := by
+      cases hc : rest.contains key with
+      | false => rfl
+      | true => exact (hnot (List.contains_iff_mem.mp hc)).elim
+    simp only [simplePath, hc, Bool.not_false, Bool.true_and]
+    have hp_tail : routePath rest = true := by
+      cases rest with
+      | nil => rfl
+      | cons next tail => exact (Bool.and_eq_true _ _ ▸ hp).2
+    exact simplePath_of_routePath rest hp_tail
+      (fun k hk => hvalid k (List.mem_cons_of_mem _ hk))
 
 /-- The finite candidate census with at most 35 transitions.  This is a data list,
 not yet a proof that arbitrary machine runs belong to it. -/

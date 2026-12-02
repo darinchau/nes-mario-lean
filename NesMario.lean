@@ -28,4 +28,5 @@ import NesMario.Bounds.WriterEntry
 import NesMario.Bounds.Coverage
 import NesMario.Bounds.RouteGraph
 import NesMario.Bounds.RouteDomain
+import NesMario.Bounds.RouteHeight
 import NesMario.Bounds.RouteSegment

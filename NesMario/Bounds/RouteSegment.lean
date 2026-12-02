@@ -1,4 +1,5 @@
 import NesMario.Bounds.RouteDomain
+import NesMario.Bounds.RouteHeight
 
 /-!
 # Reset-aware route walks
@@ -526,16 +527,23 @@ theorem machineKeyTrace_last (entry : Nes) (pads : List UInt8) :
     rw [getLast?_cons_of_nonempty _ _ htail]
     exact ih (NesMario.step pad entry)
 
-/-- Under the reset-aware law, the final clean segment belongs to a finite census as
-soon as its compressed form is simple and has at most 36 keys.  The start key is inferred
-from the segment; the axe endpoint is proved from the exact final machine state. -/
+/-- Validity of every key in a compressed segment follows from raw machine validity. -/
+theorem compressKeys_segment_valid (entry : Nes) (pads : List UInt8)
+    (hvalid : MachineRouteValid entry) {seg : List RouteKey}
+    (hseg : seg ∈ splitResets (machineKeyTrace entry pads)) :
+    ∀ key ∈ compressKeys seg, key.Valid := by
+  intro key hk
+  apply hvalid pads key
+  have hkseg : key ∈ seg := mem_compressKeys hk
+  have hkflat : key ∈ (splitResets (machineKeyTrace entry pads)).flatten :=
+    List.mem_flatten_of_mem hseg hkseg
+  simpa only [flatten_splitResets] using hkflat
+
+/-- Under the reset-aware law and a valid entry, every finishing run's final clean
+segment belongs to the 36-key finite census.  Simplicity and length are both proved. -/
 theorem machine_last_segment_mem_routePaths (entry : Nes) (pads : List UInt8)
-    (hlaw : MachineRouteWalkLaw entry)
-    (hfinish : machineRouteKey (Endgame.run NesMario.step entry pads) = ⟨7, 3, 3⟩)
-    (hsimple : ∀ seg, (splitResets (machineKeyTrace entry pads)).getLast? = some seg →
-      simplePath (compressKeys seg) = true)
-    (hlen : ∀ seg, (splitResets (machineKeyTrace entry pads)).getLast? = some seg →
-      (compressKeys seg).length ≤ 36) :
+    (h0 : (machineRouteKey entry).Valid) (hlaw : MachineRouteWalkLaw entry)
+    (hfinish : machineRouteKey (Endgame.run NesMario.step entry pads) = ⟨7, 3, 3⟩) :
     ∃ seg start, (splitResets (machineKeyTrace entry pads)).getLast? = some seg ∧
       compressKeys seg ∈ routePathsFrom start := by
   obtain ⟨seg, hlast, hend, hno, hp⟩ := machine_last_segment_path entry pads hlaw
@@ -548,8 +556,71 @@ theorem machine_last_segment_mem_routePaths (entry : Nes) (pads : List UInt8)
   | nil => contradiction
   | cons first rest =>
     refine ⟨first :: rest, first, hlast, ?_⟩
-    apply mem_routePathsFrom_of_path hp (hsimple _ hlast) (compressKeys_head? first rest)
-    · rw [compressKeys_last?, hend, machineKeyTrace_last, hfinish]
-    · exact hlen _ hlast
+    have hsimple : simplePath (compressKeys (first :: rest)) = true :=
+      simplePath_of_routePath _ hp (compressKeys_segment_valid entry pads
+        (machineRouteValid_of_walkLaw entry h0 hlaw) hmem)
+    have hgoal : (compressKeys (first :: rest)).getLast? = some ⟨7, 3, 3⟩ := by
+      rw [compressKeys_last?, hend, machineKeyTrace_last, hfinish]
+    apply mem_routePathsFrom_of_path hp hsimple (compressKeys_head? first rest) hgoal
+    have hvalid := compressKeys_segment_valid entry pads
+      (machineRouteValid_of_walkLaw entry h0 hlaw) hmem
+    have hne : compressKeys (first :: rest) ≠ [] := by
+      intro hnil
+      have hh := compressKeys_head? first rest
+      rw [hnil] at hh
+      simp at hh
+    exact routePath_length_le_36_of_nonempty hne hvalid hp hgoal
+
+/-- Adjacent clean segments must be joined by an explicit reset. -/
+def resetBoundaries : List (List RouteKey) → Prop
+  | [] => True
+  | [_] => True
+  | left :: right :: rest =>
+      ∃ before after, left.getLast? = some before ∧ right.head? = some after ∧
+        RouteReset before after ∧ resetBoundaries (right :: rest)
+
+/-- Every boundary produced by `splitResets` is a reset to a valid zero-level/zero-area key. -/
+theorem splitResets_resetBoundaries : ∀ keys : List RouteKey,
+    resetBoundaries (splitResets keys)
+  | [] => trivial
+  | [_] => trivial
+  | before :: after :: rest => by
+    have hi := splitResets_resetBoundaries (after :: rest)
+    by_cases hr : isReset before after = true
+    · cases hs : splitResets (after :: rest) with
+      | nil => exact (splitResets_nonempty (after :: rest) (by simp) hs).elim
+      | cons segment segments =>
+        obtain ⟨seg, segs, hsplit, hhead⟩ := splitResets_head (after :: rest) (by simp)
+        rw [hs] at hsplit
+        injection hsplit with hseg hsegs
+        cases hseg
+        cases hsegs
+        change segment.head? = some after at hhead
+        simp only [splitResets, hr, ↓reduceIte, hs]
+        change resetBoundaries ([before] :: segment :: segments)
+        refine ⟨before, after, rfl, hhead, routeReset_iff.mpr hr, ?_⟩
+        rw [hs] at hi
+        exact hi
+    · have hf : isReset before after = false := by
+        cases h : isReset before after <;> simp_all
+      cases hs : splitResets (after :: rest) with
+      | nil => exact (splitResets_nonempty (after :: rest) (by simp) hs).elim
+      | cons segment segments =>
+        simp only [splitResets, hf, Bool.false_eq_true, ↓reduceIte, hs]
+        change resetBoundaries ((before :: segment) :: segments)
+        cases segments with
+        | nil => trivial
+        | cons right more =>
+          rw [hs] at hi
+          change ∃ left last, segment.getLast? = some left ∧ right.head? = some last ∧
+            RouteReset left last ∧ resetBoundaries (right :: more) at hi
+          obtain ⟨left, last, hleft, hright, hreset, htail⟩ := hi
+          have hsegne : segment ≠ [] := by
+            apply splitResets_all_nonempty (after :: rest)
+            rw [hs]
+            exact List.mem_cons_self
+          refine ⟨left, last, ?_, hright, hreset, htail⟩
+          rw [getLast?_cons_of_nonempty _ _ hsegne]
+          exact hleft
 
 end NesMario.Bounds
