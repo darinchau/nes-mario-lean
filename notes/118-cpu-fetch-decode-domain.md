@@ -31,11 +31,16 @@ calculation used by this counterexample.
 
 `RouteDecodeDomain` packages the remaining program-level facts:
 
+- `state n` is the post-boot reachable-state predicate;
 - `rel n opc` tracks the actual decoded opcode;
-- `pcRom` says the instruction pointer is in PRG ROM;
-- `initial` relates the state to the byte read at its old PC;
-- `fetch` and `addr` preserve the decode relation and route invariants;
+- `pcRom` says reachable instruction pointers are in PRG ROM;
+- `initial` relates a reachable state to the byte read at its old PC;
+- `fetch` and `addr` preserve both the reachable-state and decode predicates;
 - `body` proves RAM-size preservation and `RouteStepOrReset` for that decoded body only.
+
+The CPU theorem quantifies over `D.state n`, not over every state with valid route RAM.
+This is necessary because arbitrary valid-RAM states can have a non-ROM PC or a hostile
+`ta`; neither is evidence about a hard-boot game run.
 
 `routeStepOrReset_bind_at` is the precise bind rule for the actual prefix value/state.
 `cpuTick_routeStepOrReset D` uses this rule twice, then transports the body through the
@@ -56,6 +61,6 @@ composition from notes 116–117 are already proved.  Per-path duration bounds f
 
 ## Verification
 
-`lake build NesMario.Bounds.RouteCpu` is green.  The counterexample and the decode-domain
-proof use no `sorry`, `native_decide`, or new axioms.  A full-library build is run before the
-checkpoint commit.
+`lake build NesMario.Bounds.RouteCpu` is green with the explicit reachable-state predicate.
+The counterexample and the decode-domain proof use no `sorry`, `native_decide`, or new axioms.
+A full-library build is run before the checkpoint commit.

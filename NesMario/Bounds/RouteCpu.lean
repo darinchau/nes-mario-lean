@@ -521,15 +521,16 @@ theorem not_execRouteLaw_STA : ¬ ExecRouteLaw .STA := by
 tracks the actual opcode through fetch and addressing; it replaces the impossible
 assertion that every opcode is safe at every valid-RAM state. -/
 structure RouteDecodeDomain where
+  state : Nes → Prop
   rel : Nes → UInt8 → Prop
-  pcRom : ∀ n : Nes, n.ram.size = 0x800 → (machineRouteKey n).Valid → n.pc ≥ 0x8000
-  initial : ∀ n : Nes, n.ram.size = 0x800 → (machineRouteKey n).Valid →
+  pcRom : ∀ n : Nes, state n → n.ram.size = 0x800 → (machineRouteKey n).Valid → n.pc ≥ 0x8000
+  initial : ∀ n : Nes, state n → n.ram.size = 0x800 → (machineRouteKey n).Valid →
     rel n (rawRead n n.pc).2
-  fetch : ∀ (n : Nes) (opc : UInt8), rel n opc → n.ram.size = 0x800 →
-    (machineRouteKey n).Valid → rel (NesMario.fetch.run n).2 opc
-  addr : ∀ (md : Mode) (n : Nes) (opc : UInt8), rel n opc → n.ram.size = 0x800 →
-    (machineRouteKey n).Valid → rel ((NesMario.addr md).run n).2 opc
-  body : ∀ (n : Nes) (opc : UInt8), rel n opc → n.ram.size = 0x800 →
+  fetch : ∀ (n : Nes) (opc : UInt8), state n → rel n opc → n.ram.size = 0x800 →
+    (machineRouteKey n).Valid → state (NesMario.fetch.run n).2 ∧ rel (NesMario.fetch.run n).2 opc
+  addr : ∀ (md : Mode) (n : Nes) (opc : UInt8), state n → rel n opc → n.ram.size = 0x800 →
+    (machineRouteKey n).Valid → state ((NesMario.addr md).run n).2 ∧ rel ((NesMario.addr md).run n).2 opc
+  body : ∀ (n : Nes) (opc : UInt8), state n → rel n opc → n.ram.size = 0x800 →
     (machineRouteKey n).Valid →
     ((NesMario.exec opTable[opc.toNat]!.fst).run n).2.ram.size = 0x800 ∧
     RouteStepOrReset (machineRouteKey n)
@@ -538,9 +539,9 @@ structure RouteDecodeDomain where
 set_option maxRecDepth 1000000 in
 /-- Fetch, addressing, and NMI transport a decode-domain body law through `cpuTick`. -/
 theorem cpuTick_routeStepOrReset (D : RouteDecodeDomain) :
-    ∀ n : Nes, n.ram.size = 0x800 → (machineRouteKey n).Valid →
+    ∀ n : Nes, D.state n → n.ram.size = 0x800 → (machineRouteKey n).Valid →
       RouteStepOrReset (machineRouteKey n) (machineRouteKey ((NesMario.cpuTick).run n).2) := by
-  intro n hn hv
+  intro n hns hn hv
   unfold NesMario.cpuTick
   simp only [StateT.run_get, StateT.run_bind, StateT.run_pure]
   change RouteStepOrReset (machineRouteKey n)
@@ -565,23 +566,27 @@ theorem cpuTick_routeStepOrReset (D : RouteDecodeDomain) :
         let (mn, md) := opTable[opc.toNat]!
         NesMario.addr md
         withNmi (NesMario.exec mn)).run n).2)
-    have hpc := D.pcRom n hn hv
+    have hpc := D.pcRom n hns hn hv
     refine routeStepOrReset_bind_at RouteInv.fetch ?_ hn hv
     intro hn1 hv1
     have hrel0 : D.rel n (NesMario.fetch.run n).1 := by
-      have hi := D.initial n hn hv
+      have hi := D.initial n hns hn hv
       rw [← fetch_run_rom_value n hpc] at hi
       exact hi
-    have hrel1 := D.fetch n (NesMario.fetch.run n).1 hrel0 hn hv
+    have hf := D.fetch n (NesMario.fetch.run n).1 hns hrel0 hn hv
+    have hns1 := hf.1
+    have hrel1 := hf.2
     dsimp only
     refine routeStepOrReset_bind_at (RouteInv.addr _) ?_ hn1 hv1
     intro hn2 hv2
-    have hrel2 := D.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd
-      (NesMario.fetch.run n).2 (NesMario.fetch.run n).1 hrel1 hn1 hv1
+    have ha := D.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd
+      (NesMario.fetch.run n).2 (NesMario.fetch.run n).1 hns1 hrel1 hn1 hv1
+    have hns2 := ha.1
+    have hrel2 := ha.2
     have he := D.body
       ((NesMario.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd).run
         (NesMario.fetch.run n).2).2
-      (NesMario.fetch.run n).1 hrel2 hn2 hv2
+      (NesMario.fetch.run n).1 hns2 hrel2 hn2 hv2
     change RouteStepOrReset
       (machineRouteKey ((NesMario.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd).run
         (NesMario.fetch.run n).2).2)
