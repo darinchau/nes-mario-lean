@@ -527,14 +527,43 @@ structure RouteDecodeDomain where
   initial : ∀ n : Nes, state n → n.ram.size = 0x800 → (machineRouteKey n).Valid →
     rel n (rawRead n n.pc).2
   fetch : ∀ (n : Nes) (opc : UInt8), state n → rel n opc → n.ram.size = 0x800 →
-    (machineRouteKey n).Valid → state (NesMario.fetch.run n).2 ∧ rel (NesMario.fetch.run n).2 opc
-  addr : ∀ (md : Mode) (n : Nes) (opc : UInt8), state n → rel n opc → n.ram.size = 0x800 →
-    (machineRouteKey n).Valid → state ((NesMario.addr md).run n).2 ∧ rel ((NesMario.addr md).run n).2 opc
-  body : ∀ (n : Nes) (opc : UInt8), state n → rel n opc → n.ram.size = 0x800 →
+    (machineRouteKey n).Valid → rel (NesMario.fetch.run n).2 opc
+  addr : ∀ (md : Mode) (n : Nes) (opc : UInt8), rel n opc → n.ram.size = 0x800 →
+    (machineRouteKey n).Valid → rel ((NesMario.addr md).run n).2 opc
+  body : ∀ (n : Nes) (opc : UInt8), rel n opc → n.ram.size = 0x800 →
     (machineRouteKey n).Valid →
     ((NesMario.exec opTable[opc.toNat]!.fst).run n).2.ram.size = 0x800 ∧
     RouteStepOrReset (machineRouteKey n)
       (machineRouteKey ((NesMario.exec opTable[opc.toNat]!.fst).run n).2)
+
+/-- Exact decode states reachable from a hard-boot frame state.  The frame constructor
+records the opcode at the old PC; fetch and addressing retain that opcode explicitly. -/
+inductive DecodeReachable (rom : ByteArray) : Nes → UInt8 → Prop where
+  | frame (n : Nes) : BootReachable rom n → n.ram.size = 0x800 →
+      (machineRouteKey n).Valid → DecodeReachable rom n (rawRead n n.pc).2
+  | fetch {n : Nes} {opc : UInt8} : DecodeReachable rom n opc →
+      DecodeReachable rom (NesMario.fetch.run n).2 opc
+  | addr {md : Mode} {n : Nes} {opc : UInt8} : DecodeReachable rom n opc →
+      DecodeReachable rom ((NesMario.addr md).run n).2 opc
+
+/-- A concrete post-boot decode domain.  Only ROM-PC reachability and instruction-body
+safety remain as game-specific premises; fetch/addressing tracking is by construction. -/
+def decodeDomain (rom : ByteArray)
+    (hpc : ∀ n : Nes, BootReachable rom n → n.ram.size = 0x800 →
+      (machineRouteKey n).Valid → n.pc ≥ 0x8000)
+    (hbody : ∀ (n : Nes) (opc : UInt8), DecodeReachable rom n opc →
+      n.ram.size = 0x800 → (machineRouteKey n).Valid →
+      ((NesMario.exec opTable[opc.toNat]!.fst).run n).2.ram.size = 0x800 ∧
+      RouteStepOrReset (machineRouteKey n)
+        (machineRouteKey ((NesMario.exec opTable[opc.toNat]!.fst).run n).2)) :
+    RouteDecodeDomain where
+  state := BootReachable rom
+  rel := DecodeReachable rom
+  pcRom := hpc
+  initial n hns hn hv := DecodeReachable.frame n hns hn hv
+  fetch n opc _ hrel _ _ := DecodeReachable.fetch hrel
+  addr md n opc hrel _ _ := DecodeReachable.addr hrel
+  body := hbody
 
 set_option maxRecDepth 1000000 in
 /-- Fetch, addressing, and NMI transport a decode-domain body law through `cpuTick`. -/
@@ -573,20 +602,16 @@ theorem cpuTick_routeStepOrReset (D : RouteDecodeDomain) :
       have hi := D.initial n hns hn hv
       rw [← fetch_run_rom_value n hpc] at hi
       exact hi
-    have hf := D.fetch n (NesMario.fetch.run n).1 hns hrel0 hn hv
-    have hns1 := hf.1
-    have hrel1 := hf.2
+    have hrel1 := D.fetch n (NesMario.fetch.run n).1 hns hrel0 hn hv
     dsimp only
     refine routeStepOrReset_bind_at (RouteInv.addr _) ?_ hn1 hv1
     intro hn2 hv2
-    have ha := D.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd
-      (NesMario.fetch.run n).2 (NesMario.fetch.run n).1 hns1 hrel1 hn1 hv1
-    have hns2 := ha.1
-    have hrel2 := ha.2
+    have hrel2 := D.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd
+      (NesMario.fetch.run n).2 (NesMario.fetch.run n).1 hrel1 hn1 hv1
     have he := D.body
       ((NesMario.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd).run
         (NesMario.fetch.run n).2).2
-      (NesMario.fetch.run n).1 hns2 hrel2 hn2 hv2
+      (NesMario.fetch.run n).1 hrel2 hn2 hv2
     change RouteStepOrReset
       (machineRouteKey ((NesMario.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd).run
         (NesMario.fetch.run n).2).2)
@@ -595,6 +620,20 @@ theorem cpuTick_routeStepOrReset (D : RouteDecodeDomain) :
           ((NesMario.addr opTable[(NesMario.fetch.run n).1.toNat]!.snd).run
             (NesMario.fetch.run n).2).2).2)
     simpa only [withNmi] using withNmi_routeStepOrReset he.1 he.2
+
+/-- The post-boot specialization leaves exactly the ROM-PC and decoded-body obligations. -/
+theorem boot_cpuTick_routeStepOrReset (rom : ByteArray)
+    (hpc : ∀ n : Nes, BootReachable rom n → n.ram.size = 0x800 →
+      (machineRouteKey n).Valid → n.pc ≥ 0x8000)
+    (hbody : ∀ (n : Nes) (opc : UInt8), DecodeReachable rom n opc →
+      n.ram.size = 0x800 → (machineRouteKey n).Valid →
+      ((NesMario.exec opTable[opc.toNat]!.fst).run n).2.ram.size = 0x800 ∧
+      RouteStepOrReset (machineRouteKey n)
+        (machineRouteKey ((NesMario.exec opTable[opc.toNat]!.fst).run n).2)) :
+    ∀ n : Nes, BootReachable rom n → n.ram.size = 0x800 →
+      (machineRouteKey n).Valid →
+      RouteStepOrReset (machineRouteKey n) (machineRouteKey ((NesMario.cpuTick).run n).2) :=
+  cpuTick_routeStepOrReset (decodeDomain rom hpc hbody)
 
 /-- Exact `INC LevelNumber`, including a possible NMI immediately after the instruction. -/
 theorem exec_inc_level_withNmi (n : Nes) (hsize : n.ram.size = 0x800)
