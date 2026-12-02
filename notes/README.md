@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [120-fixed-rom-and-exec-fragments.md](120-fixed-rom-and-exec-fragments.md) | current | Fixed-ROM generated artifact and exact pure/non-route-store CPU body fragments; reachable PC/decode, route-byte writes, and full walk/duration laws remain open |
 | [118-cpu-fetch-decode-domain.md](118-cpu-fetch-decode-domain.md) | current | Exact fetch/ROM projections, STA counterexample to universal opcode safety, and the sound RouteDecodeDomain CPU transport interface |
 | [117-reset-segmentation-and-endpoint-coverage.md](117-reset-segmentation-and-endpoint-coverage.md) | current | Reset-aware validity, lossless clean-segment splitting, finite final-path membership, and final-suffix duration composition; exact SMB walk law and path costs remain open |
 | [116-route-write-events-and-reset-boundary.md](116-route-write-events-and-reset-boundary.md) | current | RAM event lemmas for all graph transition kinds and a proved reset-shape counterexample; choose reset segmentation, no-death restriction, or reset-aware walks before item 3 |

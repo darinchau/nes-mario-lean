@@ -17,6 +17,7 @@ import NesMario.Machine
 import NesMario.Ppu
 import NesMario.Cpu
 import NesMario.Nes
+import NesMario.Rom
 import NesMario.Frame
 import NesMario.Smb
 import NesMario.Proofs.Basic
@@ -70,6 +71,9 @@ import NesMario.Bounds.RouteDomain
 import NesMario.Bounds.RouteHeight
 import NesMario.Bounds.RouteSegment
 import NesMario.Bounds.RouteCpu
+import NesMario.Proofs.Fetch
+import NesMario.Proofs.CpuFields
+import NesMario.Proofs.RouteExec
 import NesMario.Bounds.Scenery
 import NesMario.Bounds.Timer
 import NesMario.Endgame.Axe

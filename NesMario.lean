@@ -2,6 +2,7 @@ import NesMario.Machine
 import NesMario.Ppu
 import NesMario.Cpu
 import NesMario.Nes
+import NesMario.Rom
 import NesMario.Frame
 import NesMario.Proofs.Basic
 import NesMario.Proofs.Boundary
@@ -31,3 +32,6 @@ import NesMario.Bounds.RouteDomain
 import NesMario.Bounds.RouteHeight
 import NesMario.Bounds.RouteSegment
 import NesMario.Bounds.RouteCpu
+import NesMario.Proofs.Fetch
+import NesMario.Proofs.CpuFields
+import NesMario.Proofs.RouteExec

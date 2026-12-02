@@ -1,5 +1,6 @@
 import NesMario.Bounds.RouteGraph
 import NesMario.Proofs.CpuRam
+import NesMario.Rom
 
 /-!
 # Post-boot route domain and validity
@@ -475,10 +476,19 @@ theorem machineRouteValid_of_stepLaw (entry : Nes)
     · exact h0
     · exact ih (NesMario.step pad entry) hnext hlawnext key hk
 
+/-- The supplied ROM has a valid route key immediately after power-on. -/
+theorem smb_power_routeKey_valid : (machineRouteKey smbPowerState).Valid :=
+  power_routeKey_valid smb_power
+
 /-- States reachable after the repository's `boot` constructor, including the boot
 state itself and every finite controller-input suffix. -/
 def BootReachable (rom : ByteArray) (entry : Nes) : Prop :=
   ∃ base, NesMario.boot rom = .ok base ∧ ∃ pads, entry = Endgame.run NesMario.step base pads
+
+/-- The concrete fixed-ROM boot state is reachable by the empty controller suffix. -/
+theorem smb_bootReachable : BootReachable smbRom smbBootState := by
+  refine ⟨smbBootState, smb_boot, [], ?_⟩
+  simp only [Endgame.run, List.foldl]
 
 /-- The intended route domain: a post-boot reachable state with valid table indices.
 The step law is separate because it is the remaining game-code preservation proof. -/
