@@ -144,6 +144,33 @@ def routeEdges (key : RouteKey) : List RouteEdge :=
     else []
   normal ++ pipe ++ nextWorld ++ (warpPointers key).flatMap (warpEdgesFrom key)
 
+/-- Optional source lookup: invalid or absent sources have no route entry, rather than
+    a default key that could be mistaken for world 1, level 1, area 0. -/
+def routeMap (key : RouteKey) : Option (List RouteEdge) :=
+  if key.world < 8 ∧ key.level < 4 ∧ key.area < worldSize key.world then
+    some (routeEdges key)
+  else none
+
+/-- Look up one exact transition without manufacturing a default destination. -/
+def routeTransition (before after : RouteKey) : Option TransitionKind :=
+  match routeMap before with
+  | none => none
+  | some edges => (edges.find? (fun e => e.dest == after)).map (fun e => e.kind)
+
+set_option maxRecDepth 100000 in
+/-- Regression: the warp destination 5-1 is not a normal successor of 1-2. -/
+theorem routeTransition_1_2_to_5_1_none :
+    routeTransition ⟨0, 1, 1⟩ ⟨4, 0, 0⟩ = none := by decide
+
+/-- Invalid source keys have no route entry at all. -/
+theorem routeMap_invalid_none (key : RouteKey) (h : ¬ key.Valid) :
+    routeMap key = none := by
+  unfold routeMap
+  split
+  · rename_i hvalid
+    exact (h ⟨hvalid.1, hvalid.2.1, hvalid.2.2⟩).elim
+  · rfl
+
 /-- Boolean form of edge closure, used to keep the finite proof kernel-evaluable. -/
 def routeEdgesClosed : Bool :=
   routeKeys.all fun key => (routeEdges key).all fun e => routeKeys.contains e.dest

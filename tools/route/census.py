@@ -103,6 +103,21 @@ def edges(key):
             yield (destination, 0, 0), "warp-%s" % ("LMR"[choice])
 
 
+def route_map(key):
+    """Return explicit outgoing edges, or None for an absent/invalid source key."""
+    if key not in all_keys():
+        return None
+    return list(edges(key))
+
+
+def route_transition(before, after):
+    """Return an edge kind only when the exact destination is present."""
+    entries = route_map(before)
+    if entries is None:
+        return None
+    return next((kind for dest, kind in entries if dest == after), None)
+
+
 def all_keys():
     return [(w, level, area)
             for w, size in enumerate(world_sizes())
@@ -153,7 +168,7 @@ def reference_path():
 
 def reference_path_ok():
     keys = reference_path()
-    return all(any(dest == nxt for dest, _kind in edges(cur))
+    return all(route_transition(cur, nxt) is not None
                for cur, nxt in zip(keys, keys[1:]))
 
 
@@ -169,6 +184,9 @@ def main(argv=None):
     print("world sizes:", world_sizes())
     print("candidate keys:", len(all_keys()))
     print("reference path included:", reference_path_ok())
+    assert route_transition((0, 1, 1), (4, 0, 0)) is None, \
+        "1-2 must not acquire a fabricated 5-1 transition"
+    print("missing transition is None: 1-2 -> 5-1")
     print("simple paths to 8-4:", len(paths), "(truncated=%s)" % truncated)
     print("edge uses:", dict(sorted(kinds.items())))
     if paths:

@@ -5,6 +5,13 @@ The arbitrary-state formulation remains intentionally excluded.
 
 ## Domain and exact-machine facts
 
+The selected semantics are **hard console boot followed by controller input**, ending
+on the **last input** (the final axe/input event), not at an arbitrary later CPU state.
+For the human-run comparison I use the user's cold-boot, zero-filled-RAM scope.  The
+TAS recipe is explicitly `NesMario.boot`: hard-console `power`, one zero-input `step`,
+then `reset`, before the finite controller suffix.  These are model boundary conditions,
+not a claim that arbitrary later RAM or cartridge-swap ACE states are covered.
+
 `NesMario/Bounds/RouteDomain.lean` defines:
 
 - `BootReachable rom entry`: there is a successful `NesMario.boot rom = .ok base` and a
@@ -12,9 +19,10 @@ The arbitrary-state formulation remains intentionally excluded.
   `NesMario.step` model.
 - `RouteEntryOk rom entry`: `BootReachable rom entry` plus validity of the entry route key.
 
-This matches the intended post-boot domain.  It does not claim that arbitrary `Nes` records
-or cartridge-swap ACE states are covered.  The hard-console power-on recipe is
-`NesMario.power`; `NesMario.boot` additionally performs one zero-input step and reset.
+The domain is therefore post-boot reachability under the selected input and termination
+semantics.  `NesMario.power` is retained as the hard-console power-on component of the
+TAS recipe, rather than as an alternative run start.  Cartridge-swap ACE states are
+outside this fixed-ROM model.
 
 Proved boot facts:
 
