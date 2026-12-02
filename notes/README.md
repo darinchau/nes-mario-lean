@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [118-cpu-fetch-decode-domain.md](118-cpu-fetch-decode-domain.md) | current | Exact fetch/ROM projections, STA counterexample to universal opcode safety, and the sound RouteDecodeDomain CPU transport interface |
 | [117-reset-segmentation-and-endpoint-coverage.md](117-reset-segmentation-and-endpoint-coverage.md) | current | Reset-aware validity, lossless clean-segment splitting, finite final-path membership, and final-suffix duration composition; exact SMB walk law and path costs remain open |
 | [116-route-write-events-and-reset-boundary.md](116-route-write-events-and-reset-boundary.md) | current | RAM event lemmas for all graph transition kinds and a proved reset-shape counterexample; choose reset segmentation, no-death restriction, or reset-aware walks before item 3 |
 | [115-post-boot-route-domain.md](115-post-boot-route-domain.md) | current | Exact power/reset RAM lemmas, post-boot reachability domain, and conditional validity induction from the route step law |

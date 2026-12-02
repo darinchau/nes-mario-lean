@@ -154,6 +154,22 @@ theorem r8_set_eq (ram : Smb.Ram) (i : Nat) (v : UInt8) (hi : i < ram.size) :
   unfold Smb.r8
   simp [ByteArray.getElem_set! ram i i v hi hi, Nat.not_le.mpr hi]
 
+/-- Two writes to the same in-bounds byte retain only the second value. -/
+theorem byteArray_set!_set!_same (ram : ByteArray) (i : Nat) (v w : UInt8)
+    (hi : i < ram.size) : (ram.set! i v).set! i w = ram.set! i w := by
+  apply ByteArray.ext
+  apply Array.ext
+  · simp [ByteArray.size_set!]
+  · intro j hj1 hj2
+    have hj : j < ram.size := by simpa [ByteArray.size_set!] using hj1
+    have hj1' : j < (ram.set! i v).size := by simpa [ByteArray.size_set!] using hj1
+    change ((ram.set! i v).set! i w)[j] = (ram.set! i w)[j]
+    rw [ByteArray.getElem_set! (ram.set! i v) i j w
+      (by simpa [ByteArray.size_set!] using hi) hj1']
+    rw [ByteArray.getElem_set! ram i j v hi hj]
+    rw [ByteArray.getElem_set! ram i j w hi hj]
+    split <;> rfl
+
 /-- Byte effects of `NextArea` (`$b2fd` then `$b315`): increment level, then area.
 This is a RAM theorem, not yet a proof that arbitrary CPU control flow reaches these writes. -/
 theorem ramRouteKey_nextArea_set (ram : Smb.Ram) (hsize : ram.size = 0x800)
