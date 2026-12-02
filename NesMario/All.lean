@@ -74,6 +74,10 @@ import NesMario.Bounds.RouteCpu
 import NesMario.Proofs.Fetch
 import NesMario.Proofs.CpuFields
 import NesMario.Proofs.RouteExec
+import NesMario.Proofs.Boot
+import NesMario.Proofs.Prg
+import NesMario.Proofs.BootSmb
+import NesMario.Proofs.BootRoute
 import NesMario.Bounds.Scenery
 import NesMario.Bounds.Timer
 import NesMario.Endgame.Axe

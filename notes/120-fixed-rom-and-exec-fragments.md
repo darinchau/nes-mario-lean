@@ -2,8 +2,12 @@
 
 ## Scope
 
-This note continues the selected post-boot domain (option (a)).  It does not claim
-full SMB instruction reachability, route coverage, or a global lower bound.
+This note continues the selected post-boot domain (option (a)).  The TAS input model
+starts at hard console boot and ends on the last input; the human comparison uses the
+user-selected cold-boot, zero-filled-RAM scope.  The `BootReachable` predicate starts
+after `power + one zero-input step + reset`, and does not cover arbitrary later CPU
+states or cartridge-swap ACE.  It does not claim full SMB instruction reachability,
+route coverage, or a global lower bound.
 
 ## Fixed ROM artifact
 
@@ -13,9 +17,11 @@ It contains the complete iNES image as `smbRom` (40,976 bytes), with named
 succeeds, and `RouteDomain.smb_power` / `smb_bootReachable` connect the concrete
 hard-boot state to `BootReachable smbRom`.
 
-The generator checks the source image hash before writing the Lean artifact.
-The artifact is data plus kernel proofs, not a claim about arbitrary cartridge
-swaps or arbitrary RAM execution.
+The generator checks the source image hash before writing the Lean artifact.  It emits
+explicit imports for `Proofs.CpuRam` (the RAM bus lemmas) and `Bounds.RouteGraph` (the
+optional route lookup), so regeneration retains those proof dependencies.  The artifact
+is data plus kernel proofs, not a claim about arbitrary cartridge swaps or arbitrary RAM
+execution.
 
 ## Exact body fragments
 

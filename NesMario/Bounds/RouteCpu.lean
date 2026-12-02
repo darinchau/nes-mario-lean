@@ -1,5 +1,6 @@
 import NesMario.Bounds.RouteSegment
 import NesMario.Proofs.Fetch
+import NesMario.Proofs.BootSmb
 
 /-!
 # Exact CPU instructions which affect route bytes
@@ -545,6 +546,12 @@ inductive DecodeReachable (rom : ByteArray) : Nes → UInt8 → Prop where
       DecodeReachable rom (NesMario.fetch.run n).2 opc
   | addr {md : Mode} {n : Nes} {opc : UInt8} : DecodeReachable rom n opc →
       DecodeReachable rom ((NesMario.addr md).run n).2 opc
+
+/-- The fixed hard-boot entry has an exact decoded opcode, with no arbitrary-state premise. -/
+theorem smb_boot_decodeReachable :
+    DecodeReachable smbRom smbBootState (rawRead smbBootState smbBootState.pc).2 :=
+  DecodeReachable.frame smbBootState smb_bootReachable smb_boot_ram_size
+    smb_boot_routeKey_valid
 
 /-- A concrete post-boot decode domain.  Only ROM-PC reachability and instruction-body
 safety remain as game-specific premises; fetch/addressing tracking is by construction. -/
