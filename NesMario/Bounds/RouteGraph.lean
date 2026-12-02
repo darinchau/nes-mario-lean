@@ -189,13 +189,10 @@ def simplePath : List RouteKey → Bool
 
 /-- The finite candidate census with at most 35 transitions.  This is a data list,
 not yet a proof that arbitrary machine runs belong to it. -/
-def routePaths : List (List RouteKey) :=
-  (pathsFromFuel 36 ⟨0, 0, 0⟩).filter simplePath
+def routePathsFrom (start : RouteKey) : List (List RouteKey) :=
+  (pathsFromFuel 36 start).filter simplePath
 
-set_option maxRecDepth 100000 in
-/-- The reference path is accepted by the ROM-derived candidate graph.  This checks graph
-consistency only; it is not a proof that the reference movie has this RAM projection. -/
-theorem referencePath_isRoutePath : routePath referencePath = true := by decide
+def routePaths : List (List RouteKey) := routePathsFrom ⟨0, 0, 0⟩
 
 /-- Extend a path witness by one explicit graph edge. -/
 theorem mem_pathsFromFuel_cons {fuel : Nat} {key : RouteKey} {tail : List RouteKey}
@@ -204,6 +201,72 @@ theorem mem_pathsFromFuel_cons {fuel : Nat} {key : RouteKey} {tail : List RouteK
     key :: tail ∈ pathsFromFuel (fuel + 1) key := by
   simp only [pathsFromFuel, hgoal, ↓reduceIte]
   exact List.mem_flatMap.mpr ⟨e, he, List.mem_map.mpr ⟨tail, ht, rfl⟩⟩
+
+set_option maxRecDepth 100000 in
+theorem routeEdges_goal_nil : routeEdges ⟨7, 3, 3⟩ = [] := by decide
+
+/-- Every accepted path of bounded length ending at the goal occurs in the enumerator.
+No repeated-key or universal-machine assumption is needed: the goal has no outgoing edges. -/
+theorem mem_pathsFromFuel_of_path : ∀ (fuel : Nat) (key : RouteKey) (tail : List RouteKey),
+    routePath (key :: tail) = true →
+    (key :: tail).getLast? = some ⟨7, 3, 3⟩ → tail.length ≤ fuel →
+    key :: tail ∈ pathsFromFuel (fuel + 1) key := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro key tail hp hlast hlen
+    cases tail with
+    | nil =>
+      simp only [List.getLast?_singleton, Option.some.injEq] at hlast
+      subst key
+      simp [pathsFromFuel]
+    | cons next rest => simp at hlen
+  | succ fuel ih =>
+    intro key tail hp hlast hlen
+    cases tail with
+    | nil =>
+      simp only [List.getLast?_singleton, Option.some.injEq] at hlast
+      subst key
+      simp [pathsFromFuel]
+    | cons next rest =>
+      have hp' : (routeEdges key).any (fun e => e.dest == next) = true ∧
+          routePath (next :: rest) = true := by
+        simpa only [routePath, Bool.and_eq_true] using hp
+      by_cases hgoal : key = ⟨7, 3, 3⟩
+      · subst key
+        rw [routeEdges_goal_nil] at hp'
+        simp at hp'
+      · obtain ⟨e, he, hdest⟩ := List.any_eq_true.mp hp'.1
+        have hdest' : e.dest = next := beq_iff_eq.mp hdest
+        subst next
+        have htail : e.dest :: rest ∈ pathsFromFuel (fuel + 1) e.dest := by
+          apply ih e.dest rest hp'.2
+          · exact hlast
+          · simpa only [List.length_cons, Nat.add_le_add_iff_right] using hlen
+        exact mem_pathsFromFuel_cons e he htail hgoal
+
+set_option maxRecDepth 100000 in
+/-- A bounded simple path with known endpoints is in the finite census from its start. -/
+theorem mem_routePathsFrom_of_path {start : RouteKey} {path : List RouteKey}
+    (hp : routePath path = true) (hs : simplePath path = true)
+    (hstart : path.head? = some start) (hlast : path.getLast? = some ⟨7, 3, 3⟩)
+    (hlen : path.length ≤ 36) : path ∈ routePathsFrom start := by
+  cases path with
+  | nil => simp at hstart
+  | cons key tail =>
+    simp only [List.head?_cons, Option.some.injEq] at hstart
+    subst key
+    apply List.mem_filter.mpr
+    constructor
+    · apply mem_pathsFromFuel_of_path 35 start tail hp hlast
+      simp only [List.length_cons] at hlen
+      omega
+    · exact hs
+
+set_option maxRecDepth 100000 in
+/-- The reference path is accepted by the ROM-derived candidate graph.  This checks graph
+consistency only; it is not a proof that the reference movie has this RAM projection. -/
+theorem referencePath_isRoutePath : routePath referencePath = true := by decide
 
 set_option maxRecDepth 100000 in
 /-- The reference path occurs in the finite enumerated census.  The proof supplies
@@ -274,6 +337,32 @@ theorem compressKeys_head? (key : RouteKey) (rest : List RouteKey) :
     · subst next
       simpa [compressKeys] using ih key
     · simp [compressKeys, h]
+
+theorem getLast?_cons_of_nonempty {α : Type} (a : α) (l : List α) (hl : l ≠ []) :
+    (a :: l).getLast? = l.getLast? := by
+  cases l with
+  | nil => contradiction
+  | cons b rest => rfl
+
+/-- Compression also preserves the final key of a nonempty trace. -/
+theorem compressKeys_last? (key : RouteKey) (rest : List RouteKey) :
+    (compressKeys (key :: rest)).getLast? = (key :: rest).getLast? := by
+  induction rest generalizing key with
+  | nil => rfl
+  | cons next rest ih =>
+    by_cases heq : key = next
+    · subst next
+      rw [compressKeys, if_pos rfl]
+      rw [ih key]
+      exact (getLast?_cons_of_nonempty key (key :: rest) (by simp)).symm
+    · rw [compressKeys, if_neg heq]
+      have hne : compressKeys (next :: rest) ≠ [] := by
+        intro hnil
+        have hh := compressKeys_head? next rest
+        rw [hnil] at hh
+        simp at hh
+      rw [getLast?_cons_of_nonempty _ _ hne, ih next]
+      exact (getLast?_cons_of_nonempty key (next :: rest) (by simp)).symm
 
 /-- Compressing consecutive duplicate keys turns a frame relation trace into a candidate
 route path.  This is the generic bridge; the machine-specific `RouteStep` proof remains

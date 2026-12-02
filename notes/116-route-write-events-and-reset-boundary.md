@@ -1,17 +1,17 @@
 # 116 — Route write events and the reset decision boundary
 
-Status: current after `3c83f78`; item 1 has a conditional reachability induction interface,
-item 2 has RAM-level event lemmas but not a complete machine law, and item 3 is intentionally
-blocked until the reset semantics are chosen.
+Status: historical boundary after `3c83f78`; the user selected primarily reset segmentation
+in m02522.  The generic implementation and item-3 composition are now in note 117 and
+`NesMario/Bounds/RouteSegment.lean`; exact SMB machine coverage remains open.
 
 ## RAM-level event lemmas in `NesMario/Bounds/RouteDomain.lean`
 
-`routeRamPreservesKey` says a raw write leaves `ramRouteKey` unchanged for every address
-other than `$075c`, `$075f`, and `$0760` (or when the write is an unchanged byte).
+`ramRouteKey_rawWrite_of_not_route` says a raw write leaves `ramRouteKey` unchanged for
+every address other than the `$075c`, `$075f`, and `$0760` mirrors.
 
-`ramRouteKey_step_of_ram_eq` lifts RAM equality across one exact `Nes.step`, including the
-fact that the frame operation writes only the controller mirror.  `routeStep_of_ram_eq`
-then gives the unchanged `RouteStep` case.
+`routeStep_step_of_ram_eq` lifts RAM equality across one exact `Nes.step`, including the
+fact that the frame operation writes only the controller mirror, and gives the unchanged
+`RouteStep` case.
 
 For the recognized game writes, the following exact key/effect theorems are proved:
 

@@ -67,6 +67,7 @@ import NesMario.Bounds.RamPc
 import NesMario.Bounds.Route
 import NesMario.Bounds.RouteGraph
 import NesMario.Bounds.RouteDomain
+import NesMario.Bounds.RouteSegment
 import NesMario.Bounds.Scenery
 import NesMario.Bounds.Timer
 import NesMario.Endgame.Axe
