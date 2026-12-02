@@ -46,13 +46,22 @@ This is necessary because arbitrary valid-RAM states can have a non-ROM PC or a 
 `cpuTick_routeStepOrReset D` uses this rule twice, then transports the body through the
 optional NMI.  It no longer asks for an impossible all-opcode theorem.
 
+## Concrete post-boot construction
+
+`DecodeReachable rom` is an inductive relation with three constructors: a `BootReachable`
+frame state paired with the byte at its old PC, an exact fetch transition, and an exact
+addressing transition.  `decodeDomain` therefore proves opcode tracking through fetch and
+addressing by construction; it does not infer an opcode from the incremented PC.
+
+`boot_cpuTick_routeStepOrReset` specializes the generic CPU theorem to this relation.  Its
+only remaining premises are the game-specific ROM-PC theorem and the decoded-body law.
+No reference-movie assumption or all-opcode assumption is used.
+
 ## What remains for item 2
 
-Construct the SMB decode domain on the selected post-boot reachable domain:
-
-1. prove ROM-PC and actual-opcode tracking through the exact CPU fetch/addressing paths;
-2. prove route-safe instruction bodies on those states, including writes, branches, calls,
-   returns, NMI, and the reset/exceptional-control cases;
+1. prove the ROM-PC theorem for the selected hard-boot frame states;
+2. prove route-safe instruction bodies on `DecodeReachable` states, including writes,
+   branches, calls, returns, NMI, and the reset/exceptional-control cases;
 3. lift the resulting per-tick law to frame boundaries and the reset-aware machine walk law.
 
 The generic reset splitter, valid-key invariant, finite endpoint coverage, and final-suffix
