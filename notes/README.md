@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [122-route-frame-domain.md](122-route-frame-domain.md) | current | Closed multi-tick route-event star, fixed-ROM tick/decode invariants, frame-to-walk bridge; concrete PC/body/atomicity and duration obligations remain open |
 | [121-fixed-boot-decode.md](121-fixed-boot-decode.md) | current | Exact fixed-ROM PRG/boot-vector facts, unconditional boot decode and first route-safe CPU tick; later-frame program induction and full walk/duration laws remain open |
 | [120-fixed-rom-and-exec-fragments.md](120-fixed-rom-and-exec-fragments.md) | current | Fixed-ROM generated artifact and exact pure/non-route-store CPU body fragments; reachable PC/decode, route-byte writes, and full walk/duration laws remain open |
 | [118-cpu-fetch-decode-domain.md](118-cpu-fetch-decode-domain.md) | current | Exact fetch/ROM projections, STA counterexample to universal opcode safety, and the sound RouteDecodeDomain CPU transport interface |

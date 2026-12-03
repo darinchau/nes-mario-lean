@@ -12,6 +12,9 @@ control-flow and route-body proofs.
 
 namespace NesMario.Bounds
 
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 2000000
+
 open NesMario
 
 inductive BootDecode : Nes → UInt8 → Prop where

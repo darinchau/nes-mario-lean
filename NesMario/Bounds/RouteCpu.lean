@@ -20,9 +20,6 @@ theorem exec_inc_ram (n : Nes) (hsize : n.ram.size = 0x800) :
       if n.ta < 0x2000 then n.ram.set! (n.ta &&& 0x7ff).toNat (n.rm + 1) else n.ram := by
   simp [NesMario.exec, NesMario.rmw, NesMario.getTa, NesMario.flag, NesMario.modP,
     NesMario.setRm, NesMario.wr, rawWrite_ram]
-  change (rawWrite _ n.ta (n.rm + 1)).ram = _
-  rw [rawWrite_ram]
-  simp only [rawWrite_ram, rawWrite_ta]
   by_cases hta : n.ta < 0x2000
   · simp only [hta, ↓reduceIte]
     apply byteArray_set!_set!_same
@@ -45,24 +42,18 @@ theorem exec_sta_ram (n : Nes) :
     ((NesMario.exec .STA).run n).2.ram =
       if n.ta < 0x2000 then n.ram.set! (n.ta &&& 0x7ff).toNat n.a else n.ram := by
   simp [NesMario.exec, NesMario.getTa, NesMario.wr]
-  change (rawWrite _ n.ta n.a).ram = _
-  rw [rawWrite_ram, UInt16.toNat_and, UInt16.toNat_ofNat]
 
 /-- Exact RAM effect of `STX`. -/
 theorem exec_stx_ram (n : Nes) :
     ((NesMario.exec .STX).run n).2.ram =
       if n.ta < 0x2000 then n.ram.set! (n.ta &&& 0x7ff).toNat n.x else n.ram := by
   simp [NesMario.exec, NesMario.getTa, NesMario.wr]
-  change (rawWrite _ n.ta n.x).ram = _
-  rw [rawWrite_ram, UInt16.toNat_and, UInt16.toNat_ofNat]
 
 /-- Exact RAM effect of `STY`. -/
 theorem exec_sty_ram (n : Nes) :
     ((NesMario.exec .STY).run n).2.ram =
       if n.ta < 0x2000 then n.ram.set! (n.ta &&& 0x7ff).toNat n.y else n.ram := by
   simp [NesMario.exec, NesMario.getTa, NesMario.wr]
-  change (rawWrite _ n.ta n.y).ram = _
-  rw [rawWrite_ram, UInt16.toNat_and, UInt16.toNat_ofNat]
 
 /-- Specialize exact `INC` to `AreaNumber` (`$b315`). -/
 theorem exec_inc_area_ram (n : Nes) (hsize : n.ram.size = 0x800)
@@ -90,9 +81,7 @@ theorem push_machineRouteKey (n : Nes) (v : UInt8) (hsize : n.ram.size = 0x800) 
 
 @[simp] theorem push_ram_size (n : Nes) (v : UInt8) :
     ((NesMario.push v).run n).2.ram.size = n.ram.size := by
-  simp [NesMario.push, NesMario.wr]
-  change (rawWrite _ ((0x100 : UInt16) ||| n.s.toUInt16) v).ram.size = _
-  rw [rawWrite_ram_size]
+  exact push_ramSizeM v n
 
 @[simp] theorem rd_machineRouteKey (n : Nes) (a : UInt16) :
     machineRouteKey ((NesMario.rd a).run n).2 = machineRouteKey n := by
@@ -102,9 +91,7 @@ theorem push_machineRouteKey (n : Nes) (v : UInt8) (hsize : n.ram.size = 0x800) 
 
 @[simp] theorem rd_ram_size (n : Nes) (a : UInt16) :
     ((NesMario.rd a).run n).2.ram.size = n.ram.size := by
-  simp [NesMario.rd]
-  change (busRead n a).1.ram.size = _
-  rw [busRead_ram]
+  simp [NesMario.rd, busRead_ram]
 
 @[simp] theorem pullS_machineRouteKey (n : Nes) :
     machineRouteKey ((NesMario.pullS).run n).2 = machineRouteKey n := by
