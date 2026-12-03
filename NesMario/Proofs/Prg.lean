@@ -1,45 +1,96 @@
 import NesMario.Proofs.Boot
+import NesMario.Proofs.GenBus
+import NesMario.Proofs.PrgM
 
 namespace NesMario
 
-@[simp] private theorem pureId_prg {α : Type} (x : α) : (pure x : Id α) = x := rfl
-@[simp] private theorem bindId_prg {α β : Type} (a : Id α) (f : α → Id β) : (a >>= f) = f a := rfl
-@[simp] private theorem mapId_prg {α β : Type} (f : α → β) (a : Id α) : (f <$> a) = f a := rfl
+open NesMario.Gen
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 1000000 in
+@[simp] theorem branch_prg (cond : Bool) (n : Nes) : (NesMario.branch cond).run n |>.2.prg = n.prg := by
+  by_cases h : cond <;>
+    simp [NesMario.branch, NesMario.rd, NesMario.getTa,
+      StateT.run, StateT.run_get, StateT.run_bind, StateT.run_pure, StateT.get,
+      StateT.bind, StateT.pure, StateT.modifyGet, StateT.run_modify, Bind.bind,
+      Pure.pure, modify, MonadState.get, getThe, MonadStateOf.get,
+      MonadStateOf.modifyGet, MonadState.modifyGet, instMonadStateOfMonadStateOf,
+      instMonadStateOfStateTOfMonad, pureId, bindId, mapId, h]
+  all_goals by_cases hc : n.ta + n.pc &&& 65280 = n.pc &&& 65280 <;>
+    simp [hc, StateT.run, StateT.run_get, StateT.run_bind, StateT.run_pure,
+      StateT.get, StateT.bind, StateT.pure, StateT.modifyGet, StateT.run_modify,
+      Bind.bind, Pure.pure, modify, MonadState.get, getThe, MonadStateOf.get,
+      MonadStateOf.modifyGet, MonadState.modifyGet, instMonadStateOfMonadStateOf,
+      instMonadStateOfStateTOfMonad, pureId, bindId, mapId]
+
+/-- Direct StateM application form used after `StateT.run` reduction. -/
+@[simp] theorem branch_prg_apply (cond : Bool) (n : Nes) :
+    (NesMario.branch cond n).2.prg = n.prg := by
+  change (NesMario.branch cond).run n |>.2.prg = n.prg
+  exact branch_prg cond n
+
+set_option maxHeartbeats 1000000 in
 theorem exec_prg (mn : Mn) (n : Nes) : (NesMario.exec mn).run n |>.2.prg = n.prg := by
   cases mn <;>
-    (unfold NesMario.exec NesMario.accOp;
-      simp [NesMario.flag, NesMario.modP, NesMario.setA, NesMario.setX,
-        NesMario.setY, NesMario.rmw, NesMario.branch, NesMario.push,
-        NesMario.pullS, NesMario.wr, NesMario.rd, NesMario.getTa,
-        NesMario.setRm, StateT.run, StateT.bind, StateT.get, StateT.modifyGet,
-        StateT.run_modify, pureId_prg, bindId_prg])
-
-set_option maxHeartbeats 400000 in
-theorem addr_prg (m : Mode) (n : Nes) : (NesMario.addr m).run n |>.2.prg = n.prg := by
-  cases m <;>
-    (unfold NesMario.addr NesMario.mAbw NesMario.mAbsIdx NesMario.mIxw
-      NesMario.mIy NesMario.mZi;
-      simp [NesMario.fetch, NesMario.rd, NesMario.wr, NesMario.setTa,
-        NesMario.setRm, NesMario.rdM, NesMario.getTa, StateT.run,
-        StateT.bind, StateT.get, StateT.modifyGet, StateT.run_modify,
-        pureId_prg, bindId_prg, mapId_prg])
+    simp [NesMario.exec, NesMario.accOp, NesMario.adc, NesMario.cmp, NesMario.aslF,
+      NesMario.lsrF, NesMario.rolF, NesMario.rorF, NesMario.flag, NesMario.modP, NesMario.setA,
+      NesMario.setX, NesMario.setY, NesMario.rmw, NesMario.push,
+      NesMario.pullS, NesMario.wr, NesMario.rd, NesMario.getTa, NesMario.setRm,
+      StateT.run, StateT.run_get, StateT.run_bind, StateT.run_pure, StateT.get,
+      StateT.bind, StateT.pure, StateT.modifyGet, StateT.run_modify, Bind.bind,
+      Pure.pure, modify, MonadState.get, getThe, MonadStateOf.get,
+      MonadStateOf.modifyGet, MonadState.modifyGet, instMonadStateOfMonadStateOf,
+      instMonadStateOfStateTOfMonad, pureId, bindId, mapId]
   all_goals try (split <;> rfl)
-  all_goals rfl
 
-set_option maxHeartbeats 400000 in
+@[simp] theorem rd_prg (a : UInt16) (n : Nes) : (NesMario.rd a).run n |>.2.prg = n.prg := by
+  simp [NesMario.rd, StateT.run, StateT.modifyGet, StateT.run_modify,
+    Bind.bind, Pure.pure, modify, MonadState.get, getThe, MonadStateOf.get,
+    MonadStateOf.modifyGet, MonadState.modifyGet, instMonadStateOfMonadStateOf,
+    instMonadStateOfStateTOfMonad, pureId, bindId, mapId]
+
+@[simp] theorem rd_prg_apply (a : UInt16) (n : Nes) : (NesMario.rd a n).2.prg = n.prg := by
+  change (NesMario.rd a).run n |>.2.prg = n.prg
+  exact rd_prg a n
+
+@[simp] theorem wr_prg (a : UInt16) (v : UInt8) (n : Nes) : (NesMario.wr a v n).2.prg = n.prg := by
+  simp [NesMario.wr, StateT.run, StateT.modifyGet, StateT.run_modify,
+    Bind.bind, Pure.pure, modify, MonadState.get, getThe, MonadStateOf.get,
+    MonadStateOf.modifyGet, MonadState.modifyGet, instMonadStateOfMonadStateOf,
+    instMonadStateOfStateTOfMonad, pureId, bindId, mapId]
+
+@[simp] theorem fetch_prg_apply (n : Nes) : (NesMario.fetch n).2.prg = n.prg := by
+  change (NesMario.fetch.run n).2.prg = n.prg
+  exact fetch_run_prg n
+
+theorem addr_prg (m : Mode) (n : Nes) : (NesMario.addr m).run n |>.2.prg = n.prg := by
+  exact addr_prgM m n
+
 theorem interrupt_prg (n : Nes) : (NesMario.interrupt.run n).2.prg = n.prg := by
-  unfold NesMario.interrupt
-  simp [NesMario.rd, NesMario.wr, NesMario.push, NesMario.modP,
-    NesMario.fault, StateT.run, StateT.bind, StateT.get, StateT.modifyGet,
-    StateT.run_modify, pureId_prg, bindId_prg, mapId_prg]
+  exact interrupt_prgM n
 
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 1000000 in
 theorem cpuTick_prg (n : Nes) : (NesMario.cpuTick.run n).2.prg = n.prg := by
-  simp [NesMario.cpuTick, StateT.run, StateT.bind, StateT.get, StateT.set,
-    StateT.modifyGet, StateT.run_modify, pureId_prg, bindId_prg, mapId_prg]
-  try (split <;> rfl)
+  unfold NesMario.cpuTick
+  apply PrgM.getRaw
+  · intro n0
+    split
+    · exact PrgM.pure ()
+    · apply PrgM.bind fetch_prgM
+      intro opc
+      dsimp only
+      apply PrgM.bind (addr_prgM _)
+      intro _
+      apply PrgM.bind (show PrgM (NesMario.exec _) from fun n => exec_prg _ n)
+      intro _
+      apply PrgM.getRaw
+      · intro n1
+        split
+        · exact interrupt_prgM
+        · exact PrgM.pure ()
+      · intro n1
+        rfl
+  · intro n0
+    rfl
 
 theorem stepAux_prg (pad : UInt8) (fuel : Nat) (n : Nes) :
     (NesMario.stepAux pad fuel n).prg = n.prg := by

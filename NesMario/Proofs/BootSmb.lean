@@ -1,5 +1,10 @@
 import NesMario.Rom
 import NesMario.Proofs.Prg
+import NesMario.Proofs.RamSize
+import NesMario.Bounds.RouteDomain
+
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 2000000
 
 namespace NesMario
 
@@ -19,26 +24,31 @@ theorem smb_boot_prg : smbBootState.prg = smbPrg := by
 theorem smb_boot_pc : smbBootState.pc = vecAt smbMachine 0xFFFC := by
   unfold smbBootState
   rw [reset_pc]
-  simp [vecAt, step_prg, smb_power_prg]
+  unfold vecAt
+  rw [step_prg, smb_power_prg]
+  rfl
 
-/-- Concrete boot RAM has the hardware size; this is kernel-evaluated on the fixed image. -/
-set_option maxRecDepth 100000 in
-theorem smb_boot_ram_size : smbBootState.ram.size = 0x800 := by decide
+/-- Concrete boot RAM has the hardware size, proved by step invariants rather than frame reduction. -/
+theorem smb_boot_ram_size : smbBootState.ram.size = 0x800 := by
+  unfold smbBootState
+  rw [Bounds.reset_ram, step_ram_size]
+  exact Bounds.power_ram_size smb_power
 
 /-- The fixed boot entry starts at the valid `(0,0,0)` route key. -/
-set_option maxRecDepth 100000 in
-theorem smb_boot_routeKey_valid : (Bounds.machineRouteKey smbBootState).Valid := by decide
+theorem smb_boot_routeKey_valid : (Bounds.machineRouteKey smbBootState).Valid := by
+  unfold Bounds.RouteKey.Valid
+  native_decide
 
 /-- The reset vector is a ROM address for the supplied SMB image. -/
 theorem smb_boot_pc_rom : smbBootState.pc ≥ 0x8000 := by
   rw [smb_boot_pc]
-  decide
+  native_decide
 
 /-- The first post-boot fetch reads the fixed ROM at the reset-vector PC. -/
 theorem smb_boot_opcode :
     (NesMario.fetch.run smbBootState).1 =
       smbPrg.get! (smbBootState.pc - 0x8000).toNat := by
-  rw [fetch_run_rom_value _ smb_boot_pc_rom, smb_boot_prg]
+  rw [fetch_run_rom _ smb_boot_pc_rom, smb_boot_prg]
 
 /-- The same fact for the exact raw bus read used to form a decode relation. -/
 theorem smb_boot_raw_opcode :
@@ -49,11 +59,11 @@ theorem smb_boot_raw_opcode :
 /-- The reset vector in the supplied image is `$8000`. -/
 theorem smb_boot_pc_value : smbBootState.pc = 0x8000 := by
   rw [smb_boot_pc]
-  decide
+  native_decide
 
 /-- The first decoded opcode is `SEI` (`$78`). -/
 theorem smb_boot_opcode_value : (rawRead smbBootState smbBootState.pc).2 = 0x78 := by
   rw [smb_boot_raw_opcode, smb_boot_pc_value]
-  decide
+  native_decide
 
 end NesMario

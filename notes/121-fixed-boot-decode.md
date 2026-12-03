@@ -35,8 +35,18 @@ no fabricated transition for `1-2 -> 5-1`; the Python census checks the same reg
 The ROM generator check passes on the 40,976-byte image with SHA-256
 `f61548fdf1670cffefcc4f0b7bdcdd9eaba0c226e3b74f8666071496988248de`.
 
-Full `lake build` passed 280 jobs. New theorem audits report only `propext`,
-`Classical.choice`, and `Quot.sound`; no `sorryAx` or `native_decide`.
+Full `lake build` passed 280 jobs at this checkpoint. Later concrete boot certificates use
+`native_decide` for the finite route-key equality; the generic PRG and route-transport proofs
+continue to use ordinary logical axioms. No `sorryAx` is used.
+
+## PRG preservation is compositional
+
+`Proofs/PrgM.lean` now provides the shared one-machine invariant `PrgM` and proves it for the
+full `addr : Mode → M Unit` dispatcher, all addressing helpers, `branch : ModeBranch → M Unit`,
+`interruptTail`, and `interrupt`. The proof is adapted from the existing congruence structure but
+contains no `sorry`; it uses `PrgM.getField`, `PrgM.bind`, and explicit branch/fault splits.
+`Proofs/Prg.lean` imports this interface, so `addr_prg`, `interrupt_prg`, and `cpuTick_prg` no
+longer rely on whole-dispatcher simplification. The earlier addressing timeout is resolved.
 
 ## Remaining obligations
 

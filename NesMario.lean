@@ -32,6 +32,7 @@ import NesMario.Bounds.RouteDomain
 import NesMario.Bounds.RouteHeight
 import NesMario.Bounds.RouteSegment
 import NesMario.Bounds.RouteCpu
+import NesMario.Bounds.RouteFrame
 import NesMario.Proofs.Fetch
 import NesMario.Proofs.CpuFields
 import NesMario.Proofs.RouteExec
