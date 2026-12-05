@@ -75,6 +75,11 @@ import NesMario.Bounds.RouteFrame
 import NesMario.Proofs.Fetch
 import NesMario.Proofs.CpuFields
 import NesMario.Proofs.RouteExec
+import NesMario.Proofs.RouteControl
+import NesMario.Proofs.RouteLinear
+import NesMario.Static.Cfg
+import NesMario.Static.CfgLinear
+import NesMario.Static.CfgJump
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg
