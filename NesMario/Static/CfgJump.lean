@@ -9,15 +9,15 @@ obligation, not a claim about the next PC of JSR itself.
 -/
 namespace NesMario.Static
 
-/-- State after an opcode fetch followed by absolute addressing. -/
+/-- State after an opcode fetch followed by absolute-write addressing (`JMP`/`JSR` use `.abw`). -/
 def JumpBase (n : Nes) : Nes :=
-  (StateT.run (addr .abr) (StateT.run fetch n).2).2
+  (StateT.run (addr .abw) (StateT.run fetch n).2).2
 
 theorem jump_base_ta_formula (n : Nes) :
     (JumpBase n).ta =
       (fetch.run (fetch.run n).2).1.toUInt16 |||
         ((fetch.run (fetch.run (fetch.run n).2).2).1.toUInt16 <<< 8) := by
-  exact addr_abr_ta (StateT.run fetch n).2
+  exact mAbw_ta (StateT.run fetch n).2
 
 /-- Absolute addressing reads the little-endian ROM operand. -/
 theorem jump_base_ta_rom (n : Nes) (hprg : n.prg = smbPrg)
@@ -67,23 +67,25 @@ theorem cpuTick_jmp_staticSuccessors (n : Nes) (hprg : n.prg = smbPrg)
     (hpc : n.pc ≥ 0x8000) (hpc1 : n.pc + 1 ≥ 0x8000) (hpc2 : n.pc + 2 ≥ 0x8000)
     (hfrozen : n.frozen = false)
     (hop : (NesMario.opTable[(NesMario.fetch.run n).1.toNat]!).1 = .JMP)
-    (hod : (NesMario.opTable[(NesMario.fetch.run n).1.toNat]!).2 = .abr)
-    (hnmi : (((do let _ ← NesMario.fetch; NesMario.addr .abr; NesMario.exec .JMP).run
+    (hod : (NesMario.opTable[(NesMario.fetch.run n).1.toNat]!).2 = .abw)
+    (hnmi : (((do let _ ← NesMario.fetch; NesMario.addr .abw; NesMario.exec .JMP).run
       n).2).nmiDelay = false) :
     (NesMario.cpuTick.run n).2.pc ∈ staticSuccessors n.pc := by
   have hbyte : (NesMario.fetch.run n).1 = romByteAt n.pc :=
     fetch_eq_romByteAt n hpc hprg
-  have htable : (NesMario.opTable[(romByteAt n.pc).toNat]!) = (.JMP, .abr) := by
+  have htable : (NesMario.opTable[(romByteAt n.pc).toNat]!) = (.JMP, .abw) := by
     rw [← hbyte]
     exact Prod.ext hop hod
-  have hcore := cpuTick_run_core n .JMP .abr hfrozen hop hod hnmi
-  rw [hcore]
-  rw [exec_jmp_pc]
-  simp [staticSuccessors, hpc, htable, modeLength,
-    jump_base_ta_rom n hprg hpc1 hpc2]
-  constructor
-  · rfl
-  · exact jump_base_ta_rom n hprg hpc1 hpc2
+  have hle := UInt16.le_iff_toNat_le.mp hpc
+  have hnlt : ¬ n.pc < 0x8000 := by
+    intro hlt
+    have hlt' := UInt16.lt_iff_toNat_lt.mp hlt
+    simp at hle hlt'
+    omega
+  have hcore := cpuTick_run_core n .JMP .abw hfrozen hop hod hnmi
+  rw [hcore, exec_jmp_pc]
+  simp only [staticSuccessors, hnlt, ↓reduceIte, htable]
+  exact List.mem_singleton.mpr (jump_base_ta_rom n hprg hpc1 hpc2)
 
 /-- JSR has its static call target as the actual next PC.  The second static
 edge is the possible later return edge, not an additional next-PC outcome. -/
@@ -91,20 +93,24 @@ theorem cpuTick_jsr_staticSuccessors (n : Nes) (hprg : n.prg = smbPrg)
     (hpc : n.pc ≥ 0x8000) (hpc1 : n.pc + 1 ≥ 0x8000) (hpc2 : n.pc + 2 ≥ 0x8000)
     (hfrozen : n.frozen = false)
     (hop : (NesMario.opTable[(NesMario.fetch.run n).1.toNat]!).1 = .JSR)
-    (hod : (NesMario.opTable[(NesMario.fetch.run n).1.toNat]!).2 = .abr)
-    (hnmi : (((do let _ ← NesMario.fetch; NesMario.addr .abr; NesMario.exec .JSR).run
+    (hod : (NesMario.opTable[(NesMario.fetch.run n).1.toNat]!).2 = .abw)
+    (hnmi : (((do let _ ← NesMario.fetch; NesMario.addr .abw; NesMario.exec .JSR).run
       n).2).nmiDelay = false) :
     (NesMario.cpuTick.run n).2.pc ∈ staticSuccessors n.pc := by
   have hbyte : (NesMario.fetch.run n).1 = romByteAt n.pc :=
     fetch_eq_romByteAt n hpc hprg
-  have htable : (NesMario.opTable[(romByteAt n.pc).toNat]!) = (.JSR, .abr) := by
+  have htable : (NesMario.opTable[(romByteAt n.pc).toNat]!) = (.JSR, .abw) := by
     rw [← hbyte]
     exact Prod.ext hop hod
-  have hcore := cpuTick_run_core n .JSR .abr hfrozen hop hod hnmi
-  rw [hcore]
-  rw [exec_jsr_pc]
-  simp [staticSuccessors, hpc, htable, modeLength,
-    jump_base_ta_rom n hprg hpc1 hpc2]
-  exact Or.inl (jump_base_ta_rom n hprg hpc1 hpc2)
+  have hle := UInt16.le_iff_toNat_le.mp hpc
+  have hnlt : ¬ n.pc < 0x8000 := by
+    intro hlt
+    have hlt' := UInt16.lt_iff_toNat_lt.mp hlt
+    simp at hle hlt'
+    omega
+  have hcore := cpuTick_run_core n .JSR .abw hfrozen hop hod hnmi
+  rw [hcore, exec_jsr_pc]
+  simp only [staticSuccessors, hnlt, ↓reduceIte, htable]
+  exact List.mem_cons.mpr (Or.inl (jump_base_ta_rom n hprg hpc1 hpc2))
 
 end NesMario.Static
