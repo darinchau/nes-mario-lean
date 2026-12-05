@@ -1,5 +1,6 @@
 import NesMario.Bounds.RouteCpu
 import NesMario.Proofs.GenBus
+import NesMario.Proofs.CpuStatus
 
 /-!
 # Conservative exact instruction-body route proofs

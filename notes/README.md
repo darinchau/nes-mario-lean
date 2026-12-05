@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [125-guarded-body-and-path-bounds.md](125-guarded-body-and-path-bounds.md) | current | Official CPU body dispatcher, guarded store/RMW route law, and finite path duration composition |
 | [127-route-control-bodies.md](127-route-control-bodies.md) | current | Exact RTS/RTI RAM preservation and direct JSR route safety; stack CFG linkage and remaining body/domain laws stay open |
 | [124-direct-jump-cfg.md](124-direct-jump-cfg.md) | current | Direct JMP/JSR fixed-ROM control-flow graph facts; dynamic stack return linkage remains open |
 | [122-route-frame-domain.md](122-route-frame-domain.md) | current | Closed multi-tick route-event star, fixed-ROM tick/decode invariants, frame-to-walk bridge; concrete PC/body/atomicity and duration obligations remain open |
