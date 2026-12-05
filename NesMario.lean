@@ -34,7 +34,9 @@ import NesMario.Bounds.RouteHeight
 import NesMario.Bounds.RouteSegment
 import NesMario.Bounds.RouteCpu
 import NesMario.Bounds.RouteFrame
+import NesMario.Bounds.RouteBlock
 import NesMario.Proofs.Fetch
+import NesMario.Proofs.CpuStack
 import NesMario.Proofs.CpuStatus
 import NesMario.Proofs.PcM
 import NesMario.Proofs.PcAddr
@@ -48,7 +50,9 @@ import NesMario.Proofs.RouteBody
 import NesMario.Proofs.RouteLinear
 import NesMario.Static.Cfg
 import NesMario.Static.CfgLinear
+import NesMario.Static.CfgBranch
 import NesMario.Static.CfgJump
+import NesMario.Static.CfgStep
 import NesMario.Proofs.Boot
 import NesMario.Proofs.Prg
 import NesMario.Proofs.BootSmb
