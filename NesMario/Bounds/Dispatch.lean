@@ -22,9 +22,11 @@
 
   * `sXXXX_entries_in_rom` - every *intended* entry is a ROM address, so any in-range
     index is safe;
-  * `sXXXX_tight` - `A = length` (the smallest off-by-one a wild store can write)
-    already produces a non-ROM pc, at all 18 sites;
-  * `entries_in_rom` - the same for all 251 intended entries at once.
+  * `sXXXX_offtable_rom` - emitted at sites (`$9743`, `$C7A8`) where `A = length` reads
+    following ROM bytes before reaching a non-ROM word;
+  * `sXXXX_tight` - the smallest index whose dispatch target leaves ROM (equals
+    `A = length` at 16/18 sites; `A = 5` at `$9743`, `A = 8` at `$C7A8`);
+  * `entries_in_rom` - the same for all 247 intended entries (18 sites) at once.
 -/
 namespace NesMario.Dispatch
 
@@ -111,15 +113,18 @@ theorem s9664_entries_in_rom : ∀ p ∈ s9664, inRom (target p.1 p.2) = true :=
 /-- One past the table (`A = 47`) already leaves ROM: `pc = $2DBC`. -/
 theorem s9664_tight : inRom (target 0xBC 0x2D) = false := by decide
 
-/-- site `$9743` - index `AreaStyle`, table base `$9745` (first entry `$9746`), 5 entries. -/
+/-- site `$9743` - index `AreaStyle`, table base `$9745` (first entry `$9746`), 3 entries. -/
 def s9743 : List (Nat × Nat) :=
-  [(0x4C, 0x97), (0x78, 0x97), (0x69, 0x9A), (0x20, 0xBB), (0x9B, 0xBD)]
+  [(0x4C, 0x97), (0x78, 0x97), (0x69, 0x9A)]
 
-theorem s9743_len : s9743.length = 5 := by decide
+theorem s9743_len : s9743.length = 3 := by decide
 
 theorem s9743_entries_in_rom : ∀ p ∈ s9743, inRom (target p.1 p.2) = true := by decide
 
-/-- One past the table (`A = 5`) already leaves ROM: `pc = $0730`. -/
+/-- One past the table (`A = 3`) still reads ROM code/data: `pc = $BB20`. -/
+theorem s9743_offtable_rom : inRom (target 0x20 0xBB) = true := by decide
+
+/-- First index leaving ROM (`A = 5`): `pc = $0730`. -/
 theorem s9743_tight : inRom (target 0x30 0x07) = false := by decide
 
 /-- site `$AEDF` - index `OperMode_Task ($0772)`, table base `$AEE1` (first entry `$AEE2`), 4 entries. -/
@@ -177,15 +182,18 @@ theorem sC27F_entries_in_rom : ∀ p ∈ sC27F, inRom (target p.1 p.2) = true :=
 /-- One past the table (`A = 55`) already leaves ROM: `pc = $2060`. -/
 theorem sC27F_tight : inRom (target 0x60 0x20) = false := by decide
 
-/-- site `$C7A8` - index `Enemy_ID-$12`, table base `$C7AA` (first entry `$C7AB`), 8 entries. -/
+/-- site `$C7A8` - index `Enemy_ID-$12`, table base `$C7AA` (first entry `$C7AB`), 6 entries. -/
 def sC7A8 : List (Nat × Nat) :=
-  [(0xA4, 0xC3), (0xB7, 0xC7), (0xA8, 0xC4), (0xA3, 0xC5), (0x3D, 0xC6), (0x9C, 0xC6), (0x60, 0xA0), (0x05, 0xB9)]
+  [(0xA4, 0xC3), (0xB7, 0xC7), (0xA8, 0xC4), (0xA3, 0xC5), (0x3D, 0xC6), (0x9C, 0xC6)]
 
-theorem sC7A8_len : sC7A8.length = 8 := by decide
+theorem sC7A8_len : sC7A8.length = 6 := by decide
 
 theorem sC7A8_entries_in_rom : ∀ p ∈ sC7A8, inRom (target p.1 p.2) = true := by decide
 
-/-- One past the table (`A = 8`) already leaves ROM: `pc = $0016`. -/
+/-- One past the table (`A = 6`) still reads ROM code/data: `pc = $A060`. -/
+theorem sC7A8_offtable_rom : inRom (target 0x60 0xA0) = true := by decide
+
+/-- First index leaving ROM (`A = 8`): `pc = $0016`. -/
 theorem sC7A8_tight : inRom (target 0x16 0x00) = false := by decide
 
 /-- site `$C88F` - index `Enemy_ID-$14`, table base `$C891` (first entry `$C892`), 34 entries. -/
@@ -254,7 +262,7 @@ def entries : List (Nat × Nat) :=
   sD2E5
 
 set_option maxRecDepth 100000 in
-theorem entries_len : entries.length = 251 := by decide
+theorem entries_len : entries.length = 247 := by decide
 
 set_option maxRecDepth 100000 in
 theorem entries_in_rom : ∀ p ∈ entries, inRom (target p.1 p.2) = true := by decide
