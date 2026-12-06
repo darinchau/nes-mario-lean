@@ -6,9 +6,10 @@ enumeration into `NesMario/Bounds/Dispatch.lean`, i.e. into Lean theorems about 
 actual PRG bytes of `super-mario.nes`:
 
   * `sXXXX_entries_in_rom` - every intended entry of table `sXXXX` is a ROM address;
-  * `sXXXX_tight`          - the first out-of-range index (`A = length`) already leaves
-                             ROM, with the offending bytes recorded;
-  * `entries_in_rom`       - all 251 intended entries at once.
+  * `sXXXX_offtable_rom`   - emitted when `A = length` still reads ROM bytes (`$9743`, `$C7A8`);
+  * `sXXXX_tight`          - the first out-of-range index leaving ROM (`A = first_wild`, which
+                             equals `A = length` at 16/18 sites), with offending bytes recorded;
+  * `entries_in_rom`       - all 247 intended entries at once.
 
 Everything is `by decide`: no mathlib, no imports, no axiom.
 
@@ -51,9 +52,11 @@ HEADER = """\
 
   * `sXXXX_entries_in_rom` - every *intended* entry is a ROM address, so any in-range
     index is safe;
-  * `sXXXX_tight` - `A = length` (the smallest off-by-one a wild store can write)
-    already produces a non-ROM pc, at all %d sites;
-  * `entries_in_rom` - the same for all %d intended entries at once.
+  * `sXXXX_offtable_rom` - emitted at sites (`$9743`, `$C7A8`) where `A = length` reads
+    following ROM bytes before reaching a non-ROM word;
+  * `sXXXX_tight` - the smallest index whose dispatch target leaves ROM (equals
+    `A = length` at 16/18 sites; `A = 5` at `$9743`, `A = 8` at `$C7A8`);
+  * `entries_in_rom` - the same for all %d intended entries (%d sites) at once.
 -/
 namespace NesMario.Dispatch
 
@@ -72,26 +75,39 @@ def emit(out=DEFAULT_OUT):
     body, names, total = [], [], 0
     for site in ss:
         L = J.table_length(prg, site, starts)
+        fw = J.first_wild(prg, site)
+        assert fw is not None and fw >= L
         total += L
         name = 's%04X' % site
         names.append(name)
         pairs = [J.target_at(prg, site, i) for i in range(L)]
         entries = ', '.join('(0x%02X, 0x%02X)' % (t & 0xFF, t >> 8) for t in pairs)
-        wt = J.target_at(prg, site, L)
+        wt = J.target_at(prg, site, fw)
         idx = J.INDEX.get(site, '?')
-        body.append(
+        chunk = (
             '/-- site `$%04X` - index `%s`, table base `$%04X` (first entry `$%04X`), %d entries. -/\n'
             'def %s : List (Nat x Nat) :=\n  [%s]\n\n'
             'theorem %s_len : %s.length = %d := by decide\n\n'
             'theorem %s_entries_in_rom : forall p in %s, inRom (target p.1 p.2) = true := by decide\n\n'
-            '/-- One past the table (`A = %d`) already leaves ROM: `pc = $%04X`. -/\n'
-            'theorem %s_tight : inRom (target 0x%02X 0x%02X) = false := by decide\n\n'
             % (site, idx, site + 2, site + 3, L, name, entries,
                name, name, L,
-               name, name,
-               L, wt,
-               name, wt & 0xFF, wt >> 8))
-    text = (HEADER % (len(ss), total)) + '\n' + ''.join(body) + (
+               name, name))
+        if fw == L:
+            chunk += (
+                '/-- One past the table (`A = %d`) already leaves ROM: `pc = $%04X`. -/\n'
+                'theorem %s_tight : inRom (target 0x%02X 0x%02X) = false := by decide\n\n'
+                % (L, wt, name, wt & 0xFF, wt >> 8))
+        else:
+            ot = J.target_at(prg, site, L)
+            chunk += (
+                '/-- One past the table (`A = %d`) still reads ROM code/data: `pc = $%04X`. -/\n'
+                'theorem %s_offtable_rom : inRom (target 0x%02X 0x%02X) = true := by decide\n\n'
+                '/-- First index leaving ROM (`A = %d`): `pc = $%04X`. -/\n'
+                'theorem %s_tight : inRom (target 0x%02X 0x%02X) = false := by decide\n\n'
+                % (L, ot, name, ot & 0xFF, ot >> 8,
+                   fw, wt, name, wt & 0xFF, wt >> 8))
+        body.append(chunk)
+    text = (HEADER % (total, len(ss))) + '\n' + ''.join(body) + (
         '/-- Every intended dispatch entry in the ROM (all %d sites). -/\n'
         'def entries : List (Nat x Nat) :=\n  %s\n\n'
         'set_option maxRecDepth 100000 in\n'
@@ -118,6 +134,12 @@ def check(path):
 
 if __name__ == '__main__':
     args = sys.argv[1:]
-    if args and args[0] == '--check':
+    if not args:
+        emit()
+    elif args[0] == '--check':
         sys.exit(check(emit()))
-    sys.exit(check(emit(args[0])) if args and args[0] == '--lean-check' else 0)
+    elif args[0] == '--lean-check':
+        out = args[1] if len(args) > 1 else DEFAULT_OUT
+        sys.exit(check(emit(out)))
+    else:
+        emit(args[0])

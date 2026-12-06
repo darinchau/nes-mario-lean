@@ -19,13 +19,10 @@ sys.path.insert(0, HERE)
 import guard_census
 import jumpengine_tables as jt
 
-# Table lengths (`notes/55` 3, cross-checked in `notes/60`): entries *after* the last real
-# routine are the off-table reads that make low targets possible.
-TABLE_LEN = {
-    0x8215: 4, 0x8234: 4, 0x83A3: 5, 0x856A: 15, 0x921B: 3, 0x92C8: 8, 0x9664: 47, 0x9743: 5,
-    0xAEDF: 4, 0xB04C: 13, 0xB34E: 4, 0xBDBD: 9, 0xC27F: 55, 0xC7A8: 8, 0xC88F: 34,
-    0xC907: 21, 0xC987: 7, 0xD2E5: 5,
-}
+# Exact `.dd2` table lengths from `.cache/smb.txt` / ROM: entries at A >= length are
+# off-table reads (note 55/60; e.g. $9743 has length 3, $C7A8 has length 6).
+_prg, _ = jt.load_rom()
+TABLE_LEN = {s: jt.table_length(_prg, s) for s in jt.sites()}
 
 
 def main():

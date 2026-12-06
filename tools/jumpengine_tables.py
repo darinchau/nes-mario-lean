@@ -75,15 +75,71 @@ def label_starts():
     return out
 
 
-def table_length(prg, site, starts):
-    """Longest prefix A=0,1,2,... whose target is a ROM line start (the intended table)."""
-    n = 0
-    while n < 128:
-        t = target_at(prg, site, n)
-        if t < 0x8000 or t not in starts:
+_DD2_TABLE_LENGTHS = None
+_DD2_PAT = re.compile(r'^([0-9a-f]{4}):\s+([0-9a-f]{2})\s+([0-9a-f]{2})\s+.*\.dd2\b', re.I)
+_JSR_PAT = re.compile(r'^([0-9a-f]{4}): [0-9a-f]{2} [0-9a-f]{2} .*jsr\s+JumpEngine', re.I)
+_ADDR_PAT = re.compile(r'^([0-9a-f]{4}):', re.I)
+
+
+def _parse_dd2_table_lengths(listing=LISTING):
+    """Parse exact `.dd2` jump-table lengths after every `jsr JumpEngine` in the listing."""
+    global _DD2_TABLE_LENGTHS
+    if _DD2_TABLE_LENGTHS is not None and listing == LISTING:
+        return _DD2_TABLE_LENGTHS
+
+    lines = open(listing, encoding='utf-8', errors='replace').readlines()
+    out = {}
+    for idx, raw in enumerate(lines):
+        m = _JSR_PAT.match(raw.strip())
+        if not m:
+            continue
+        site = int(m.group(1), 16)
+        cnt = 0
+        expected_words = []
+        j = idx + 1
+        while j < len(lines):
+            s = lines[j].strip()
+            if not s or s.startswith(';'):
+                j += 1
+                continue
+            md = _DD2_PAT.match(s)
+            if md:
+                addr = int(md.group(1), 16)
+                lo = int(md.group(2), 16)
+                hi = int(md.group(3), 16)
+                assert addr == ((site + 3 + 2 * cnt) & 0xFFFF), (
+                    f'JumpEngine ${site:04X} entry {cnt}: expected ${site + 3 + 2 * cnt:04X}, got ${addr:04X}'
+                )
+                expected_words.append(lo | (hi << 8))
+                cnt += 1
+                j += 1
+                continue
+            if not _ADDR_PAT.match(s):
+                j += 1
+                continue
             break
-        n += 1
-    return n
+        out[site] = (cnt, expected_words)
+
+    if listing == LISTING:
+        _DD2_TABLE_LENGTHS = out
+    return out
+
+
+def table_length(prg, site, starts=None):
+    """Exact `.dd2` entry count of the `JumpEngine` table at `site`, cross-checked against `prg`."""
+    cnt, expected_words = _parse_dd2_table_lengths()[site]
+    for i, w in enumerate(expected_words):
+        t = target_at(prg, site, i)
+        assert t == w, f'JumpEngine ${site:04X} slot {i}: listing ${w:04X} != ROM ${t:04X}'
+    return cnt
+
+
+def first_wild(prg, site):
+    """Smallest dispatch index `A < 128` whose target leaves ROM (`< $8000`), or None."""
+    for a in range(128):
+        if not is_rom(target_at(prg, site, a)):
+            return a
+    return None
 
 
 def sites():
@@ -124,11 +180,11 @@ def main():
         print(f"{'site':>6} {'len':>4} {'1st wild A':>10} {'wild target':>11}  index")
         tl = 0
         for site in ss:
-            w = [i for i in range(128) if not is_rom(target_at(prg, site, i))]
+            fw = first_wild(prg, site)
             L = table_length(prg, site, starts)
             tl += L
-            print(f"${site:04X} {L:>4} {w[0] if w else -1:>10} "
-                  f"${target_at(prg, site, w[0]) if w else 0:04X}  {INDEX.get(site,'?')}")
+            print(f"${site:04X} {L:>4} {fw if fw is not None else -1:>10} "
+                  f"${target_at(prg, site, fw) if fw is not None else 0:04X}  {INDEX.get(site,'?')}")
         print(f"\nintended dispatch slots total: {tl} of {len(ss)*128}")
         return
 

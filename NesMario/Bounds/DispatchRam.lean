@@ -632,7 +632,7 @@ theorem s9664_ramPcsReach_len : s9664_ramPcsReach.length = 22 := by decide
 
 theorem s9664_ramPcsReach_sub : subset s9664_ramPcsReach s9664_ramPcs = true := by decide
 
-/-- site `$9743` - index `AreaStyle`, 5 table entries,
+/-- site `$9743` - index `AreaStyle`, 3 table entries,
     25/128 dispatch values land in RAM (43/128 in `$2000-$7FFF`). -/
 def s9743_pcs : List Nat :=
   [
@@ -1144,7 +1144,7 @@ theorem sC27F_ramPcsReach_len : sC27F_ramPcsReach.length = 15 := by decide
 
 theorem sC27F_ramPcsReach_sub : subset sC27F_ramPcsReach sC27F_ramPcs = true := by decide
 
-/-- site `$C7A8` - index `Enemy_ID-$12`, 8 table entries,
+/-- site `$C7A8` - index `Enemy_ID-$12`, 6 table entries,
     26/128 dispatch values land in RAM (34/128 in `$2000-$7FFF`). -/
 def sC7A8_pcs : List Nat :=
   [

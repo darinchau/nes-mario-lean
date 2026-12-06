@@ -42,9 +42,9 @@ def s9664_tableLen : Nat := 47
 theorem s9664_tableLen_eq : s9664_tableLen = 47 := rfl
 theorem s9664_off_table : s9664_maxA ≥ s9664_tableLen := by decide
 
-/-- `$9743`: table 5 pairs, plausible index max `0x7F` (data). -/
-def s9743_tableLen : Nat := 5
-theorem s9743_tableLen_eq : s9743_tableLen = 5 := rfl
+/-- `$9743`: table 3 pairs, plausible index max `0x7F` (data). -/
+def s9743_tableLen : Nat := 3
+theorem s9743_tableLen_eq : s9743_tableLen = 3 := rfl
 theorem s9743_off_table : s9743_maxA ≥ s9743_tableLen := by decide
 
 /-- `$AEDF`: table 4 pairs, plausible index max `0x7F` (data). -/
@@ -72,9 +72,9 @@ def sC27F_tableLen : Nat := 55
 theorem sC27F_tableLen_eq : sC27F_tableLen = 55 := rfl
 theorem sC27F_off_table : sC27F_maxA ≥ sC27F_tableLen := by decide
 
-/-- `$C7A8`: table 8 pairs, plausible index max `0x7F` (computed). -/
-def sC7A8_tableLen : Nat := 8
-theorem sC7A8_tableLen_eq : sC7A8_tableLen = 8 := rfl
+/-- `$C7A8`: table 6 pairs, plausible index max `0x7F` (computed). -/
+def sC7A8_tableLen : Nat := 6
+theorem sC7A8_tableLen_eq : sC7A8_tableLen = 6 := rfl
 theorem sC7A8_off_table : sC7A8_maxA ≥ sC7A8_tableLen := by decide
 
 /-- `$C88F`: table 34 pairs, plausible index max `0x7F` (computed). -/
