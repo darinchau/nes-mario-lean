@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [129-dispatch-regen-and-1p-frame-route.md](129-dispatch-regen-and-1p-frame-route.md) | current | Exact `.dd2` `JumpEngine` tables (247 slots) + 17,868-frame HappyLee TAS audits (`ccb5429`), and 1P `CpuRegs`/`RouteOnePlayer` multi-tick `FrameRouteInvariant` |
 | [128-cfg-step-and-multi-tick-route.md](128-cfg-step-and-multi-tick-route.md) | current | Fixed `CfgJump` `.abw`, unified `cpuTick_cfg_step` + dynamic return PCs + `TickReachable` closure (`CfgStep`), and multi-tick route counterexamples + `FrameRouteInvariant` (`RouteBlock`) |
 | [125-guarded-body-and-path-bounds.md](125-guarded-body-and-path-bounds.md) | current | Official CPU body dispatcher, guarded store/RMW route law, and finite path duration composition |
 | [127-route-control-bodies.md](127-route-control-bodies.md) | current | Exact RTS/RTI RAM preservation and direct JSR route safety; stack CFG linkage and remaining body/domain laws stay open |

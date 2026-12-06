@@ -74,10 +74,12 @@ import NesMario.Bounds.RouteSegment
 import NesMario.Bounds.RouteCpu
 import NesMario.Bounds.RouteFrame
 import NesMario.Bounds.RouteBlock
+import NesMario.Bounds.RouteOnePlayer
 import NesMario.Proofs.Fetch
 import NesMario.Proofs.CpuStack
 import NesMario.Proofs.CpuStatus
 import NesMario.Proofs.CpuFields
+import NesMario.Proofs.CpuRegs
 import NesMario.Proofs.RouteRmw
 import NesMario.Proofs.RouteExec
 import NesMario.Proofs.RouteControl

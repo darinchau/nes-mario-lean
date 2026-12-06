@@ -57,3 +57,5 @@ import NesMario.Proofs.Boot
 import NesMario.Proofs.Prg
 import NesMario.Proofs.BootSmb
 import NesMario.Proofs.BootRoute
+import NesMario.Proofs.CpuRegs
+import NesMario.Bounds.RouteOnePlayer
