@@ -156,6 +156,34 @@ static void hist_note(uint16_t pc, uint8_t a) {
     g_hist[pc][a]++;
 }
 
+// Optional route-byte watch (`AUDIT_WATCH=1`): records every instruction pc whose execution
+// *changes* one of WorldNumber/LevelNumber/AreaNumber/NumberOfPlayers.  Same-value writes are
+// not visible, and do not matter for the route key.
+static constexpr uint16_t WATCH_ADDR[4] = {0x075C, 0x075F, 0x0760, 0x077A};
+static bool g_watch = false;
+static uint8_t g_watch_pre[4];
+struct WatchHit {
+    uint64_t n = 0;
+    unsigned first_f = 0;
+};
+static std::map<uint32_t, WatchHit> g_watch_hits;   // key = addr << 16 | pc
+
+static void watch_pre(NES& nes) {
+    if (!g_watch) return;
+    for (int i = 0; i < 4; i++) g_watch_pre[i] = nes.read_cpu(WATCH_ADDR[i]);
+}
+
+static void watch_post(NES& nes, uint16_t pc, unsigned frame) {
+    if (!g_watch) return;
+    for (int i = 0; i < 4; i++) {
+        if (nes.read_cpu(WATCH_ADDR[i]) != g_watch_pre[i]) {
+            auto& h = g_watch_hits[(static_cast<uint32_t>(WATCH_ADDR[i]) << 16) | pc];
+            if (h.n == 0) h.first_f = frame;
+            h.n++;
+        }
+    }
+}
+
 static void audit(uint16_t pc, unsigned frame, uint64_t k, uint8_t sp) {
     if (pc < g_min_pc) g_min_pc = pc;
     if (pc > g_max_pc) g_max_pc = pc;
@@ -235,6 +263,7 @@ int main(int argc, char** argv) {
 
     if (const char* s = std::getenv("AUDIT_MAXHITS")) g_max_hits = std::strtoul(s, nullptr, 10);
     if (const char* s = std::getenv("AUDIT_POKE")) parse_pokes(s);
+    g_watch = std::getenv("AUDIT_WATCH") != nullptr;
 
     auto pads = read_file(argv[2]);
     std::vector<uint8_t> resets;
@@ -275,7 +304,9 @@ int main(int argc, char** argv) {
             g_cover[cpu.pc] = 1;
             xfer_note(cpu.pc);
             audit(cpu.pc, 0, k, cpu.sp);
+            watch_pre(nes);
             nes.cpu.tick();
+            watch_post(nes, cpu.pc, 0);
             instr++;
             k++;
         }
@@ -300,7 +331,9 @@ int main(int argc, char** argv) {
             g_cover[cpu.pc] = 1;
             xfer_note(cpu.pc);
             audit(cpu.pc, frame + 1, k, cpu.sp);
+            watch_pre(nes);
             nes.cpu.tick();
+            watch_post(nes, cpu.pc, frame + 1);
             instr++;
 
             if (nes.cpu.is_frozen()) {
@@ -326,6 +359,11 @@ int main(int argc, char** argv) {
         std::printf("HIST site=%04X distinct=%zu obs=[", site, as.size());
         for (size_t i = 0; i < as.size(); i++) std::printf("%s%u", i ? "," : "", as[i]);
         std::printf("]%c", '\n');
+    }
+
+    for (const auto& [key, h] : g_watch_hits) {
+        std::printf("WATCH addr=%04X pc=%04X n=%llu first_f=%u\n", key >> 16, key & 0xFFFF,
+                    static_cast<unsigned long long>(h.n), h.first_f);
     }
 
     if (const char* cp = std::getenv("AUDIT_COVER")) {

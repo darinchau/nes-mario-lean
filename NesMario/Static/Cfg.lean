@@ -46,7 +46,10 @@ def staticSuccessors (pc : UInt16) : List UInt16 :=
     match mn with
     | .BCC | .BCS | .BEQ | .BMI | .BNE | .BPL | .BVC | .BVS =>
         [next, next + signExtend (romByteAt (pc + 1))]
-    | .JSR => [romWordAt (pc + 1), next]
+    -- `jsr JumpEngine` ($8E04) never returns to `next`: JumpEngine pops that return
+    -- address to locate the dispatch table stored there, so `next` is table data.
+    | .JSR => if romWordAt (pc + 1) == 0x8E04 then [romWordAt (pc + 1)]
+              else [romWordAt (pc + 1), next]
     | .JMP => if mode == .ind then [] else [romWordAt (pc + 1)]
     | .BRK => [romWordAt 0xFFFA, romWordAt 0xFFFE]
     | .RTS | .RTI | .JAM => []
