@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [131-stack-shape-certificate.md](131-stack-shape-certificate.md) | current | Per-node stack shape (10,699 nodes, max depth 2, 0 unbalanced RTS/RTI, 0 call cycles) certified in Lean (`StackShape`); TAS stack + live-stack-write audits clean; 18-site dispatch-index classification |
 | [130-hdyn-hstore-refuted-and-corrected-obligations.md](130-hdyn-hstore-refuted-and-corrected-obligations.md) | current | `hdyn`/`hstore` refuted in Lean (`HdynRefute`), `hrmw` fails on TAS; dispatch-closed CFG (10,712 nodes), route-store census (11 direct / 40 indexed / 10 indirect, `RouteStoreCensus`), TAS stack + route-byte watch audits |
 | [129-dispatch-regen-and-1p-frame-route.md](129-dispatch-regen-and-1p-frame-route.md) | current | Exact `.dd2` `JumpEngine` tables (247 slots) + 17,868-frame HappyLee TAS audits (`ccb5429`), and 1P `CpuRegs`/`RouteOnePlayer` multi-tick `FrameRouteInvariant` |
 | [128-cfg-step-and-multi-tick-route.md](128-cfg-step-and-multi-tick-route.md) | current | Fixed `CfgJump` `.abw`, unified `cpuTick_cfg_step` + dynamic return PCs + `TickReachable` closure (`CfgStep`), and multi-tick route counterexamples + `FrameRouteInvariant` (`RouteBlock`) |

@@ -31,19 +31,20 @@ import static_cfg  # noqa: E402
 STORE = set("STA STX STY SAX SHA SHX SHY TAS".split())
 RMW = set("ASL LSR ROL ROR INC DEC SLO RLA SRE RRA DCP ISC".split())
 WATCH = {0x75C: "LevelNumber", 0x75F: "WorldNumber", 0x760: "AreaNumber", 0x77A: "NumberOfPlayers"}
+STACK_PAGE = {a: f"stack ${0x100 + (a & 0xFF):04X}" for a in range(0x100, 0x200)}
 ABS = {"abr", "abw"}
 ABS_IDX = {"axm", "axr", "axw", "aym", "ayr", "ayw"}
 ZP = {"zpr", "zpw", "zxr", "zxw", "zyr", "zyw"}
 IND = {"ixr", "ixw", "iym", "iyr", "iyw"}
 
 
-def watched(addr: int) -> int | None:
-    if addr < 0x2000 and (addr & 0x7FF) in WATCH:
+def watched(addr: int, watch: dict = WATCH) -> int | None:
+    if addr < 0x2000 and (addr & 0x7FF) in watch:
         return addr & 0x7FF
     return None
 
 
-def census() -> dict:
+def census(watch: dict = WATCH) -> dict:
     prg, ops = static_cfg.load()
     cfg = static_cfg.build(dispatch_seeds=True)
 
@@ -63,13 +64,13 @@ def census() -> dict:
         totals[kind] += 1
         row = {"pc": pc, "mn": mn, "mode": mode, "kind": kind}
         if mode in ABS:
-            hit = watched(word((pc + 1) & 0xFFFF))
+            hit = watched(word((pc + 1) & 0xFFFF), watch)
             if hit is not None:
-                rows["direct"].append({**row, "addr": hit, "name": WATCH[hit]})
+                rows["direct"].append({**row, "addr": hit, "name": watch[hit]})
                 continue
         elif mode in ABS_IDX:
             base = word((pc + 1) & 0xFFFF)
-            hits = sorted({h for i in range(256) if (h := watched((base + i) & 0xFFFF)) is not None})
+            hits = sorted({h for i in range(256) if (h := watched((base + i) & 0xFFFF, watch)) is not None})
             if hits:
                 rows["indexed"].append({**row, "base": base, "addrs": hits,
                                         "index": "X" if mode.startswith("ax") else "Y"})
@@ -86,8 +87,9 @@ def census() -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--stack", action="store_true", help="census writes reaching page 1 instead")
     args = ap.parse_args()
-    r = census()
+    r = census(STACK_PAGE if args.stack else WATCH)
     if args.json:
         args.json.write_text(json.dumps(r, indent=2) + "\n")
     t = r["totals"]
@@ -96,7 +98,8 @@ def main() -> None:
     for x in r["direct"]:
         print(f"  direct   ${x['pc']:04X} {x['mn']} {x['mode']} -> ${x['addr']:04X} {x['name']}")
     for x in r["indexed"]:
-        addrs = ",".join(f"${a:04X}" for a in x["addrs"])
+        a = x["addrs"]
+        addrs = ",".join(f"${v:04X}" for v in a) if len(a) <= 6 else f"${a[0]:04X}-${a[-1]:04X} ({len(a)})"
         print(f"  indexed  ${x['pc']:04X} {x['mn']} ${x['base']:04X},{x['index']} reaches {addrs}")
     for x in r["indirect"]:
         print(f"  indirect ${x['pc']:04X} {x['mn']} {x['mode']} (${x['zp']:02X})")

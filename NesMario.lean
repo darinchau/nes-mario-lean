@@ -61,3 +61,4 @@ import NesMario.Proofs.CpuRegs
 import NesMario.Bounds.RouteOnePlayer
 import NesMario.Static.HdynRefute
 import NesMario.Static.RouteStoreCensus
+import NesMario.Static.StackShape
