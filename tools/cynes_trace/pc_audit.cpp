@@ -168,12 +168,75 @@ struct WatchHit {
 };
 static std::map<uint32_t, WatchHit> g_watch_hits;   // key = addr << 16 | pc
 
+// Optional live-stack write check (`AUDIT_STACKW=1`): for every official store / memory RMW,
+// computes the effective address before the instruction runs and records page-1 targets.
+// A target in `$0100+sp+1 .. $01FF` (the live stack) is a violation; otherwise the per-site
+// maximum page-1 offset is reported.
+static bool g_stackw = false;
+static uint16_t g_sw_ta = 0xFFFF;
+static uint8_t g_sw_sp = 0;
+static uint64_t g_sw_viol = 0, g_sw_writes = 0;
+static std::map<uint16_t, std::pair<uint16_t, uint64_t>> g_sw_sites;   // pc -> (max ta, n)
+
+// mode: 1 abs, 2 abs,X, 3 abs,Y, 4 (zp),Y, 5 (zp,X); 0 = not a page-1-capable write
+static int store_mode(uint8_t op) {
+    switch (op) {
+        case 0x8D: case 0x8E: case 0x8C: case 0xEE: case 0xCE: case 0x0E: case 0x4E: case 0x2E:
+        case 0x6E: return 1;
+        case 0x9D: case 0xFE: case 0xDE: case 0x1E: case 0x5E: case 0x3E: case 0x7E: return 2;
+        case 0x99: return 3;
+        case 0x91: return 4;
+        case 0x81: return 5;
+        default: return 0;
+    }
+}
+
+static void stackw_pre(NES& nes, uint16_t pc, uint8_t x, uint8_t y, uint8_t sp) {
+    g_sw_ta = 0xFFFF;
+    if (!g_stackw) return;
+    uint8_t op = nes.read_cpu(pc);
+    int m = store_mode(op);
+    if (!m) return;
+    uint16_t base = nes.read_cpu(pc + 1) | (nes.read_cpu(pc + 2) << 8);
+    uint16_t ta = 0;
+    if (m == 1) ta = base;
+    else if (m == 2) ta = base + x;
+    else if (m == 3) ta = base + y;
+    else if (m == 4) {
+        uint8_t zp = nes.read_cpu(pc + 1);
+        ta = (nes.read_cpu(zp) | (nes.read_cpu((zp + 1) & 0xFF) << 8)) + y;
+    } else {
+        uint8_t zp = (nes.read_cpu(pc + 1) + x) & 0xFF;
+        ta = nes.read_cpu(zp) | (nes.read_cpu((zp + 1) & 0xFF) << 8);
+    }
+    g_sw_ta = ta;
+    g_sw_sp = sp;
+}
+
+static void stackw_note(NES&, uint16_t pc, unsigned frame) {
+    if (!g_stackw || g_sw_ta == 0xFFFF) return;
+    g_sw_writes++;
+    uint16_t ta = g_sw_ta;
+    if (ta >= 0x2000) return;
+    uint16_t off = ta & 0x7FF;
+    if (off < 0x100 || off > 0x1FF) return;
+    auto& s = g_sw_sites[pc];
+    if (off > s.first || s.second == 0) s.first = off;
+    s.second++;
+    if (off > 0x100 + g_sw_sp) {
+        g_sw_viol++;
+        if (g_sw_viol <= 20)
+            std::printf("VIOL kind=stackw f=%u pc=%04X ta=%04X sp=%02X\n", frame, pc, ta, g_sw_sp);
+    }
+}
+
 static void watch_pre(NES& nes) {
     if (!g_watch) return;
     for (int i = 0; i < 4; i++) g_watch_pre[i] = nes.read_cpu(WATCH_ADDR[i]);
 }
 
 static void watch_post(NES& nes, uint16_t pc, unsigned frame) {
+    stackw_note(nes, pc, frame);
     if (!g_watch) return;
     for (int i = 0; i < 4; i++) {
         if (nes.read_cpu(WATCH_ADDR[i]) != g_watch_pre[i]) {
@@ -264,6 +327,7 @@ int main(int argc, char** argv) {
     if (const char* s = std::getenv("AUDIT_MAXHITS")) g_max_hits = std::strtoul(s, nullptr, 10);
     if (const char* s = std::getenv("AUDIT_POKE")) parse_pokes(s);
     g_watch = std::getenv("AUDIT_WATCH") != nullptr;
+    g_stackw = std::getenv("AUDIT_STACKW") != nullptr;
 
     auto pads = read_file(argv[2]);
     std::vector<uint8_t> resets;
@@ -304,6 +368,7 @@ int main(int argc, char** argv) {
             g_cover[cpu.pc] = 1;
             xfer_note(cpu.pc);
             audit(cpu.pc, 0, k, cpu.sp);
+            stackw_pre(nes, cpu.pc, cpu.x, cpu.y, cpu.sp);
             watch_pre(nes);
             nes.cpu.tick();
             watch_post(nes, cpu.pc, 0);
@@ -331,6 +396,7 @@ int main(int argc, char** argv) {
             g_cover[cpu.pc] = 1;
             xfer_note(cpu.pc);
             audit(cpu.pc, frame + 1, k, cpu.sp);
+            stackw_pre(nes, cpu.pc, cpu.x, cpu.y, cpu.sp);
             watch_pre(nes);
             nes.cpu.tick();
             watch_post(nes, cpu.pc, frame + 1);
@@ -364,6 +430,17 @@ int main(int argc, char** argv) {
     for (const auto& [key, h] : g_watch_hits) {
         std::printf("WATCH addr=%04X pc=%04X n=%llu first_f=%u\n", key >> 16, key & 0xFFFF,
                     static_cast<unsigned long long>(h.n), h.first_f);
+    }
+
+    if (g_stackw) {
+        uint16_t top = 0;
+        for (const auto& [pc, s] : g_sw_sites) top = std::max(top, s.first);
+        std::printf("STACKW writes=%llu page1_sites=%zu max_page1=%04X live_stack_viol=%llu\n",
+                    static_cast<unsigned long long>(g_sw_writes), g_sw_sites.size(), top,
+                    static_cast<unsigned long long>(g_sw_viol));
+        for (const auto& [pc, s] : g_sw_sites)
+            std::printf("STACKWSITE pc=%04X max=%04X n=%llu\n", pc, s.first,
+                        static_cast<unsigned long long>(s.second));
     }
 
     if (const char* cp = std::getenv("AUDIT_COVER")) {
