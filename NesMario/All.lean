@@ -95,6 +95,7 @@ import NesMario.Static.CfgStep
 import NesMario.Static.HdynRefute
 import NesMario.Static.RouteStoreCensus
 import NesMario.Static.StackShape
+import NesMario.Proofs.NmiDiscipline
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg
