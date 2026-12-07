@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [132-ppu-nmi-discipline.md](132-ppu-nmi-discipline.md) | current | Non-nesting PPU/CPU NMI discipline (`NmiDiscipline`: `PpuNmiInv`, `NmiDelayInv`, `NmiQuiet`, `$817E` epilogue, `$8082..$808C` prologue, `$2000`/`$0778` ROM census); HappyLee `AUDIT_NMI=1` (17,844 NMI/RTI, `max_depth=1`, `nested=0`) |
 | [131-stack-shape-certificate.md](131-stack-shape-certificate.md) | current | Per-node stack shape (10,699 nodes, max depth 2, 0 unbalanced RTS/RTI, 0 call cycles) certified in Lean (`StackShape`); TAS stack + live-stack-write audits clean; 18-site dispatch-index classification |
 | [130-hdyn-hstore-refuted-and-corrected-obligations.md](130-hdyn-hstore-refuted-and-corrected-obligations.md) | current | `hdyn`/`hstore` refuted in Lean (`HdynRefute`), `hrmw` fails on TAS; dispatch-closed CFG (10,712 nodes), route-store census (11 direct / 40 indexed / 10 indirect, `RouteStoreCensus`), TAS stack + route-byte watch audits |
 | [129-dispatch-regen-and-1p-frame-route.md](129-dispatch-regen-and-1p-frame-route.md) | current | Exact `.dd2` `JumpEngine` tables (247 slots) + 17,868-frame HappyLee TAS audits (`ccb5429`), and 1P `CpuRegs`/`RouteOnePlayer` multi-tick `FrameRouteInvariant` |

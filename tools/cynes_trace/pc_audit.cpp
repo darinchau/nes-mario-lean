@@ -230,6 +230,33 @@ static void stackw_note(NES&, uint16_t pc, unsigned frame) {
     }
 }
 
+// Optional NMI-nesting check (`AUDIT_NMI=1`): increments depth upon entering `$8082` and
+// decrements upon executing `$8181: rti`, flagging any NMI entry while depth > 0.
+static bool g_nmi_check = false;
+static uint64_t g_nmi_depth = 0, g_max_nmi_depth = 0;
+static uint64_t g_nmi_entries = 0, g_nmi_rtis = 0, g_nested_nmi = 0, g_nmi_at_8057 = 0;
+static uint16_t g_prev_exec_pc = 0xFFFF;
+
+static void nmi_note(uint16_t pc, unsigned frame) {
+    if (!g_nmi_check) return;
+    if (pc == 0x8082) {
+        if (g_nmi_depth > 0) {
+            g_nested_nmi++;
+            if (g_nested_nmi <= 20 && !std::getenv("AUDIT_QUIET"))
+                std::printf("VIOL kind=nmi f=%u prev=%04X depth=%llu\n", frame, g_prev_exec_pc,
+                            static_cast<unsigned long long>(g_nmi_depth));
+        }
+        if (g_prev_exec_pc == 0x8057) g_nmi_at_8057++;
+        g_nmi_entries++;
+        g_nmi_depth++;
+        if (g_nmi_depth > g_max_nmi_depth) g_max_nmi_depth = g_nmi_depth;
+    } else if (pc == 0x8181) {
+        g_nmi_rtis++;
+        if (g_nmi_depth > 0) g_nmi_depth--;
+    }
+    g_prev_exec_pc = pc;
+}
+
 static void watch_pre(NES& nes) {
     if (!g_watch) return;
     for (int i = 0; i < 4; i++) g_watch_pre[i] = nes.read_cpu(WATCH_ADDR[i]);
@@ -328,6 +355,7 @@ int main(int argc, char** argv) {
     if (const char* s = std::getenv("AUDIT_POKE")) parse_pokes(s);
     g_watch = std::getenv("AUDIT_WATCH") != nullptr;
     g_stackw = std::getenv("AUDIT_STACKW") != nullptr;
+    g_nmi_check = std::getenv("AUDIT_NMI") != nullptr;
 
     auto pads = read_file(argv[2]);
     std::vector<uint8_t> resets;
@@ -368,6 +396,7 @@ int main(int argc, char** argv) {
             g_cover[cpu.pc] = 1;
             xfer_note(cpu.pc);
             audit(cpu.pc, 0, k, cpu.sp);
+            nmi_note(cpu.pc, 0);
             stackw_pre(nes, cpu.pc, cpu.x, cpu.y, cpu.sp);
             watch_pre(nes);
             nes.cpu.tick();
@@ -378,9 +407,15 @@ int main(int argc, char** argv) {
     }
 
     nes.reset();
+    g_nmi_depth = 0;
+    g_prev_exec_pc = 0xFFFF;
 
     for (unsigned int frame = 0; frame < frames && frozen_frame < 0; frame++) {
-        if (frame < resets.size() && resets[frame] != 0) nes.reset();
+        if (frame < resets.size() && resets[frame] != 0) {
+            nes.reset();
+            g_nmi_depth = 0;
+            g_prev_exec_pc = 0xFFFF;
+        }
 
         for (const auto& p : g_pokes) {
             if (p.frame == frame) nes.write_cpu(p.addr, p.value);
@@ -396,6 +431,7 @@ int main(int argc, char** argv) {
             g_cover[cpu.pc] = 1;
             xfer_note(cpu.pc);
             audit(cpu.pc, frame + 1, k, cpu.sp);
+            nmi_note(cpu.pc, frame + 1);
             stackw_pre(nes, cpu.pc, cpu.x, cpu.y, cpu.sp);
             watch_pre(nes);
             nes.cpu.tick();
@@ -441,6 +477,16 @@ int main(int argc, char** argv) {
         for (const auto& [pc, s] : g_sw_sites)
             std::printf("STACKWSITE pc=%04X max=%04X n=%llu\n", pc, s.first,
                         static_cast<unsigned long long>(s.second));
+    }
+
+    if (g_nmi_check) {
+        std::printf("NMI entries=%llu rtis=%llu max_depth=%llu nested=%llu from_8057=%llu end_depth=%llu\n",
+                    static_cast<unsigned long long>(g_nmi_entries),
+                    static_cast<unsigned long long>(g_nmi_rtis),
+                    static_cast<unsigned long long>(g_max_nmi_depth),
+                    static_cast<unsigned long long>(g_nested_nmi),
+                    static_cast<unsigned long long>(g_nmi_at_8057),
+                    static_cast<unsigned long long>(g_nmi_depth));
     }
 
     if (const char* cp = std::getenv("AUDIT_COVER")) {
