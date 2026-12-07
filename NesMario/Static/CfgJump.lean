@@ -111,6 +111,6 @@ theorem cpuTick_jsr_staticSuccessors (n : Nes) (hprg : n.prg = smbPrg)
   have hcore := cpuTick_run_core n .JSR .abw hfrozen hop hod hnmi
   rw [hcore, exec_jsr_pc]
   simp only [staticSuccessors, hnlt, ↓reduceIte, htable]
-  exact List.mem_cons.mpr (Or.inl (jump_base_ta_rom n hprg hpc1 hpc2))
+  split <;> exact List.mem_cons.mpr (Or.inl (jump_base_ta_rom n hprg hpc1 hpc2))
 
 end NesMario.Static

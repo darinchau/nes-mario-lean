@@ -93,6 +93,7 @@ import NesMario.Static.CfgBranch
 import NesMario.Static.CfgJump
 import NesMario.Static.CfgStep
 import NesMario.Static.HdynRefute
+import NesMario.Static.RouteStoreCensus
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg

@@ -9,14 +9,19 @@ import NesMario.Proofs.RouteBody
 `TickReachable` state at a `cfgUnresolved` site (`RTS`, `RTI`, `$8E16: jmp ($0006)`)
 steps to a `cfgNodes` PC.
 
-`cfgNodes` (1,084 nodes) is the closure of the three hardware vectors under *direct*
-control flow only, so it contains none of the 173 distinct `JumpEngine` dispatch
-targets. The Lean CPU model reaches `$8E16` from the boot state after 45,718 pure
-`cpuTick`s (no controller input, no frame boundary) and dispatches to `$8231`
-(`OperMode` entry 0), which is not a node. Hence `hdyn` is false, and the conclusion
-of `tickReachable_pc_mem_cfgNodes` fails on a reachable state.
+The original `cfgNodes` (1,084 nodes, commit `ec3d1bf`) was the closure of the three
+hardware vectors under *direct* control flow only, so it contained none of the 173
+distinct `JumpEngine` dispatch targets. The Lean CPU model reaches `$8E16` from the boot
+state after 45,718 pure `cpuTick`s (no controller input, no frame boundary) and
+dispatches to `$8231` (`OperMode` entry 0). `not_hdyn_of_missing` states the refutation
+for any node set omitting `$8231`; it was instantiated and kernel-checked against the
+1,084-node graph in `ec3d1bf`.
 
-The witness is evaluated with `native_decide`; the reachability argument is kernel-checked.
+The regenerated `cfgNodes` (10,708 nodes) is seeded with all 247 intended dispatch
+entries, and `hdynWitness_succ_mem_cfgNodes` checks that this first dispatch now lands
+on a node.
+
+Witnesses are evaluated with `native_decide`; the reachability argument is kernel-checked.
 
 The unrelativized store premise `hstore` of `boot_machineRouteWalkLaw_of_official` is
 likewise false: after 25,836 boot ticks, `InitializeMemory` executes
@@ -54,25 +59,28 @@ theorem hdynWitness_succ_pc : (NesMario.cpuTick.run hdynWitness).2.pc = 0x8231 :
 theorem pc_8e16_mem_cfgUnresolved : (0x8E16 : UInt16) ∈ cfgUnresolved.toList := by
   native_decide
 
-theorem pc_8231_not_mem_cfgNodes : (0x8231 : UInt16) ∉ cfgNodes.toList := by
-  native_decide
-
-/-- The `hdyn` premise of `tickReachable_pc_mem_cfgNodes` is false. -/
-theorem not_hdyn :
-    ¬ (∀ n : Nes, TickReachable smbRom n → n.pc ∈ cfgUnresolved.toList →
-        (NesMario.cpuTick.run n).2.pc ∈ cfgNodes.toList) := by
+/-- Any node set that omits `$8231` makes the `hdyn` premise false. -/
+theorem not_hdyn_of_missing (U N : List UInt16) (hU : (0x8E16 : UInt16) ∈ U)
+    (hN : (0x8231 : UInt16) ∉ N) :
+    ¬ (∀ n : Nes, TickReachable smbRom n → n.pc ∈ U →
+        (NesMario.cpuTick.run n).2.pc ∈ N) := by
   intro h
-  have hm := h hdynWitness hdynWitness_reachable (by rw [hdynWitness_pc]; exact pc_8e16_mem_cfgUnresolved)
+  have hm := h hdynWitness hdynWitness_reachable (by rw [hdynWitness_pc]; exact hU)
   rw [hdynWitness_succ_pc] at hm
-  exact pc_8231_not_mem_cfgNodes hm
+  exact hN hm
 
-/-- The conclusion of `tickReachable_pc_mem_cfgNodes` fails on a reachable state. -/
-theorem not_tickReachable_pc_mem_cfgNodes :
-    ¬ (∀ n : Nes, TickReachable smbRom n → n.pc ∈ cfgNodes.toList) := by
+/-- Any node set that omits `$8231` is not closed over reachable PCs. -/
+theorem not_reachable_pc_mem_of_missing (N : List UInt16) (hN : (0x8231 : UInt16) ∉ N) :
+    ¬ (∀ n : Nes, TickReachable smbRom n → n.pc ∈ N) := by
   intro h
   have hm := h _ (TickReachable.tick hdynWitness_reachable)
   rw [hdynWitness_succ_pc] at hm
-  exact pc_8231_not_mem_cfgNodes hm
+  exact hN hm
+
+/-- The dispatch-closed `cfgNodes` contains the first dispatch target. -/
+theorem hdynWitness_succ_mem_cfgNodes :
+    (NesMario.cpuTick.run hdynWitness).2.pc ∈ cfgNodes.toList := by
+  rw [hdynWitness_succ_pc]; native_decide
 
 /-! ## Unrelativized `hstore` -/
 
@@ -124,6 +132,7 @@ theorem not_hstore :
 
 end NesMario.Static
 
-#print axioms NesMario.Static.not_hdyn
-#print axioms NesMario.Static.not_tickReachable_pc_mem_cfgNodes
+#print axioms NesMario.Static.not_hdyn_of_missing
+#print axioms NesMario.Static.not_reachable_pc_mem_of_missing
+#print axioms NesMario.Static.hdynWitness_succ_mem_cfgNodes
 #print axioms NesMario.Static.not_hstore
