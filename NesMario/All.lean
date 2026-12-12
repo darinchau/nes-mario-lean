@@ -99,6 +99,9 @@ import NesMario.Proofs.NmiDiscipline
 import NesMario.Proofs.StackInv
 import NesMario.Proofs.EffectiveAddr
 import NesMario.Static.DispatchCert
+import NesMario.Proofs.StackStepClosure
+import NesMario.Proofs.DispatchGuards
+import NesMario.Proofs.DispatchClosure
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg
