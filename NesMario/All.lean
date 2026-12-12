@@ -127,3 +127,5 @@ import NesMario.Endgame.Room4XPhysics
 import NesMario.Endgame.WaterRoom
 import NesMario.Endgame.Room279
 import NesMario.Endgame.Vertical
+import NesMario.Endgame.Room42Warp
+import NesMario.Endgame.Room42Main
