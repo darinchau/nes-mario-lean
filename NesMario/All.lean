@@ -97,6 +97,7 @@ import NesMario.Static.RouteStoreCensus
 import NesMario.Static.StackShape
 import NesMario.Proofs.NmiDiscipline
 import NesMario.Proofs.StackInv
+import NesMario.Proofs.EffectiveAddr
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg
