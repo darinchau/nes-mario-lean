@@ -64,3 +64,4 @@ import NesMario.Static.RouteStoreCensus
 import NesMario.Static.StackShape
 import NesMario.Proofs.NmiDiscipline
 import NesMario.Proofs.StackInv
+import NesMario.Proofs.EffectiveAddr
