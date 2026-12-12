@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [136-4-2-room-optimality.md](136-4-2-room-optimality.md) | current | World 4-2 Main (`$41`) & Warp (`$2f`) room lower bounds (`1,584 -> 1,626 -> 1,630 -> 1,656 -> 1,680` vs TAS `1,681`), `fe 42 68` wrong-warp gate, `cynes` model/fuzz, Corridor DP, and `W1..W6`/`M1..M6` ledgers (`Room42Warp`, `Room42Main`) |
 | [135-dispatch-site-certificates.md](135-dispatch-site-certificates.md) | current | ROM/CFG dispatch-table certificates (`level_dispatch.py` & `DispatchCert`) and local `JumpEngine` guard bounds |
 | [134-effective-addr-and-store-safety.md](134-effective-addr-and-store-safety.md) | current | Symbolic effective-address lemmas, watched-byte preservation, and high-stack / OAMDMA / APU censuses (`EffectiveAddr`) |
 | [133-stack-inv.md](133-stack-inv.md) | current | Dynamic stack shape, saved flag, and JumpEngine PC invariant (`StackInv`, `stackInv_cpuTick`, `stackInv_hdyn_step`, `tickReachable_of_stackInv`) |
