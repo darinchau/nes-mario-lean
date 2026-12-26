@@ -88,3 +88,4 @@ import NesMario.Bounds.FrameRuleGrid
 import NesMario.Bounds.HeadlineV4
 import NesMario.Endgame.DecompStripCert
 import NesMario.Bounds.HeadlineExact17671
+import NesMario.Bounds.HeadlineExactV3
