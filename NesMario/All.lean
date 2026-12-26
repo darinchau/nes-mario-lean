@@ -164,6 +164,7 @@ import NesMario.Endgame.Room84Soundness
 import NesMario.Endgame.Room84R3And83Cert
 import NesMario.Endgame.Rooms11And12Cert
 import NesMario.Endgame.CoinRoom11Cert
+import NesMario.Endgame.DecompStripCert
 import NesMario.Endgame.RemainingRooms
 import NesMario.Endgame.Task0CastleWalk
 import NesMario.Bounds.HeadlineV2
