@@ -104,6 +104,8 @@ import NesMario.Static.DispatchCert
 import NesMario.Proofs.StackStepClosure
 import NesMario.Proofs.DispatchGuards
 import NesMario.Proofs.DispatchClosure
+import NesMario.Proofs.IndirectSafety
+import NesMario.Proofs.ModeDispatchGuards
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg
