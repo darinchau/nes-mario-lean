@@ -2,8 +2,8 @@
 """Differential verification against `super-mario.nes` and `cynes` for:
   - World 8-4 Room 3 (`Room84R3And83Cert.lean`: `195 / 195` exact)
   - World 8-3 Flagpole Base `$61` (`Room84R3And83Cert.lean`: `play + T0 >= 1,538 >= 1,531`)
-
-(Will be extended in Task 3-4 for World 1-2 and World 1-1 `Rooms11And12Cert.lean`.)
+  - World 1-2 (`Rooms11And12Cert.lean`: `$29` `334`, `$C0` `1,273` -> `2,035 / 2,035` exact)
+  - World 1-1 (`Rooms11And12Cert.lean`: `1-1(1)` `368`, `$C2` `106/107`, `1-1(2)` `240`, `$0787`)
 
 Usage:
   PYTHONUTF8=1 python tools/endgame/rooms_tight_check.py
@@ -193,6 +193,45 @@ def check_rom_slices(prg: bytes) -> int:
             ],
             "BlockBuffer_X_Adder",
         ),
+        (0xA832, [0x38, 0x11, 0x0F, 0x26, 0xAD, 0x40, 0x3D, 0xC7, 0xFD], "1-2($29) intro stream"),
+        (0xAC35, [0x48, 0x0F, 0x0E, 0x01, 0x5E, 0x02, 0xA7, 0x00], "1-2($C0) head"),
+        (
+            0xAC35 + 150,
+            [0x28, 0x7A, 0x68, 0x7A, 0xA8, 0x7A, 0xAE, 0x01, 0xDE, 0x0F, 0x6D, 0xC5, 0xFD],
+            "1-2($C0) tail",
+        ),
+        (0xA68E, [0x50, 0x21, 0x07, 0x81], "1-1 head"),
+        (
+            0xA68E + 77,
+            [
+                0x63, 0xC8, 0x62, 0xD9, 0x61, 0xEA, 0x60, 0x39, 0xF1, 0x87, 0x21, 0xA7,
+                0x01, 0xB7, 0x20, 0x39, 0xF1, 0x5F, 0x38, 0x6D, 0xC1, 0xAF, 0x26, 0xFD,
+            ],
+            "1-1 tail",
+        ),
+        (
+            0xAD79,
+            [
+                0x48, 0x01, 0x0E, 0x01, 0x00, 0x5A, 0x3E, 0x06, 0x45, 0x46, 0x47, 0x46,
+                0x53, 0x44, 0xAE, 0x01, 0xDF, 0x4A, 0x4D, 0xC7,
+            ],
+            "1-1($C2) coin room",
+        ),
+        (
+            0xB596,
+            [0xB0, 0x15, 0xC8, 0xC9, 0x0E, 0xB0, 0x01, 0xC8, 0xAD, 0xFC, 0x06, 0x29],
+            "ChkSkid $B596",
+        ),
+        (
+            0xB5B6,
+            [0xC9, 0x0B, 0xB0, 0x0B, 0xA5, 0x33, 0x85, 0x45, 0xA9, 0x00, 0x85, 0x57],
+            "ChkSkidStop $B5B6",
+        ),
+        (
+            0xDDCA,
+            [0xC9, 0x1F, 0xD0, 0x31, 0xAD, 0xC4, 0x03, 0xD0, 0x04, 0xA0, 0x10, 0x84],
+            "PipeDwnS $DDCA",
+        ),
     ]
     diffs = 0
     for addr, want, name in specs:
@@ -356,6 +395,189 @@ def load_ram() -> np.ndarray:
     return out
 
 
+def r3_fast_ret_skid(T: int, vr0: int) -> int:
+    vl = -vr0
+    d = 0
+    for _ in range(T):
+        vl = 416 if (vl < 0 and -vl < 0x0B * 256) else min(W_VMAX_R, vl + 456)
+        d += r3_left_step_px16(vl)
+    return d
+
+
+def w12_ret_max_l(need: int, T: int, vr0: int, fac0: int, rp0: bool) -> int:
+    """Exact 3-facing return DP (no pipe jump required) matching `Rooms11And12Cert.w12RetMaxL`."""
+    cur = {(-vr0, fac0, 0, rp0): 0}
+    for rem in range(T - 1, -1, -1):
+        nxt = {}
+
+        def add(vl: int, fc: int, air: int, rp: bool, nd: int) -> None:
+            if air > rem or nd + rem * 640 < need or nd + r3_fast_ret_skid(rem, -vl) < need:
+                return
+            k = (vl, fc, air, rp)
+            if k not in nxt or nd > nxt[k]:
+                nxt[k] = nd
+
+        for (vl, fc, air, rp), d in cur.items():
+            ah = r3_as_hi(vl)
+            md = 2 if vl > 0 else (1 if vl < 0 else 0)
+            skid = fc != md
+            fast = rp or (ah >= 0x21)
+            f_low = (416 if skid else 208) if fast else (304 if skid else 152)
+            if ah < 25:
+                nv_j = min(24 * 256, vl + f_low)
+                st_j = min(384, r3_left_step_px16(nv_j))
+            else:
+                nv_j = min(W_VMAX_R, vl + (456 if skid else 228))
+                st_j = r3_left_step_px16(nv_j)
+            if air > 0:
+                add(nv_j, fc, air - 1, rp, d + st_j)
+            else:
+                rp_g = rp or (ah >= 0x1C)
+                if vl < 0:
+                    nv2 = f_low if ah < 0x0B else min(W_VMAX_R, vl + f_low)
+                    add(nv2, 2, 0, rp_g, d + r3_left_step_px16(nv2))
+                else:
+                    nv2b = min(W_VMAX_R, vl + (456 if skid else 228))
+                    add(nv2b, 2, 0, False, d + r3_left_step_px16(nv2b))
+                    if vl == 0:
+                        nv2w = min(W_VMAX_R, f_low)
+                        add(nv2w, 2, 0, rp_g, d + r3_left_step_px16(nv2w))
+                nv0 = max(0, vl - f_low) if vl > 0 else (min(0, vl + f_low) if vl < 0 else 0)
+                add(nv0, fc, 0, rp_g, d + r3_left_step_px16(nv0))
+                if vl > 0:
+                    nv1 = -f_low if ah < 0x0B else max(-W_VMAX_R, vl - f_low)
+                    add(nv1, 1, 0, rp_g, d + r3_left_step_px16(nv1))
+                    add(nv1, 3, 0, rp_g, d + r3_left_step_px16(nv1))
+                else:
+                    nv1_r = max(-W_VMAX_R, vl - (304 if skid else 152))
+                    add(nv1_r, 1, 0, False, d + r3_left_step_px16(nv1_r))
+                    if vl == 0:
+                        add(nv1_r, 1, 0, rp_g, d + r3_left_step_px16(nv1_r))
+                    nv1_lr = max(-W_VMAX_R, vl - f_low)
+                    add(nv1_lr, 3, 0, rp_g, d + r3_left_step_px16(nv1_lr))
+                add(nv_j, fc, 20, rp, d + st_j)
+        cur = nxt
+        if not cur:
+            return -1_000_000
+    vals = [d for (_, _, air, _), d in cur.items() if air == 0]
+    return max(vals) if vals else -1_000_000
+
+
+def check_12_cynes(ram: np.ndarray) -> int:
+    diffs = 0
+    # 1. 1-2($29) AutoControlPlayer(A=0x01) exact walk: npy[2109..2261] (153 steps, 0 diffs)
+    px, xmf, vx, vmf = (
+        int(ram[2108][0x6D]) * 256 + int(ram[2108][0x86]),
+        int(ram[2108][0x400]),
+        s8(int(ram[2108][0x57])),
+        int(ram[2108][0x705]),
+    )
+    walk_diffs = 0
+    for f in range(2109, 2262):
+        fl = 304 if f == 2109 else 152
+        s = vmf + fl
+        vmf = s & 0xFF
+        vx = min(12, vx + (s >> 8))
+        tot = (px << 8) + xmf + vx * 16
+        px, xmf = tot >> 8, tot & 0xFF
+        m = ram[f]
+        act = (int(m[0x6D]) * 256 + int(m[0x86]), int(m[0x400]), s8(int(m[0x57])), int(m[0x705]))
+        if (px, xmf, vx, vmf) != act:
+            walk_diffs += 1
+            if walk_diffs <= 5:
+                print(f"1-2($29) DIFF f={f}: got={(px, xmf, vx, vmf)} act={act}")
+    if (px, xmf, vx, vmf) != (147, 0xA0, 12, 0x70):
+        print(f"1-2($29) END DIFF: got={(px, xmf, vx, vmf)}")
+        diffs += 1
+    diffs += walk_diffs
+    print(f"[1-2($29)] AutoControlPlayer 153f walk diffs={walk_diffs}/153, end=({px}.{xmf:02x}, {vx}.{vmf:02x})")
+
+    # 2. 1-2($C0) opening (npy[2485] -> npy[2530]), tunnel (3585 -> 3664), return (3719 -> 3765)
+    m2485, m2530 = ram[2485], ram[2530]
+    x24_2530 = (int(m2530[0x6D]) * 256 + int(m2530[0x86])) * 256 + int(m2530[0x400])
+    if (int(m2485[0x0E]), int(m2485[0x1D]), int(m2485[0xCE]), int(m2485[0x9F]), int(m2485[0x433]), int(m2485[0x416])) != (8, 2, 48, 2, 88, 104):
+        print("1-2($C0) spawn mismatch!")
+        diffs += 1
+    if x24_2530 > 20640:
+        print(f"1-2($C0) DIFF x24(45)={x24_2530} > 20640")
+        diffs += 1
+    # Check 1-2($C0) tunnel pot bound vs HL f=3585..3664 (and check return displacement <= 21312)
+    m3585 = ram[3585]
+    x0_tun = (int(m3585[0x6D]) * 256 + int(m3585[0x86])) * 256 + int(m3585[0x400])
+    if x0_tun != 687712 or s8(int(m3585[0x57])) * 256 + int(m3585[0x705]) != 460:
+        print(f"1-2($C0) clip-exit DIFF: x24={x0_tun} vr={s8(int(m3585[0x57]))*256+int(m3585[0x705])}")
+        diffs += 1
+    p_tun, d_tun = 460 + 228, 0
+    tun_viol = 0
+    for k in range(1, 76):
+        p_tun = p_tun + 228 if p_tun < 2816 else (p_tun + 304 if p_tun < 6628 else p_tun + 228)
+        d_tun += 16 * (min(W_VMAX_R, p_tun) // 256)
+        mk = ram[3585 + k]
+        xk = (int(mk[0x6D]) * 256 + int(mk[0x86])) * 256 + int(mk[0x400])
+        if xk > x0_tun + d_tun:
+            tun_viol += 1
+            print(f"1-2($C0) TUNNEL DIFF k={k}: xk={xk} > bound={x0_tun + d_tun}")
+    diffs += tun_viol
+    # Check w12_after_ret_check_all (41 buckets x 3 fac0 x 2 rp0)
+    dp_fails = 0
+    dp_calls = 0
+    for j in range(41):
+        lo, hi = 256 * j, min(W_VMAX_R, 256 * (j + 1) - 1)
+        t1 = next((t for t in range(44, 70) if sum(16 * (min(W_VMAX_R, hi + 456 * (t - k)) // 256) for k in range(1, t + 1)) >= 28672), 70)
+        t2 = 99 - t1
+        if t2 <= 0 or r3_fast_ret_skid(t2, lo) < 21249:
+            continue
+        for fac0 in (1, 2, 3):
+            for rp0 in (False, True):
+                dp_calls += 1
+                got = w12_ret_max_l(21249, t2, lo, fac0, rp0)
+                if got >= 21249:
+                    print(f"1-2($C0) DP FAIL [{lo}..{hi}] fc={fac0} rp={rp0} t1={t1} t2={t2} got={got}")
+                    dp_fails += 1
+    diffs += dp_fails
+    # Check 4-1 load at npy[3815]
+    if (int(ram[3815][0x0E]), int(ram[3815][0x077F])) != (0, 19):
+        print(f"1-2 -> 4-1 LOAD DIFF: ges={ram[3815][0x0E]} itc={ram[3815][0x077F]}")
+        diffs += 1
+    print(f"[1-2($C0)] x24(45)={x24_2530} (<=20640), tunnel_viols={tun_viol}/75, d(75)={d_tun}, ret_dp={dp_calls} calls fails={dp_fails}")
+    return diffs
+
+
+def check_11_cynes(ram: np.ndarray) -> int:
+    diffs = 0
+    # 1. 1-1(1): npy[195] -> npy[240] (x24=28304), npy[563] (ges=3, px=916, y=112)
+    m240, m563 = ram[240], ram[563]
+    x24_240 = (int(m240[0x6D]) * 256 + int(m240[0x86])) * 256 + int(m240[0x400])
+    px563 = int(m563[0x6D]) * 256 + int(m563[0x86])
+    if x24_240 > 28304 or (int(m563[0x0E]), px563, int(m563[0xCE])) != (3, 916, 112):
+        print(f"1-1(1) DIFF x24(45)={x24_240} end=({m563[0x0E]}, {px563}, {m563[0xCE]})")
+        diffs += 1
+    # 2. 1-1($C2): npy[654] -> npy[765] (111f), check fall34 bound
+    m654, m688, m765 = ram[654], ram[688], ram[765]
+    x24_688 = (int(m688[0x6D]) * 256 + int(m688[0x86])) * 256 + int(m688[0x400])
+    vr688 = s8(int(m688[0x57])) * 256 + int(m688[0x705])
+    if x24_688 > 11856 or vr688 > 5320 or (int(m765[0x0E]), int(m765[0x86]), int(m765[0xCE])) != (2, 196, 176):
+        print(f"1-1($C2) DIFF t34=({x24_688}, {vr688}) end=({m765[0x0E]}, {m765[0x86]}, {m765[0xCE]})")
+        diffs += 1
+    # 3. 1-1(2): npy[1047] -> npy[1092] (dx=17920 <= 18064), npy[1287] (ges=5, px=3161, y=164)
+    m1092, m1287 = ram[1092], ram[1287]
+    dx1092 = ((int(m1092[0x6D]) * 256 + int(m1092[0x86])) * 256 + int(m1092[0x400])) - 2616 * 256
+    px1287 = int(m1287[0x6D]) * 256 + int(m1287[0x86])
+    pg6 = (198 // 16) % 2
+    tile61 = int(ram[1280][0x500 + pg6 * 13 * 16 + 10 * 16 + (198 % 16)])
+    if dx1092 > 18064 or tile61 != 0x61 or (int(m1287[0x0E]), px1287, int(m1287[0xCE])) != (5, 3161, 164):
+        print(f"1-1(2) DIFF dx={dx1092} tile61=${tile61:02X} end=({m1287[0x0E]}, {px1287}, {m1287[0xCE]})")
+        diffs += 1
+    # 4. $0787 GameTimerCtrlTimer continuity & SFT4 = 1816, ITC = 20
+    gts = (int(m563[0x0787]), int(m765[0x0787]), int(m1287[0x0787]))
+    sft4 = (int(ram[1815][0x077F]), int(ram[1816][0x077F]))
+    if gts != (16, 9, 0) or sft4 != (0, 20):
+        print(f"1-1 $0787/SFT4 DIFF gts={gts} sft4={sft4}")
+        diffs += 1
+    print(f"[1-1] (1) x24(45)={x24_240} end=({px563},112); ($C2) t34=({x24_688},{vr688}) end=(196,176); (2) dx45={dx1092} tile=${tile61:02X} end=({px1287},164); gt={gts} sft4={sft4}")
+    return diffs
+
+
 def main() -> int:
     prg = read_prg()
     ram = load_ram()
@@ -363,6 +585,8 @@ def main() -> int:
     total_diffs += check_rom_slices(prg)
     total_diffs += check_r3_cynes(ram)
     total_diffs += check_83_cynes(ram)
+    total_diffs += check_12_cynes(ram)
+    total_diffs += check_11_cynes(ram)
     print(f"TOTAL DIFFS: {total_diffs}")
     return 0 if total_diffs == 0 else 1
 
