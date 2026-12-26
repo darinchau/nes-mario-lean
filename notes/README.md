@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [139-framerule-rooms-and-a2-coupling.md](139-framerule-rooms-and-a2-coupling.md) | current | Task 3 flag raise (`32`f/pole, `+160`), Rung A2 timer-refund coupling (`+1,506`), F-7 trigger (`+19`) => `14,988 -> 15,007 -> 15,054`; frame-rule impossibility for 8-3 (`1,367`, gap `0`), 8-1 (`2,404`, gap `7 < 19`), 4-1 (`1,437`, gap `6 < 9`), 1-1(2) (`234`, gap `6 < 21`) (`EndLevelCoupling`, `FrameRuleRooms`) |
 | [137-parallel-closure-and-dispatch-guards.md](137-parallel-closure-and-dispatch-guards.md) | current | Global stack/APU/route step closure (`StackStepClosure`), 10-site entry guards (`DispatchGuards`), and joint `DispatchClosure` bridge |
 | [136-4-2-room-optimality.md](136-4-2-room-optimality.md) | current | World 4-2 Main (`$41`) & Warp (`$2f`) room lower bounds (`1,584 -> 1,626 -> 1,630 -> 1,656 -> 1,680` vs TAS `1,681`), `fe 42 68` wrong-warp gate, `cynes` model/fuzz, Corridor DP, and `W1..W6`/`M1..M6` ledgers (`Room42Warp`, `Room42Main`) |
 | [135-dispatch-site-certificates.md](135-dispatch-site-certificates.md) | current | ROM/CFG dispatch-table certificates (`level_dispatch.py` & `DispatchCert`) and local `JumpEngine` guard bounds |
