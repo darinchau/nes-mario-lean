@@ -54,12 +54,17 @@ def s8(b: int) -> int:
     return b - 256 if b >= 128 else b
 
 
-def r3_fwd_dist(vp: int, t1: int) -> int:
+def r3_as_hi(vl: int) -> int:
+    """Exact SMB1 `Player_XSpeedAbsolute` (`$b617..$b620`) for signed leftward speed `vl`."""
+    return (vl + 255) // 256 if vl > 0 else (-vl) // 256
+
+
+def r3_fwd_dist(vp: int, t1: int, max_low: int = 456) -> int:
     acc = 0
     v = vp
     for _ in range(t1):
         acc += 16 * (v // 256)
-        add = 456 if v + 456 >= 25 * 256 else 416
+        add = 456 if (max_low == 456 and v + 456 >= 25 * 256) or v >= 25 * 256 else 416
         v = min(W_VMAX_R, v + add)
     return acc
 
@@ -79,45 +84,80 @@ def r3_fast_ret_456(T: int, vr0: int) -> int:
     return d
 
 
-def r3_ret_max_l_with_pipe(T: int, ka: int, vr0: int) -> int:
-    cur = {(-vr0, True, ka, False): 0}
-    for _ in range(T):
+def r3_ret_max_l_with_pipe_pruned(need: int, T: int, ka: int, vr0: int, fac0: int, rp0: bool) -> int:
+    """Exact 3-facing (`fac in {1, 2, 3}`), `as_hi < 25`, `rp` (`RunningSpeed != 0`),
+    `$b5b6` skid-stop, pipe-width (`px <= 3423` -> `d + 4864 >= need`) return DP."""
+    cur = {(-vr0, fac0, ka, False, rp0): 0}
+    for rem in range(T - 1, -1, -1):
         nxt = {}
-        for (vl, fc, air, pj), d in cur.items():
-            v_mag = abs(vl)
 
-            def add(k, nd):
-                if k not in nxt or nd > nxt[k]:
-                    nxt[k] = nd
+        def add(vl: int, fc: int, air: int, pj: bool, rp: bool, nd: int) -> None:
+            if air > rem or (not pj and rem < 14):
+                return
+            if pj and air == 0 and nd + 4864 < need:
+                return
+            if nd + rem * 640 < need or nd + r3_fast_ret_456(rem, -vl) < need:
+                return
+            k = (vl, fc, air, pj, rp)
+            if k not in nxt or nd > nxt[k]:
+                nxt[k] = nd
 
-            if air > 0:
-                if v_mag < 25 * 256:
-                    nv = min(24 * 256 + 255, vl + (416 if fc else 208))
-                    step = min(384, r3_left_step_px16(nv))
-                else:
-                    nv = min(W_VMAX_R, vl + (456 if fc else 228))
-                    step = r3_left_step_px16(nv)
-                add((nv, fc, air - 1, pj), d + step)
+        for (vl, fc, air, pj, rp), d in cur.items():
+            ah = r3_as_hi(vl)
+            md = 2 if vl > 0 else (1 if vl < 0 else 0)
+            skid = fc != md
+            fast = rp or (ah >= 0x21)
+            f_low = (416 if skid else 208) if fast else (304 if skid else 152)
+            if ah < 25:
+                nv_j = min(24 * 256, vl + f_low)
+                st_j = min(384, r3_left_step_px16(nv_j))
+                p_air = 17
             else:
-                nv2 = min(W_VMAX_R, vl + (456 if fc else 228))
-                add((nv2, False, 0, pj), d + r3_left_step_px16(nv2))
-                nv0 = vl - 152 if vl > 152 else (vl + 152 if vl < -152 else 0)
-                add((nv0, fc, 0, pj), d + r3_left_step_px16(nv0))
-                nv1 = max(-W_VMAX_R, vl - (456 if fc else 228))
-                add((nv1, True, 0, pj), d + r3_left_step_px16(nv1))
-                if v_mag < 25 * 256:
-                    nvj = min(24 * 256 + 255, vl + (416 if fc else 208))
-                    stepj = min(384, r3_left_step_px16(nvj))
-                    p_air = 17
+                nv_j = min(W_VMAX_R, vl + (456 if skid else 228))
+                st_j = r3_left_step_px16(nv_j)
+                p_air = 13
+            if air > 0:
+                add(nv_j, fc, air - 1, pj, rp, d + st_j)
+            else:
+                rp_g = rp or (ah >= 0x1C)
+                # s1: lr = 2 (Left) -> fc := 2
+                if vl < 0:
+                    nv2 = f_low if ah < 0x0B else min(W_VMAX_R, vl + f_low)
+                    add(nv2, 2, 0, pj, rp_g, d + r3_left_step_px16(nv2))
                 else:
-                    nvj = min(W_VMAX_R, vl + (456 if fc else 228))
-                    stepj = r3_left_step_px16(nvj)
-                    p_air = 13
-                add((nvj, fc, 20, pj), d + stepj)
+                    nv2b = min(W_VMAX_R, vl + (456 if skid else 228))
+                    add(nv2b, 2, 0, pj, False, d + r3_left_step_px16(nv2b))
+                    if vl == 0:
+                        nv2w = min(W_VMAX_R, f_low)
+                        add(nv2w, 2, 0, pj, rp_g, d + r3_left_step_px16(nv2w))
+                # s2: lr = 0 (Neutral) -> keep fc, rp_g
+                if vl > 0:
+                    nv0 = max(0, vl - f_low)
+                elif vl < 0:
+                    nv0 = min(0, vl + f_low)
+                else:
+                    nv0 = 0
+                add(nv0, fc, 0, pj, rp_g, d + r3_left_step_px16(nv0))
+                # s3: lr in {1, 3} -> fc in {1, 3}
+                if vl > 0:
+                    nv1 = -f_low if ah < 0x0B else max(-W_VMAX_R, vl - f_low)
+                    add(nv1, 1, 0, pj, rp_g, d + r3_left_step_px16(nv1))
+                    add(nv1, 3, 0, pj, rp_g, d + r3_left_step_px16(nv1))
+                else:
+                    nv1_r = max(-W_VMAX_R, vl - (304 if skid else 152))
+                    add(nv1_r, 1, 0, pj, False, d + r3_left_step_px16(nv1_r))
+                    if vl == 0:
+                        add(nv1_r, 1, 0, pj, rp_g, d + r3_left_step_px16(nv1_r))
+                    nv1_lr = max(-W_VMAX_R, vl - f_low)
+                    add(nv1_lr, 3, 0, pj, rp_g, d + r3_left_step_px16(nv1_lr))
+                # s4/s5: jump with lr = 2 (InitJS sets air before GetPlayerAnimSpeed -> rp unchanged)
+                add(nv_j, fc, 20, pj, rp, d + st_j)
                 if not pj:
-                    add((nvj, fc, p_air, True), d + stepj)
+                    add(nv_j, fc, p_air, True, rp, d + st_j)
         cur = nxt
-    vals = [d for (_, _, air, pj), d in cur.items() if air == 0 and pj]
+        if not cur:
+            return -1_000_000
+    vals = [d for (_, _, air, pj, _), d in cur.items() if air == 0 and pj]
     return max(vals) if vals else -1_000_000
 
 
@@ -229,21 +269,25 @@ def check_r3_cynes(ram: np.ndarray) -> int:
         diffs += 1
     dp_fails = 0
     for lo, hi in buckets:
-        t1 = next((t for t in range(100, 140) if 818832 + r3_fwd_dist(hi, t) >= 3457 * 256), 140)
-        if t1 >= 118:
-            continue
-        xp = 818832 + r3_fwd_dist(hi, t1)
-        need = xp - (3404 * 256 + 255)
-        t2_max = 149 - t1
-        if t2_max <= 0 or r3_fast_ret_456(t2_max, lo) < need:
-            continue
-        for kb in range(22):
-            got = r3_ret_max_l_with_pipe(t2_max, 21 - kb, lo)
-            if got >= need:
-                print(f"R3 DP FAIL kb={kb} [{lo}..{hi}] t1={t1} t2={t2_max} got={got} >= need={need}")
-                dp_fails += 1
+        t1_air = next((t for t in range(100, 140) if 818752 + r3_fwd_dist(hi, t, 456) >= 3457 * 256), 140)
+        t1_gnd = next((t for t in range(100, 140) if 818752 + r3_fwd_dist(hi, t, 416) >= 3457 * 256), 140)
+        for fac0 in (1, 2, 3):
+            for rp0 in (False, True):
+                for kb in range(22):
+                    t1 = t1_gnd if kb == 21 else t1_air
+                    if t1 >= 118:
+                        continue
+                    xp = 818752 + r3_fwd_dist(hi, t1, 416 if kb == 21 else 456)
+                    need = xp - (3404 * 256 + 255)
+                    t2_max = 149 - t1
+                    if t2_max <= 0 or r3_fast_ret_456(t2_max, lo) < need:
+                        continue
+                    got = r3_ret_max_l_with_pipe_pruned(need, t2_max, 21 - kb, lo, fac0, rp0)
+                    if got >= need:
+                        print(f"R3 DP FAIL fac0={fac0} rp0={rp0} kb={kb} [{lo}..{hi}] t1={t1} t2={t2_max} got={got} >= need={need}")
+                        dp_fails += 1
     diffs += dp_fails
-    print(f"[R3] all {len(buckets)} vp buckets x 22 kb verified, dp_fails={dp_fails}")
+    print(f"[R3] all {len(buckets)} vp buckets x 3 fac0 x 2 rp0 x 22 kb verified, dp_fails={dp_fails}")
     return diffs
 
 
@@ -277,7 +321,7 @@ def check_83_cynes(ram: np.ndarray) -> int:
             step_v = lambda vv: min(24 * 256 + 255, vv + 456) if vv < 25 * 256 else min(W_VMAX_R, vv + 456)
             v = step_v(v)
             y, vy, mf, dum = vstep(176, PY[k], 0, 0, JF[k])
-            x = 3410 * 256 + 0xF0 if y >= 168 else 3410 * 256 + 0xF0 + 16 * (v // 256)
+            x = 3410 * 256 + 0xFF if y >= 168 else 3410 * 256 + 0xFF + 16 * (v // 256)
             if vy >= 128 and y >= 162 and x >= 3414 * 256:
                 hits += 1
             for t in range(1, 10):
@@ -285,7 +329,7 @@ def check_83_cynes(ram: np.ndarray) -> int:
                 fv = JF[k] if (vy >= 128 and ((mask >> (t - 1)) & 1)) else FF[k]
                 y, vy, mf, dum = vstep(y, vy, mf, dum, fv)
                 xr = x + 16 * (v // 256)
-                x = 3410 * 256 + 0xF0 if (y >= 168 and xr > 3410 * 256 + 0xF0) else xr
+                x = 3410 * 256 + 0xFF if (y >= 168 and xr > 3410 * 256 + 0xFF) else xr
                 if vy >= 128 and y >= 162 and x >= 3414 * 256:
                     hits += 1
     diffs += hits

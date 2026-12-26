@@ -281,19 +281,118 @@ theorem r3_caseA_ge_205 (s : Nat → CState) (scrL pfs : Nat → Int) (tScr n : 
       have := r3_caseA_ret_all456_18_lt; omega
   omega
 
-/-! ### 2.3 Case B (`pfs ≥ 112`, Exact `S`-Cancellation + `fc`-Aware Air-Split DP) — `195 ≤ n` -/
+/-! ### 2.3 Case B (`pfs ≥ 112`, Exact `S`-Cancellation + 3-Facing / `rp` / Skid-Stop DP) — `195 ≤ n` -/
 
-/-- Exact backward rightward distance from `t = 45` (`x24(45) ≤ 818,832`) to peak rightward
-velocity `vp` (`0..wVMaxR`), allowing `416`/f while `v + 456 < 25 * 256` and `456`/f whenever
-`v + 456 ≥ 25 * 256` (sound for all crossings, all `kb`, and all ground `456 → ≤ 228` pairs
-since `456 + 228 = 684 < 832 = 416 + 416`). -/
-def r3FwdDist (vp t1 : Nat) : Nat :=
+/-- Exact Room 3 floor up to `t = 45` (`cols 195..201`):
+pipe `cols 195..196` ends at `x = 3151` (left foot `px + 3 ≤ 3151 ↔ px ≤ 3148`),
+pit `col 197` drops to `y = 176`, brick wall `cols 198..201` begins at `x = 3168`
+(`px + 12 ≥ 3168 ↔ px ≥ 3156` for `y = 128`). -/
+def r3RealHasFloor (px y : Nat) : Bool :=
+  (px ≤ 3148 && y == 144) || (px ≥ 3156 && y == 128) || (px ≥ 3149 && px ≤ 3155 && y == 176)
+
+private theorem r3RealHasFloor_min : ∀ px y, r3RealHasFloor px y = true → 128 ≤ y := by
+  intro px y h
+  unfold r3RealHasFloor at h
+  simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+  rcases h with (⟨_, rfl⟩ | ⟨_, rfl⟩) | ⟨_, rfl⟩ <;> omega
+
+/-- Exact `col 198` (`r8`, `y = 128..143`, screen `y = 160..175`) side-wall clamp:
+when `px + 13 ≥ 3168` (`px ≥ 3155`) and `y + 24 ≥ 160` (`y ≥ 136`), Mario hits solid brick `0x62`. -/
+def stepSpawnR3 (s : CState) : List CState :=
+  (stepSpawn r3RealHasFloor s).filter fun ns =>
+    !(ns.x24 / 256 ≥ 3155 && ns.y ≥ 136)
+
+/-- Zero-Pareto exact BNB for `8-4.3` spawn `t = 0..45` (clamping `col 198` side wall). -/
+def bnbR3SpawnRun (target T : Nat) (init : CState) : List CState :=
+  let rec go (t : Nat) (cur : List CState) : List CState :=
+    if t ≥ T then cur
+    else
+      let rem := T - (t + 1)
+      let raw := cur.flatMap fun s =>
+        (stepSpawnR3 s).filterMap fun ns =>
+          if ns.x24 + maxGainAir 128 ns rem ≤ target then none
+          else some (packKey ns, ns)
+      go (t + 1) ((dedupExact (raw.mergeSort entryLe)).map Prod.snd)
+  go 0 [init]
+
+/-- **Kernel-certified tight `8-4.3` spawn (`t = 0..45`, `0` subpx gap vs HappyLee!)**:
+zero survivors exceed `818,752` (`3198.40` px). -/
+theorem r3_spawn45_real_cert : (bnbR3SpawnRun 818752 45 r3Init).isEmpty = true := by
+  native_decide
+
+/-- Unconditional soundness of `r3_spawn45_real_cert` (no `isEmpty` hypothesis). -/
+theorem r3_spawn45_real_sound (s : Nat → CState) (hs0 : s 0 = r3Init)
+    (hstep : ∀ k < 45, s (k + 1) ∈ stepSpawnR3 (s k)) :
+    (s 45).x24 ≤ 818752 := by
+  have hsub : ∀ k < 45, s (k + 1) ∈ stepSpawn r3RealHasFloor (s k) := fun k hk =>
+    (List.mem_filter.mp (hstep k hk)).1
+  have hval0 : ValidS 4 r3Init := by simp [ValidS, r3Init, wVMaxR]
+  by_cases hle : (s 45).x24 ≤ 818752
+  · exact hle
+  · exfalso
+    have hgt : 818752 < (s 45).x24 := by omega
+    have hmem_go : ∀ (t : Nat) (cur : List CState), t ≤ 45 → s t ∈ cur →
+        s 45 ∈ bnbR3SpawnRun.go 818752 45 t cur := by
+      intro t cur ht hmt
+      induction hrem : 45 - t generalizing t cur with
+      | zero =>
+        have heq : t = 45 := by omega
+        subst heq; unfold bnbR3SpawnRun.go; simp [hmt]
+      | succ r ih =>
+        have hlt : t < 45 := by omega
+        unfold bnbR3SpawnRun.go
+        simp only [show ¬ (t ≥ 45) by omega, ↓reduceIte]
+        have hval_t1 : ValidS (4 + (t + 1)) (s (t + 1)) := by
+          have hrun : ∀ k ≤ t + 1, ValidS (4 + k) (s k) := by
+            intro k hk
+            induction k with
+            | zero => simpa [hs0] using hval0
+            | succ k' ihk =>
+              exact (stepSpawn_sound_step r3RealHasFloor_min (by omega) (by omega) (ihk (by omega)) (hsub k' (by omega))).1
+          exact hrun (t + 1) (Nat.le_refl _)
+        have hbound := maxGainAir_sound r3RealHasFloor_min (45 - (t + 1)) (4 + (t + 1)) (by omega) (by omega)
+          (fun i => s (t + 1 + i)) (by simpa using hval_t1)
+          (fun i hi => by
+            have := hsub (t + 1 + i) (by omega)
+            simpa [Nat.add_assoc] using this)
+        have hle_end : (s 45).x24 ≤ (s (t + 1)).x24 + maxGainAir 128 (s (t + 1)) (45 - (t + 1)) := by
+          have heq1 : t + 1 + (44 - t) = 45 := by omega
+          have heq2 : 45 - (t + 1) = 44 - t := by omega
+          rw [heq2]
+          simpa [heq1] using hbound
+        have hmem1 : s (t + 1) ∈
+            (dedupExact ((cur.flatMap fun s0 =>
+              (stepSpawnR3 s0).filterMap fun ns =>
+                if ns.x24 + maxGainAir 128 ns (45 - (t + 1)) ≤ 818752 then none
+                else some (packKey ns, ns)).mergeSort entryLe)).map Prod.snd := by
+          refine List.mem_map.mpr ⟨(packKey (s (t + 1)), s (t + 1)), ?_, rfl⟩
+          rw [dedupExact_mem, List.mem_mergeSort]
+          refine List.mem_flatMap.mpr ⟨s t, hmt, ?_⟩
+          refine List.mem_filterMap.mpr ⟨s (t + 1), hstep t hlt, ?_⟩
+          simp only [show ¬ ((s (t + 1)).x24 + maxGainAir 128 (s (t + 1)) (45 - (t + 1)) ≤ 818752) by omega, ↓reduceIte]
+        exact ih (t + 1) _ (by omega) hmem1 (by omega)
+    have hfin := hmem_go 0 [r3Init] (by omega) (by simp [hs0])
+    have hemp : bnbR3SpawnRun.go 818752 45 0 [r3Init] = [] :=
+      List.isEmpty_iff.mp r3_spawn45_real_cert
+    rw [hemp] at hfin
+    cases hfin
+
+/-- Exact SMB1 `Player_XSpeedAbsolute` (`$b617..$b620`) for signed leftward velocity `vl`:
+two's-complement negative `vx` (`vl > 0`) uses `⌈vl / 256⌉ = (vl + 255) / 256` (so `|vx_hi| ≥ 25`
+starts at `vl = 24 * 256 + 1 = 6,145`, NOT `6,400`!). -/
+def r3AsHi (vl : Int) : Int :=
+  if vl > 0 then (vl + 255) / 256 else (-vl) / 256
+
+/-- Exact backward rightward distance from `t = 45` (`x24(45) ≤ 818,752`) to peak rightward
+velocity `vp` (`0..wVMaxR`). Passing `maxLow = 416` is sound for grounded braking (`kb = 21`,
+where `lr = 2 ≠ md = 1` sets `y ∈ {1, 2}`, max `416`/f); `maxLow = 456` covers all air/mixed cases. -/
+def r3FwdDist (vp t1 : Nat) (maxLow : Nat := 456) : Nat :=
   let rec go (rem v acc : Nat) : Nat :=
     match rem with
     | 0 => acc
     | r + 1 =>
       let acc' := acc + 16 * (v / 256)
-      let add := if v + 456 ≥ 25 * 256 then 456 else 416
+      let add := if (maxLow == 456 && v + 456 ≥ 25 * 256) || v ≥ 25 * 256 then 456 else 416
       let v' := Nat.min wVMaxR (v + add)
       go r v' acc'
   go t1 vp 0
@@ -306,10 +405,17 @@ private def r3LeftStepPx16 (vl : Int) : Int :=
     if s > 640 then 640 else s
   else -(16 * ((-vl) / 256))
 
-/-- Air step when `|vl| < 25 * 256`: real `MaxLeftXSpdData[1] = 0xE8 = -24` (`≤ 384` subpx/f!). -/
+/-- Air step when `r3AsHi vl < 25`: real `MaxLeftXSpdData[1] = 0xE8 = -24` (`≤ 384` subpx/f!). -/
 private def r3LeftStepAirPx16 (vl : Int) : Int :=
   let s := r3LeftStepPx16 vl
   if s > 384 then 384 else s
+
+/-- Monotone 1-step upper bound on `vl'`, covering normal `+456`/f AND `$b5b6` skid-stop
+(`-0x0B * 256 < vl < 0 → nv2 ≤ 416`). -/
+private def r3StepMaxVl (vl : Int) : Int :=
+  if vl < 0 && -vl < 0x0B * 256 then 416
+  else if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int)
+  else vl + 456
 
 /-- Fast pure-`456`/f upper bound on leftward displacement in `T` frames from rightward speed `vr0`. -/
 def r3FastRet456 (T : Nat) (vr0 : Int) : Int :=
@@ -321,119 +427,115 @@ def r3FastRet456 (T : Nat) (vr0 : Int) : Int :=
       go r nv (d + r3LeftStepPx16 nv)
   go T (-vr0) 0
 
-/-- Fast conservative bucket key for the `fc`-aware return DP: rounds `vl` **up** to multiples
-of `1` subpx (exact!), storing `(vl, fcOdd, airLeft)` -> max leftward displacement `d`. -/
-private def r3InsertMax (st : Int × Bool × Nat) (d : Int) (acc : List ((Int × Bool × Nat) × Int)) :
-    List ((Int × Bool × Nat) × Int) :=
-  match acc with
-  | [] => [(st, d)]
-  | (s, d0) :: rest =>
-    if s == st then (s, if d > d0 then d else d0) :: rest
-    else (s, d0) :: r3InsertMax st d rest
-
-private def r3DedupMax : List ((Int × Bool × Nat) × Int) → List ((Int × Bool × Nat) × Int)
-  | [] => []
-  | [x] => [x]
-  | (s1, d1) :: (s2, d2) :: rest =>
-    if s1 == s2 then r3DedupMax ((s1, if d1 ≥ d2 then d1 else d2) :: rest)
-    else (s1, d1) :: r3DedupMax ((s2, d2) :: rest)
-termination_by l => l.length
-
-private def r3StateLe (a b : (Int × Bool × Nat) × Int) : Bool :=
-  let (v1, f1, a1) := a.1
-  let (v2, f2, a2) := b.1
-  if v1 != v2 then v1 < v2
-  else if f1 != f2 then (!f1 && f2)
-  else a1 ≤ a2
-
-/-- One step of the sound `fc`-aware leftward return transition system (all 256 pads covered!).
-`vl` is signed leftward speed (`-vp` means moving right at `+vp`).
-- While `air > 0`: `lr = 2` maximizes leftward speed (`+416`/`+208` capped at `24.255` when
-  `|vl| < 25*256`, `+456`/`+228` capped at `40.255` otherwise), preserving `fcOdd`.
-  (Note: `lr = 0` keeps `vl` and `lr ∈ {1,3}` only lowers `vl`, strictly dominated in air!)
-- On ground (`air = 0`):
-  - `lr = 2`: adds `456` (if `fcOdd`) or `228`, sets `fcOdd := false`.
-  - `lr = 0`: slows `vl` toward `0` by `152` (keeping `fcOdd`).
-  - `lr ∈ {1,3}`: slows `vl` by `228`/`456`, sets `fcOdd := true`.
-  - Jump + `lr = 2` (`InitJS` keeps `fcOdd`!): enters `air = 20` (`≥ 21` frames total,
-    `minJump128_no_early_land`). -/
-def r3RetSuccs (s : Int × Bool × Nat) (d : Int) : List ((Int × Bool × Nat) × Int) :=
-  let (vl, fc, air) := s
-  let vMag := if vl ≥ 0 then vl else -vl
-  if air > 0 then
-    let (nv', step) :=
-      if vMag < 25 * 256 then
-        let raw := vl + (if fc then 416 else 208)
-        let nv := if raw > (24 * 256 + 255 : Int) then 24 * 256 + 255 else raw
-        (nv, r3LeftStepAirPx16 nv)
-      else
-        let raw := vl + (if fc then 456 else 228)
-        let nv := if raw > (wVMaxR : Int) then (wVMaxR : Int) else raw
-        (nv, r3LeftStepPx16 nv)
-    [((nv', fc, air - 1), d + step)]
-  else
-    let addG : Int := if fc then 456 else 228
-    let nv2 := if vl + addG > (wVMaxR : Int) then (wVMaxR : Int) else vl + addG
-    let s1 := ((nv2, false, 0), d + r3LeftStepPx16 nv2)
-    let nv0 := if vl > 152 then vl - 152 else if vl < -152 then vl + 152 else 0
-    let s2 := ((nv0, fc, 0), d + r3LeftStepPx16 nv0)
-    let nv1 := vl - (if fc then 456 else 228)
-    let nv1' := if nv1 < -(wVMaxR : Int) then -(wVMaxR : Int) else nv1
-    let s3 := ((nv1', true, 0), d + r3LeftStepPx16 nv1')
-    -- Jump with `lr = 2` (preserves `fc`, enters `21`f air = `20` remaining after this frame)
-    let (nvJ, stepJ) :=
-      if vMag < 25 * 256 then
-        let raw := vl + (if fc then 416 else 208)
-        let nv := if raw > (24 * 256 + 255 : Int) then 24 * 256 + 255 else raw
-        (nv, r3LeftStepAirPx16 nv)
-      else
-        let raw := vl + (if fc then 456 else 228)
-        let nv := if raw > (wVMaxR : Int) then (wVMaxR : Int) else raw
-        (nv, r3LeftStepPx16 nv)
-    let s4 := ((nvJ, fc, 20), d + stepJ)
-    [s1, s2, s3, s4]
-
-/-- Over-approximating `r3RetMaxL` DP: keeps exact max `d` per `(vl, fcOdd, airLeft)` via
-`List.mergeSort` + `r3DedupMax` (**zero Pareto drops**!). -/
-def r3RetMaxL (T ka : Nat) (vr0 : Int) : Int :=
-  let rec go (rem : Nat) (cur : List ((Int × Bool × Nat) × Int)) : List ((Int × Bool × Nat) × Int) :=
+/-- Skid-stop-sound pure upper bound (`r3StepMaxVl`) on leftward displacement in `T` frames. -/
+def r3FastRetSkid (T : Nat) (vr0 : Int) : Int :=
+  let rec go (rem : Nat) (vl d : Int) : Int :=
     match rem with
-    | 0 => cur
+    | 0 => d
     | r + 1 =>
-      let raw := cur.flatMap fun (st, d) => r3RetSuccs st d
-      go r (r3DedupMax (raw.mergeSort r3StateLe))
-  let fin := go T [((-vr0, true, ka), 0)]
-  fin.foldl (fun acc (_, d) => if d > acc then d else acc) (-1000000)
+      let nv := r3StepMaxVl vl
+      go r nv (d + r3LeftStepPx16 nv)
+  go T (-vr0) 0
 
-/-- Upper-bound version of `r3RetMaxL` allowing **re-jump to pipe `y = 80` (`air = 13`)** as well,
-checking whether ANY `(kb, vp, t1)` with `t1 + t2 < 150` (`45 + t1 + t2 < 195`) can cover
-`3457 → 3404.99`! -/
-def r3RetSuccsWithPipe (s : Int × Bool × Nat × Bool) (d : Int) :
-    List ((Int × Bool × Nat × Bool) × Int) :=
-  let (vl, fc, air, pj) := s
-  let base := r3RetSuccs (vl, fc, air) d
-  let lift := base.map fun ((nv, nf, na), nd) => ((nv, nf, na, pj), nd)
+/-- State tuple for exact SMB1 `$b51c..$b5c2` 3-facing return DP:
+`(vl, fac, air, pj, rp)` where `fac ∈ {1, 2, 3}` (`L+R = 3` included!), `air` = remaining air
+frames, `pj` = whether the `y = 80` pipe jump has been taken, `rp` = `RunningSpeed ≠ 0`. -/
+abbrev R3RetSt := Int × Nat × Nat × Bool × Bool
+
+/-- One step of the sound exact SMB1 `$b51c..$b5c2` leftward return transition system
+(all 256 controller bytes covered, including `L+R = 0x03`, `fac ∈ {1, 2, 3}`, two's-complement
+`r3AsHi < 25` cap `24.00`, 1-bit `rp = RunningSpeed ≠ 0`, and `$b5b6` skid-stop!). -/
+def r3RetSuccs (s : R3RetSt) (d : Int) : List (R3RetSt × Int) :=
+  let (vl, fc, air, pj, rp) := s
+  let ah := r3AsHi vl
+  let md : Nat := if vl > 0 then 2 else if vl < 0 then 1 else 0
+  let skid : Bool := fc != md
+  let fast : Bool := rp || ah ≥ 0x21
+  let fLow : Int := if fast then (if skid then 416 else 208) else (if skid then 304 else 152)
+  let (nvJ, stepJ) :=
+    if ah < 25 then
+      let raw := vl + fLow
+      let nv := if raw > (24 * 256 : Int) then (24 * 256 : Int) else raw
+      (nv, r3LeftStepAirPx16 nv)
+    else
+      let raw := vl + (if skid then 456 else 228)
+      let nv := if raw > (wVMaxR : Int) then (wVMaxR : Int) else raw
+      (nv, r3LeftStepPx16 nv)
+  if air > 0 then
+    [((nvJ, fc, air - 1, pj, rp), d + stepJ)]
+  else
+    let rpG : Bool := rp || ah ≥ 0x1C
+    -- s1: lr = 2 (Left) -> fc := 2
+    let s1 : List (R3RetSt × Int) :=
+      if vl < 0 then
+        let nv2 :=
+          if ah < 0x0B then fLow
+          else if vl + fLow > (wVMaxR : Int) then (wVMaxR : Int) else vl + fLow
+        [((nv2, 2, 0, pj, rpG), d + r3LeftStepPx16 nv2)]
+      else
+        let addB : Int := if skid then 456 else 228
+        let nv2b := if vl + addB > (wVMaxR : Int) then (wVMaxR : Int) else vl + addB
+        let b1 := ((nv2b, 2, 0, pj, false), d + r3LeftStepPx16 nv2b)
+        if vl == 0 then
+          let nv2w := if fLow > (wVMaxR : Int) then (wVMaxR : Int) else fLow
+          [b1, ((nv2w, 2, 0, pj, rpG), d + r3LeftStepPx16 nv2w)]
+        else [b1]
+    -- s2: lr = 0 (Neutral) -> keep fc, rpG
+    let nv0 : Int :=
+      if vl > 0 then (if vl > fLow then vl - fLow else 0)
+      else if vl < 0 then (if vl < -fLow then vl + fLow else 0)
+      else 0
+    let s2 : R3RetSt × Int := ((nv0, fc, 0, pj, rpG), d + r3LeftStepPx16 nv0)
+    -- s3: lr ∈ {1, 3} -> fc ∈ {1, 3}
+    let s3 : List (R3RetSt × Int) :=
+      if vl > 0 then
+        let nv1 : Int :=
+          if ah < 0x0B then -fLow
+          else if vl - fLow < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - fLow
+        [((nv1, 1, 0, pj, rpG), d + r3LeftStepPx16 nv1),
+         ((nv1, 3, 0, pj, rpG), d + r3LeftStepPx16 nv1)]
+      else
+        let subR : Int := if skid then 304 else 152
+        let nv1r := if vl - subR < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - subR
+        let nv1lr := if vl - fLow < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - fLow
+        let rList :=
+          if vl == 0 then
+            [((nv1r, 1, 0, pj, false), d + r3LeftStepPx16 nv1r),
+             ((nv1r, 1, 0, pj, rpG), d + r3LeftStepPx16 nv1r)]
+          else [((nv1r, 1, 0, pj, false), d + r3LeftStepPx16 nv1r)]
+        ((nv1lr, 3, 0, pj, rpG), d + r3LeftStepPx16 nv1lr) :: rList
+    -- s4: jump with lr = 2 (InitJS sets air before GetPlayerAnimSpeed -> rp unchanged!)
+    let s4 : R3RetSt × Int := ((nvJ, fc, 20, pj, rp), d + stepJ)
+    s1 ++ (s2 :: (s4 :: s3))
+
+/-- Upper-bound transition system allowing re-jump to pipe `y = 80` (`air = 17` or `13`). -/
+def r3RetSuccsWithPipe (s : R3RetSt) (d : Int) : List (R3RetSt × Int) :=
+  let (vl, fc, air, pj, rp) := s
+  let base := r3RetSuccs s d
   if air == 0 && !pj then
-    let vMag := if vl ≥ 0 then vl else -vl
+    let ah := r3AsHi vl
+    let md : Nat := if vl > 0 then 2 else if vl < 0 then 1 else 0
+    let skid : Bool := fc != md
+    let fast : Bool := rp || ah ≥ 0x21
+    let fLow : Int := if fast then (if skid then 416 else 208) else (if skid then 304 else 152)
     let (nvJ, stepJ, pAir) :=
-      if vMag < 25 * 256 then
-        let raw := vl + (if fc then 416 else 208)
-        let nv := if raw > (24 * 256 + 255 : Int) then 24 * 256 + 255 else raw
+      if ah < 25 then
+        let raw := vl + fLow
+        let nv := if raw > (24 * 256 : Int) then (24 * 256 : Int) else raw
         (nv, r3LeftStepAirPx16 nv, 17)
       else
-        let raw := vl + (if fc then 456 else 228)
+        let raw := vl + (if skid then 456 else 228)
         let nv := if raw > (wVMaxR : Int) then (wVMaxR : Int) else raw
         (nv, r3LeftStepPx16 nv, 13)
-    ((nvJ, fc, pAir, true), d + stepJ) :: lift
-  else lift
+    ((nvJ, fc, pAir, true, rp), d + stepJ) :: base
+  else base
 
-/-- Fast `Nat` key packer for `r3RetMaxLWithPipe`: `(vl, fc, air, pj)` → single `Nat`! -/
-private def r3PackP (vl : Int) (fc : Bool) (air : Nat) (pj : Bool) : Nat :=
+/-- Fast `Nat` key packer for `r3RetMaxLWithPipePruned`: `(vl, air, fc, pj, rp)` → single `Nat`. -/
+private def r3PackP (vl : Int) (fc air : Nat) (pj rp : Bool) : Nat :=
   let vb : Nat := (vl + 12000).toNat
-  (vb <<< 8) ||| (air <<< 2) ||| (if fc then 2 else 0) ||| (if pj then 1 else 0)
+  (vb <<< 10) ||| (air <<< 4) ||| (fc <<< 2) ||| (if pj then 2 else 0) ||| (if rp then 1 else 0)
 
-private def r3DedupMaxPK : List (Nat × (Int × Bool × Nat × Bool) × Int) →
-    List (Nat × (Int × Bool × Nat × Bool) × Int)
+private def r3DedupMaxPK : List (Nat × R3RetSt × Int) → List (Nat × R3RetSt × Int)
   | [] => []
   | [x] => [x]
   | (k1, s1, d1) :: (k2, s2, d2) :: rest =>
@@ -441,38 +543,38 @@ private def r3DedupMaxPK : List (Nat × (Int × Bool × Nat × Bool) × Int) →
     else (k1, s1, d1) :: r3DedupMaxPK ((k2, s2, d2) :: rest)
 termination_by l => l.length
 
-def r3RetMaxLWithPipePruned (need : Int) (T ka : Nat) (vr0 : Int) : Int :=
-  let rec go (rem : Nat) (cur : List (Nat × (Int × Bool × Nat × Bool) × Int)) :
-      List (Nat × (Int × Bool × Nat × Bool) × Int) :=
+def r3RetMaxLWithPipePruned (need : Int) (T ka : Nat) (vr0 : Int) (fac0 : Nat) (rp0 : Bool) : Int :=
+  let rec go (rem : Nat) (cur : List (Nat × R3RetSt × Int)) : List (Nat × R3RetSt × Int) :=
     match rem with
     | 0 => cur
     | r + 1 =>
       let raw := cur.flatMap fun (_, st, d) =>
         (r3RetSuccsWithPipe st d).filterMap fun (st', d') =>
-          let (vl', _, air', pj') := st'
-          -- Sound pruning: must still be able to land on pipe (`air' ≤ r`, `pj'` or `r ≥ 14`),
-          -- and `d' + r3FastRet456 r (-vl') ≥ need` (456/f upper-bounds every successor!).
+          let (vl', fc', air', pj', rp') := st'
+          -- Sound pruning:
+          -- (1) must land on pipe (`air' ≤ r`, `pj'` or `r ≥ 14`),
+          -- (2) pipe `cols 212..213` spans `x = 3392..3423`, so once grounded on `y = 80`
+          --     (`pj' ∧ air' = 0`), `px ≤ 3423.ff ↔ d' + 4864 ≥ need`,
+          -- (3) `d' + r * 640 ≥ need` and `d' + r3FastRetSkid r (-vl') ≥ need`.
           if air' > r then none
           else if !pj' && r < 14 then none
+          else if pj' && air' == 0 && d' + 4864 < need then none
           else if d' + (r : Int) * 640 < need then none
-          else if d' + r3FastRet456 r (-vl') < need then none
-          else some (r3PackP vl' st'.2.1 air' pj', st', d')
+          else if d' + r3FastRetSkid r (-vl') < need then none
+          else some (r3PackP vl' fc' air' pj' rp', st', d')
       if raw.isEmpty then []
       else go r (r3DedupMaxPK (raw.mergeSort fun a b => Nat.ble a.1 b.1))
-  let s0 : Int × Bool × Nat × Bool := (-vr0, true, ka, false)
-  let fin := go T [(r3PackP (-vr0) true ka false, s0, 0)]
-  fin.foldl (fun acc (_, (_, _, air, pj), d) => if air == 0 && pj && d > acc then d else acc) (-1000000)
+  let s0 : R3RetSt := (-vr0, fac0, ka, false, rp0)
+  let fin := go T [(r3PackP (-vr0) fac0 ka false rp0, s0, 0)]
+  fin.foldl (fun acc (_, (_, _, air, pj, _), d) => if air == 0 && pj && d > acc then d else acc) (-1000000)
 
-def r3RetMaxLWithPipe (T ka : Nat) (vr0 : Int) : Int :=
-  r3RetMaxLWithPipePruned (-10000000) T ka vr0
-
-/-- Minimum `t1` (`t = 45 → peak ≥ 3457`) given `vp` (sound over all `kb`!). -/
-def r3MinT1 (vp : Nat) : Nat :=
+/-- Minimum `t1` (`t = 45 → peak ≥ 3457`) given `vp` and `maxLow` (`416` for grounded `kb = 21`). -/
+def r3MinT1 (vp : Nat) (maxLow : Nat := 456) : Nat :=
   let rec go (t1 fuel : Nat) : Nat :=
     match fuel with
     | 0 => t1
     | f + 1 =>
-      if 818832 + r3FwdDist vp t1 ≥ 3457 * 256 then t1
+      if 818752 + r3FwdDist vp t1 maxLow ≥ 3457 * 256 then t1
       else go (t1 + 1) f
   go 100 40
 
@@ -489,21 +591,26 @@ theorem r3VpBuckets_cover_all :
       if p.1 ≤ ok && ok ≤ p.2 then p.2 + 1 else ok) 0 = wVMaxR + 1 := by
   decide
 
-/-- Monotonicity-safe bucket check over **ALL `kb ∈ 0..21`** and **ALL `vp ∈ 0..wVMaxR`**:
-- uses `hi` for `r3FwdDist` (sound upper bound on peak position `xp`),
-- uses `lo` for `r3FastRet456` (crushing 28/45 buckets with zero DP!) and `r3RetMaxLWithPipe`,
-- for `t1 ≥ 118`, `wMaxLeft0 31 < 13,313` proves `t2 ≥ 32`, hence `45 + 118 + 32 = 195`! -/
+/-- Monotonicity-safe bucket check over **ALL `fac0 ∈ {1, 2, 3}`**, **ALL `rp0 ∈ {false, true}`**,
+**ALL `kb ∈ 0..21`**, and **ALL `vp ∈ 0..wVMaxR`**. -/
 def checkR3Bucket (p : Nat × Nat) : Bool :=
   let (lo, hi) := p
-  let t1 := r3MinT1 hi
-  if t1 ≥ 118 then true
-  else
-    let xp := 818832 + r3FwdDist hi t1
-    let need : Int := (xp : Int) - (3404 * 256 + 255 : Int)
-    let t2Max := 149 - t1
-    if t2Max ≤ 0 then true
-    else if r3FastRet456 t2Max (lo : Int) < need then true
-    else (List.range 22).all fun kb => r3RetMaxLWithPipePruned need t2Max (21 - kb) (lo : Int) < need
+  let t1Air := r3MinT1 hi 456
+  let t1Gnd := r3MinT1 hi 416
+  (List.range 3).all fun fi =>
+    let fac0 := fi + 1
+    [false, true].all fun rp0 =>
+      (List.range 22).all fun kb =>
+        let maxLow := if kb == 21 then 416 else 456
+        let t1 := if kb == 21 then t1Gnd else t1Air
+        if t1 ≥ 118 then true
+        else
+          let xp := 818752 + r3FwdDist hi t1 maxLow
+          let need : Int := (xp : Int) - (3404 * 256 + 255 : Int)
+          let t2Max := 149 - t1
+          if t2Max ≤ 0 then true
+          else if r3FastRetSkid t2Max (lo : Int) < need then true
+          else r3RetMaxLWithPipePruned need t2Max (21 - kb) (lo : Int) fac0 rp0 < need
 
 /-- Even at `456`/f, returning `3457 → 3404.99` (`13,313` subpx) takes `≥ 32` frames,
 so `t1 ≥ 118` immediately yields `45 + 118 + 32 = 195`. -/
@@ -531,139 +638,335 @@ private theorem r3LeftStepPx16_mono {a b : Int} (h : a ≤ b) :
 private theorem r3LeftStepAirPx16_le (v : Int) : r3LeftStepAirPx16 v ≤ r3LeftStepPx16 v := by
   unfold r3LeftStepAirPx16; by_cases h : r3LeftStepPx16 v > 384 <;> simp [h] <;> omega
 
-private theorem r3_air_cap_le (vl : Int) (fc : Bool) (hmag : (if vl ≥ 0 then vl else -vl) < 25 * 256) :
-    (if vl + (if fc then 416 else 208) > (24 * 256 + 255 : Int) then (24 * 256 + 255 : Int)
-     else vl + (if fc then 416 else 208)) ≤
-    (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456) := by
-  have hv_lt : vl < 25 * 256 := by by_cases h : vl ≥ 0 <;> simp [h] at hmag <;> omega
-  unfold wVMaxR
-  have h1 : vl + (if fc then 416 else 208) ≤ vl + 456 := by cases fc <;> omega
-  have h2 : (24 * 256 + 255 : Int) ≤ (40 * 256 + 255 : Int) := by omega
-  by_cases ha : vl + (if fc then 416 else 208) > 24 * 256 + 255 <;>
-  by_cases hb : vl + 456 > (40 * 256 + 255 : Int) <;>
-  simp only [ha, hb, ↓reduceIte] <;> omega
+private theorem r3StepMaxVl_mono {a b : Int} (h : a ≤ b) :
+    r3StepMaxVl a ≤ r3StepMaxVl b := by
+  unfold r3StepMaxVl wVMaxR
+  by_cases ha : (decide (a < 0) && decide (-a < 0x0B * 256)) = true <;>
+  by_cases hb : (decide (b < 0) && decide (-b < 0x0B * 256)) = true
+  · simp only [ha, hb, ↓reduceIte]; omega
+  · simp only [ha, hb, Bool.false_eq_true, ↓reduceIte]
+    have haa : a < 0 ∧ -a < 2816 := by
+      simpa [Bool.and_eq_true, decide_eq_true_eq] using ha
+    have hnb : ¬ (b < 0 ∧ -b < 2816) := by
+      intro ⟨h1, h2⟩; apply hb; simp [Bool.and_eq_true, decide_eq_true_eq]; omega
+    split <;> omega
+  · simp only [ha, hb, Bool.false_eq_true, ↓reduceIte]
+    have hna : ¬ (a < 0 ∧ -a < 2816) := by
+      intro ⟨h1, h2⟩; apply ha; simp [Bool.and_eq_true, decide_eq_true_eq]; omega
+    have hbb : b < 0 ∧ -b < 2816 := by
+      simpa [Bool.and_eq_true, decide_eq_true_eq] using hb
+    split <;> omega
+  · simp only [ha, hb, Bool.false_eq_true, ↓reduceIte]
+    split <;> split <;> omega
 
-private theorem r3_big_cap_le (vl : Int) (fc : Bool) :
-    (if vl + (if fc then 456 else 228) > (wVMaxR : Int) then (wVMaxR : Int)
-     else vl + (if fc then 456 else 228)) ≤
-    (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456) := by
-  have h1 : vl + (if fc then 456 else 228) ≤ vl + 456 := by cases fc <;> omega
-  by_cases ha : vl + (if fc then 456 else 228) > (wVMaxR : Int) <;>
-  by_cases hb : vl + 456 > (wVMaxR : Int) <;>
-  simp only [ha, hb, ↓reduceIte] <;> omega
+private theorem r3StepMaxVl_bounds {vl : Int} (hlo : -(wVMaxR : Int) ≤ vl) (hhi : vl ≤ (wVMaxR : Int)) :
+    -(wVMaxR : Int) ≤ r3StepMaxVl vl ∧ r3StepMaxVl vl ≤ (wVMaxR : Int) := by
+  unfold r3StepMaxVl wVMaxR at *
+  split <;> (try split) <;> omega
 
 private theorem r3_if_ge_neg640 {x : Int} (h : -(wVMaxR : Int) ≤ x) :
     -(wVMaxR : Int) ≤ (if x > (wVMaxR : Int) then (wVMaxR : Int) else x) := by
-  unfold wVMaxR at *; by_cases hc : x > (40 * 256 + 255 : Int) <;> simp [hc] <;> omega
+  unfold wVMaxR at *; by_cases hc : x > (40 * 256 + 255 : Int) <;> simp <;> omega
 
-private theorem r3FastRet456_go_mono {rem : Nat} {vl1 vl2 d1 d2 : Int}
+private theorem r3FastRetSkid_go_mono {rem : Nat} {vl1 vl2 d1 d2 : Int}
     (hv : vl1 ≤ vl2) (hd : d1 ≤ d2) :
-    r3FastRet456.go rem vl1 d1 ≤ r3FastRet456.go rem vl2 d2 := by
+    r3FastRetSkid.go rem vl1 d1 ≤ r3FastRetSkid.go rem vl2 d2 := by
   induction rem generalizing vl1 vl2 d1 d2 with
   | zero => exact hd
   | succ r ih =>
-    unfold r3FastRet456.go
-    have hnv : (if vl1 + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl1 + 456) ≤
-               (if vl2 + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl2 + 456) := by
-      split <;> split <;> omega
+    unfold r3FastRetSkid.go
+    have hnv := r3StepMaxVl_mono hv
     have hst := r3LeftStepPx16_mono hnv
     exact ih hnv (by omega)
 
-private theorem r3RetSuccs_step_le {st : Int × Bool × Nat} {d : Int}
-    (hlo : -(wVMaxR : Int) ≤ st.1) (hhi : st.1 ≤ (wVMaxR : Int))
-    {st' : Int × Bool × Nat} {d' : Int} (hm : (st', d') ∈ r3RetSuccs st d) :
-    st'.1 ≤ (if st.1 + 456 > (wVMaxR : Int) then (wVMaxR : Int) else st.1 + 456) ∧
-    d' ≤ d + r3LeftStepPx16 (if st.1 + 456 > (wVMaxR : Int) then (wVMaxR : Int) else st.1 + 456) := by
-  obtain ⟨vl, fc, air⟩ := st
-  dsimp only at hlo hhi
+private theorem r3_cap24_le_stepMax {vl add : Int} (hadd : add ≤ 416) (_hvl : vl ≤ (wVMaxR : Int)) :
+    (if vl + add > (24 * 256 : Int) then (24 * 256 : Int) else vl + add) ≤ r3StepMaxVl vl := by
+  unfold r3StepMaxVl wVMaxR at *
+  by_cases hs : (vl < 0 && decide (-vl < 0x0B * 256)) = true
+  · have ⟨h1, _⟩ : vl < 0 ∧ -vl < 0x0B * 256 := by simpa [Bool.and_eq_true, decide_eq_true_eq] using hs
+    simp only [hs, ↓reduceIte]; split <;> omega
+  · simp only [hs, Bool.false_eq_true, ↓reduceIte]; split <;> split <;> omega
+
+private theorem r3_cap40_le_stepMax {vl add : Int} (hadd : add ≤ 456)
+    (hnot_skid : ¬ (vl < 0 && decide (-vl < 0x0B * 256)) = true) :
+    (if vl + add > (wVMaxR : Int) then (wVMaxR : Int) else vl + add) ≤ r3StepMaxVl vl := by
+  unfold r3StepMaxVl wVMaxR at *
+  simp only [hnot_skid, Bool.false_eq_true, ↓reduceIte]
+  split <;> split <;> omega
+
+private theorem r3_fLow_le_416 (rp : Bool) (ah : Int) (skid : Bool) :
+    (if (rp || decide (ah ≥ 0x21)) then (if skid then (416 : Int) else 208)
+     else (if skid then 304 else 152)) ≤ 416 := by
+  split <;> cases skid <;> omega
+
+private theorem r3_fLow_nonneg (rp : Bool) (ah : Int) (skid : Bool) :
+    0 ≤ (if (rp || decide (ah ≥ 0x21)) then (if skid then (416 : Int) else 208)
+         else (if skid then 304 else 152)) := by
+  split <;> cases skid <;> omega
+
+private def r3JumpPair (vl : Int) (fc : Nat) (rp : Bool) : Int × Int :=
+  let ah := r3AsHi vl
+  let md : Nat := if vl > 0 then 2 else if vl < 0 then 1 else 0
+  let skid : Bool := fc != md
+  let fast : Bool := rp || ah ≥ 0x21
+  let fLow : Int := if fast then (if skid then 416 else 208) else (if skid then 304 else 152)
+  if ah < 25 then
+    let nv := if vl + fLow > (24 * 256 : Int) then (24 * 256 : Int) else vl + fLow
+    (nv, r3LeftStepAirPx16 nv)
+  else
+    let nv := if vl + (if skid then 456 else 228) > (wVMaxR : Int) then (wVMaxR : Int) else vl + (if skid then 456 else 228)
+    (nv, r3LeftStepPx16 nv)
+
+private theorem r3_jump_step_le {vl : Int} {fc : Nat} {rp : Bool}
+    (hlo : -(wVMaxR : Int) ≤ vl) (hhi : vl ≤ (wVMaxR : Int)) :
+    -(wVMaxR : Int) ≤ (r3JumpPair vl fc rp).1 ∧
+    (r3JumpPair vl fc rp).1 ≤ (wVMaxR : Int) ∧
+    (r3JumpPair vl fc rp).1 ≤ r3StepMaxVl vl ∧
+    (r3JumpPair vl fc rp).2 ≤ r3LeftStepPx16 (r3StepMaxVl vl) := by
+  unfold r3JumpPair
+  dsimp only
+  let ah := r3AsHi vl
+  let md : Nat := if vl > 0 then 2 else if vl < 0 then 1 else 0
+  let skid : Bool := fc != md
+  let fLow : Int := if (rp || decide (ah ≥ 0x21)) then (if skid then 416 else 208) else (if skid then 304 else 152)
+  have hf_le : fLow ≤ 416 := r3_fLow_le_416 rp ah skid
+  have hf_nn : 0 ≤ fLow := r3_fLow_nonneg rp ah skid
+  change -(wVMaxR : Int) ≤ (if ah < 25 then (if vl + fLow > (24 * 256 : Int) then (24 * 256 : Int) else vl + fLow, r3LeftStepAirPx16 (if vl + fLow > (24 * 256 : Int) then (24 * 256 : Int) else vl + fLow)) else (if vl + (if skid then 456 else 228) > (wVMaxR : Int) then (wVMaxR : Int) else vl + (if skid then 456 else 228), r3LeftStepPx16 (if vl + (if skid then 456 else 228) > (wVMaxR : Int) then (wVMaxR : Int) else vl + (if skid then 456 else 228)))).1 ∧ _
+  by_cases hah : ah < 25
+  · rw [ite_eq_left hah]
+    dsimp only
+    have hnv_le := r3_cap24_le_stepMax hf_le hhi
+    have hst := Int.le_trans (r3LeftStepAirPx16_le _) (r3LeftStepPx16_mono hnv_le)
+    refine ⟨?_, ?_, hnv_le, hst⟩ <;> unfold wVMaxR at * <;> split <;> omega
+  · rw [ite_eq_right hah]
+    dsimp only
+    have hnot_skid : ¬ (vl < 0 && decide (-vl < 0x0B * 256)) = true := by
+      intro hs
+      have ⟨h1, h2⟩ : vl < 0 ∧ -vl < 0x0B * 256 := by simpa [Bool.and_eq_true, decide_eq_true_eq] using hs
+      have hvl_pos : ¬ (vl > 0) := by omega
+      have : ah = (-vl) / 256 := by simp [ah, r3AsHi, hvl_pos]
+      omega
+    have ha_le : (if skid then (456 : Int) else 228) ≤ 456 := by cases skid <;> omega
+    have ha_nn : 0 ≤ (if skid then (456 : Int) else 228) := by cases skid <;> omega
+    have hnv_le := r3_cap40_le_stepMax ha_le hnot_skid
+    have hst := r3LeftStepPx16_mono hnv_le
+    refine ⟨?_, ?_, hnv_le, hst⟩ <;> unfold wVMaxR at * <;> split <;> omega
+
+private theorem r3RetSuccs_step_wf_le {st : R3RetSt} {d : Int}
+    (hlo : -(wVMaxR : Int) ≤ st.1) (hhi : st.1 ≤ (wVMaxR : Int)) (hfc : st.2.1 < 4) (ha : st.2.2.1 < 64)
+    {st' : R3RetSt} {d' : Int} (hm : (st', d') ∈ r3RetSuccs st d) :
+    -(wVMaxR : Int) ≤ st'.1 ∧ st'.1 ≤ (wVMaxR : Int) ∧ st'.2.1 < 4 ∧ st'.2.2.1 < 64 ∧
+    st'.1 ≤ r3StepMaxVl st.1 ∧ d' ≤ d + r3LeftStepPx16 (r3StepMaxVl st.1) := by
+  obtain ⟨vl, fc, air, pj, rp⟩ := st
+  dsimp only at hlo hhi hfc ha
+  have hj := r3_jump_step_le (vl := vl) (fc := fc) (rp := rp) hlo hhi
+  unfold r3JumpPair at hj
   unfold r3RetSuccs at hm
-  dsimp only at hm ⊢
+  dsimp only at hm hj ⊢
+  let ah := r3AsHi vl
+  let md : Nat := if vl > 0 then 2 else if vl < 0 then 1 else 0
+  let skid : Bool := fc != md
+  let fLow : Int := if (rp || decide (ah ≥ 0x21)) then (if skid then 416 else 208) else (if skid then 304 else 152)
+  have hf_le : fLow ≤ 416 := r3_fLow_le_416 rp ah skid
+  have hf_nn : 0 ≤ fLow := r3_fLow_nonneg rp ah skid
   by_cases hair : air > 0
   · simp only [hair, ↓reduceIte, List.mem_singleton] at hm
-    by_cases hmag : (if vl ≥ 0 then vl else -vl) < 25 * 256
-    · simp only [hmag, ↓reduceIte] at hm
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-      have hnv := r3_air_cap_le vl fc hmag
-      have h1 := r3LeftStepAirPx16_le (if vl + (if fc then 416 else 208) > (24 * 256 + 255 : Int) then 24 * 256 + 255 else vl + (if fc then 416 else 208))
-      have h2 := r3LeftStepPx16_mono hnv
-      exact ⟨hnv, by omega⟩
-    · simp only [hmag, ↓reduceIte] at hm
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-      have hnv := r3_big_cap_le vl fc
-      have h2 := r3LeftStepPx16_mono hnv
-      exact ⟨hnv, by omega⟩
-  · simp only [hair, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hm
-    rcases hm with hm | hm | hm | hm
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-      have hnv := r3_big_cap_le vl fc
-      have h2 := r3LeftStepPx16_mono hnv
-      exact ⟨hnv, by omega⟩
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-      have hnv : (if vl > 152 then vl - 152 else if vl < -152 then vl + 152 else 0) ≤
-                 (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456) := by
-        unfold wVMaxR at *
-        by_cases h1 : vl > 152 <;> by_cases h2 : vl < -152 <;>
-        by_cases h3 : vl + 456 > (40 * 256 + 255 : Int) <;>
-        simp only [h1, h2, ↓reduceIte] <;>
-        (try simp only [h3, ↓reduceIte]) <;> omega
-      have h2 := r3LeftStepPx16_mono hnv
-      exact ⟨hnv, by omega⟩
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-      have hnv : (if vl - (if fc then 456 else 228) < -(wVMaxR : Int) then -(wVMaxR : Int)
-                  else vl - (if fc then 456 else 228)) ≤
-                 (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456) := by
-        have hs : vl - (if fc then 456 else 228) ≤ vl + 456 := by cases fc <;> omega
-        unfold wVMaxR at *
-        split <;> split <;> omega
-      have h2 := r3LeftStepPx16_mono hnv
-      exact ⟨hnv, by omega⟩
-    · by_cases hmag : (if vl ≥ 0 then vl else -vl) < 25 * 256
-      · simp only [hmag, ↓reduceIte] at hm
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-        have hnv := r3_air_cap_le vl fc hmag
-        have h1 := r3LeftStepAirPx16_le (if vl + (if fc then 416 else 208) > (24 * 256 + 255 : Int) then 24 * 256 + 255 else vl + (if fc then 416 else 208))
-        have h2 := r3LeftStepPx16_mono hnv
-        exact ⟨hnv, by omega⟩
-      · simp only [hmag, ↓reduceIte] at hm
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-        have hnv := r3_big_cap_le vl fc
-        have h2 := r3LeftStepPx16_mono hnv
-        exact ⟨hnv, by omega⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
+    dsimp only
+    refine ⟨hj.1, hj.2.1, hfc, by omega, hj.2.2.1, ?_⟩
+    exact Int.add_le_add_left hj.2.2.2 d
+  · simp only [hair, ↓reduceIte, List.mem_append, List.mem_cons] at hm
+    rcases hm with hs1 | hs2 | hs4 | hs3
+    · -- s1: lr = 2
+      by_cases hneg : vl < 0
+      · have hnp : ¬ (vl > 0) := by omega
+        have hmd_eq : md = 1 := by simp [md, hnp, hneg]
+        simp only [hneg, hnp, ↓reduceIte, List.mem_singleton] at hs1
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs1
+        dsimp only
+        have hf_eq : (if (rp || decide (r3AsHi vl ≥ 33)) = true then
+            if (fc != 1) = true then (416 : Int) else 208
+          else if (fc != 1) = true then 304 else 152) = fLow := by simp [fLow, skid, ah, hmd_eq]
+        rw [hf_eq]
+        have hnv_le : (if ah < 0x0B then fLow
+            else if vl + fLow > (wVMaxR : Int) then (wVMaxR : Int) else vl + fLow) ≤ r3StepMaxVl vl := by
+          unfold r3StepMaxVl wVMaxR at *
+          by_cases hsk : (vl < 0 && decide (-vl < 0x0B * 256)) = true
+          · simp only [hsk, ↓reduceIte]; split <;> (try split) <;> omega
+          · have hbig : ¬ (-vl < 0x0B * 256) := by
+              intro hb; apply hsk; exact Bool.and_eq_true_iff.mpr ⟨decide_eq_true hneg, decide_eq_true hb⟩
+            have hah_ge : ¬ (ah < 0x0B) := by
+              have : ah = (-vl) / 256 := by simp [ah, r3AsHi, hnp]
+              omega
+            simp only [hsk, Bool.false_eq_true, hah_ge, ↓reduceIte]; split <;> split <;> omega
+        have hnv_b : -(wVMaxR : Int) ≤ (if ah < 0x0B then fLow
+            else if vl + fLow > (wVMaxR : Int) then (wVMaxR : Int) else vl + fLow) ∧
+            (if ah < 0x0B then fLow
+            else if vl + fLow > (wVMaxR : Int) then (wVMaxR : Int) else vl + fLow) ≤ (wVMaxR : Int) := by
+          unfold wVMaxR at *; split <;> (try split) <;> omega
+        have hst := r3LeftStepPx16_mono hnv_le
+        exact ⟨hnv_b.1, hnv_b.2, by decide, by decide, hnv_le, Int.add_le_add_left hst d⟩
+      · simp only [hneg, ↓reduceIte] at hs1
+        have hnot_skid : ¬ (vl < 0 && decide (-vl < 0x0B * 256)) = true := by intro hs; simp [hneg] at hs
+        have haddB_le : (if skid then (456 : Int) else 228) ≤ 456 := by cases skid <;> omega
+        have haddB_nn : 0 ≤ (if skid then (456 : Int) else 228) := by cases skid <;> omega
+        have hcase_b1 : st' = ((if vl + (if skid then 456 else 228) > (wVMaxR : Int) then (wVMaxR : Int) else vl + (if skid then 456 else 228)), 2, 0, pj, false) ∧
+            d' = d + r3LeftStepPx16 (if vl + (if skid then 456 else 228) > (wVMaxR : Int) then (wVMaxR : Int) else vl + (if skid then 456 else 228)) →
+            -(wVMaxR : Int) ≤ st'.1 ∧ st'.1 ≤ (wVMaxR : Int) ∧ st'.2.1 < 4 ∧ st'.2.2.1 < 64 ∧
+            st'.1 ≤ r3StepMaxVl vl ∧ d' ≤ d + r3LeftStepPx16 (r3StepMaxVl vl) := by
+          rintro ⟨rfl, rfl⟩
+          dsimp only
+          have hnv_le := r3_cap40_le_stepMax haddB_le hnot_skid
+          have hst := r3LeftStepPx16_mono hnv_le
+          refine ⟨?_, ?_, by decide, by decide, hnv_le, Int.add_le_add_left hst d⟩ <;> unfold wVMaxR at * <;> split <;> omega
+        by_cases hvz : (vl == 0) = true
+        · have hv0 : vl = 0 := eq_of_beq hvz
+          simp only [hv0, beq_self_eq_true, ↓reduceIte] at hs1
+          rw [List.mem_cons, List.mem_singleton] at hs1
+          rcases hs1 with h1 | h2
+          · refine hcase_b1 ?_
+            have hmd0 : md = 0 := by simp [md, hv0]
+            have := Prod.mk.inj h1
+            simpa [hv0, skid, hmd0] using this
+          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
+            dsimp only
+            have hmd0 : md = 0 := by simp [md, hv0]
+            have hf_eq : (if (rp || decide (r3AsHi 0 ≥ 33)) = true then
+                if (fc != if (0 : Int) > 0 then 2 else 0) = true then (416 : Int) else 208
+              else if (fc != if (0 : Int) > 0 then 2 else 0) = true then 304 else 152) = fLow := by
+              simp [fLow, skid, ah, hv0, hmd0]
+            rw [hf_eq]
+            have hnv_le : (if fLow > (wVMaxR : Int) then (wVMaxR : Int) else fLow) ≤ r3StepMaxVl vl := by
+              rw [hv0]; unfold r3StepMaxVl wVMaxR at *; simp; omega
+            have hst := r3LeftStepPx16_mono hnv_le
+            refine ⟨?_, ?_, by decide, by decide, hnv_le, Int.add_le_add_left hst d⟩ <;> unfold wVMaxR at * <;> split <;> omega
+        · simp only [hvz, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hs1
+          refine hcase_b1 ?_
+          have hpos : vl > 0 := by have : vl ≠ 0 := fun h => hvz (beq_iff_eq.mpr h); omega
+          have hmd2 : md = 2 := by simp [md, hpos]
+          have := Prod.mk.inj hs1
+          simpa [hpos, skid, hmd2] using this
+    · -- s2: lr = 0
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs2
+      dsimp only
+      have hnv_le : (if vl > 0 then (if vl > fLow then vl - fLow else 0)
+          else if vl < 0 then (if vl < -fLow then vl + fLow else 0) else 0) ≤ r3StepMaxVl vl := by
+        unfold r3StepMaxVl wVMaxR at *
+        by_cases h1 : vl > 0
+        · simp only [h1, ↓reduceIte]
+          have hsk : (vl < 0 && decide (-vl < 0x0B * 256)) = false := by
+            have : ¬ (vl < 0) := by omega
+            simp [this]
+          simp only [hsk, Bool.false_eq_true, ↓reduceIte]; split <;> split <;> omega
+        · by_cases h2 : vl < 0
+          · simp only [h1, h2, ↓reduceIte]
+            split <;> (try split) <;> (try split) <;> omega
+          · simp only [h1, h2, ↓reduceIte]
+            split <;> omega
+      have hnv_b : -(wVMaxR : Int) ≤ (if vl > 0 then (if vl > fLow then vl - fLow else 0)
+          else if vl < 0 then (if vl < -fLow then vl + fLow else 0) else 0) ∧
+          (if vl > 0 then (if vl > fLow then vl - fLow else 0)
+          else if vl < 0 then (if vl < -fLow then vl + fLow else 0) else 0) ≤ (wVMaxR : Int) := by
+        unfold wVMaxR at *; split <;> (try split) <;> omega
+      have hst := r3LeftStepPx16_mono hnv_le
+      exact ⟨hnv_b.1, hnv_b.2, hfc, by decide, hnv_le, Int.add_le_add_left hst d⟩
+    · -- s4: jump lr = 2
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs4
+      dsimp only
+      exact ⟨hj.1, hj.2.1, hfc, by decide, hj.2.2.1, Int.add_le_add_left hj.2.2.2 d⟩
+    · -- s3: lr ∈ {1, 3}
+      by_cases hpos : vl > 0
+      · have hmd2 : md = 2 := by simp [md, hpos]
+        simp only [hpos, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hs3
+        have hf_eq : (if (rp || decide (r3AsHi vl ≥ 33)) = true then
+            if (fc != 2) = true then (416 : Int) else 208
+          else if (fc != 2) = true then 304 else 152) = fLow := by simp [fLow, skid, ah, hmd2]
+        have hnv_b : -(wVMaxR : Int) ≤ (if ah < 0x0B then -fLow
+            else if vl - fLow < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - fLow) ∧
+            (if ah < 0x0B then -fLow
+            else if vl - fLow < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - fLow) ≤ (wVMaxR : Int) := by
+          unfold wVMaxR at *; split <;> (try split) <;> omega
+        have hnv_le : (if ah < 0x0B then -fLow
+            else if vl - fLow < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - fLow) ≤ r3StepMaxVl vl := by
+          unfold r3StepMaxVl wVMaxR at *
+          have hsk : (vl < 0 && decide (-vl < 0x0B * 256)) = false := by
+            have : ¬ (vl < 0) := by omega
+            simp [this]
+          simp only [hsk, Bool.false_eq_true, ↓reduceIte]
+          split <;> (try split) <;> (try split) <;> omega
+        have hst := r3LeftStepPx16_mono hnv_le
+        rcases hs3 with h1 | h2
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1; dsimp only; rw [hf_eq]
+          exact ⟨hnv_b.1, hnv_b.2, by decide, by decide, hnv_le, Int.add_le_add_left hst d⟩
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2; dsimp only; rw [hf_eq]
+          exact ⟨hnv_b.1, hnv_b.2, by decide, by decide, hnv_le, Int.add_le_add_left hst d⟩
+      · simp only [hpos, ↓reduceIte, List.mem_cons] at hs3
+        have hsub_nn : 0 ≤ (if skid then (304 : Int) else 152) := by cases skid <;> omega
+        have hvl_sub_le : ∀ (sub : Int), 0 ≤ sub →
+            (if vl - sub < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - sub) ≤ r3StepMaxVl vl ∧
+            -(wVMaxR : Int) ≤ (if vl - sub < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - sub) ∧
+            (if vl - sub < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - sub) ≤ (wVMaxR : Int) := by
+          intro sub hs0
+          unfold r3StepMaxVl wVMaxR at *
+          refine ⟨?_, ?_, ?_⟩
+          · split <;> (try split) <;> (try split) <;> omega
+          · split <;> omega
+          · split <;> omega
+        have hf_eq : (if (rp || decide (r3AsHi vl ≥ 33)) = true then
+            if (fc != if vl < 0 then 1 else 0) = true then (416 : Int) else 208
+          else if (fc != if vl < 0 then 1 else 0) = true then 304 else 152) = fLow := by
+          simp [fLow, skid, ah, md, hpos]
+        have hs_eq : (if (fc != if vl < 0 then 1 else 0) = true then (304 : Int) else 152) =
+            (if skid then 304 else 152) := by simp [skid, md, hpos]
+        rcases hs3 with hlr | hr
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hlr; dsimp only; rw [hf_eq]
+          have hb := hvl_sub_le fLow hf_nn
+          exact ⟨hb.2.1, hb.2.2, by decide, by decide, hb.1, Int.add_le_add_left (r3LeftStepPx16_mono hb.1) d⟩
+        · have hb := hvl_sub_le (if skid then 304 else 152) hsub_nn
+          by_cases hvz : (vl == 0) = true
+          · have hv0 : vl = 0 := eq_of_beq hvz
+            have hmd0 : md = 0 := by simp [md, hv0]
+            simp only [hvz, hv0, beq_self_eq_true, ↓reduceIte] at hr
+            rw [List.mem_cons, List.mem_singleton] at hr
+            have hs0 : (if (fc != if (0 : Int) < 0 then 1 else 0) = true then (304 : Int) else 152) =
+                (if skid then 304 else 152) := by
+              simp [skid, hmd0]
+            rcases hr with h1 | h2
+            · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1; dsimp only; rw [hs0]
+              have hb0 := hvl_sub_le (if skid then 304 else 152) hsub_nn
+              exact ⟨by simpa [hv0] using hb0.2.1, by simpa [hv0] using hb0.2.2, by decide, by decide, by simpa [hv0] using hb0.1, by simpa [hv0] using Int.add_le_add_left (r3LeftStepPx16_mono hb0.1) d⟩
+            · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2; dsimp only; rw [hs0]
+              have hb0 := hvl_sub_le (if skid then 304 else 152) hsub_nn
+              exact ⟨by simpa [hv0] using hb0.2.1, by simpa [hv0] using hb0.2.2, by decide, by decide, by simpa [hv0] using hb0.1, by simpa [hv0] using Int.add_le_add_left (r3LeftStepPx16_mono hb0.1) d⟩
+          · simp only [hvz, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hr
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hr; dsimp only; rw [hs_eq]
+            exact ⟨hb.2.1, hb.2.2, by decide, by decide, hb.1, Int.add_le_add_left (r3LeftStepPx16_mono hb.1) d⟩
 
-private theorem r3RetSuccsWithPipe_step_le {st : Int × Bool × Nat × Bool} {d : Int}
-    (hlo : -(wVMaxR : Int) ≤ st.1) (hhi : st.1 ≤ (wVMaxR : Int))
-    {st' : Int × Bool × Nat × Bool} {d' : Int} (hm : (st', d') ∈ r3RetSuccsWithPipe st d) :
-    st'.1 ≤ (if st.1 + 456 > (wVMaxR : Int) then (wVMaxR : Int) else st.1 + 456) ∧
-    d' ≤ d + r3LeftStepPx16 (if st.1 + 456 > (wVMaxR : Int) then (wVMaxR : Int) else st.1 + 456) := by
-  obtain ⟨vl, fc, air, pj⟩ := st
-  dsimp only at hlo hhi
+private theorem r3RetSuccsWithPipe_step_wf_le {st : R3RetSt} {d : Int}
+    (hlo : -(wVMaxR : Int) ≤ st.1) (hhi : st.1 ≤ (wVMaxR : Int)) (hfc : st.2.1 < 4) (ha : st.2.2.1 < 64)
+    {st' : R3RetSt} {d' : Int} (hm : (st', d') ∈ r3RetSuccsWithPipe st d) :
+    -(wVMaxR : Int) ≤ st'.1 ∧ st'.1 ≤ (wVMaxR : Int) ∧ st'.2.1 < 4 ∧ st'.2.2.1 < 64 ∧
+    st'.1 ≤ r3StepMaxVl st.1 ∧ d' ≤ d + r3LeftStepPx16 (r3StepMaxVl st.1) := by
+  obtain ⟨vl, fc, air, pj, rp⟩ := st
+  dsimp only at hlo hhi hfc ha
   unfold r3RetSuccsWithPipe at hm
-  dsimp only at hm ⊢
-  have handleLift : (st', d') ∈ (r3RetSuccs (vl, fc, air) d).map (fun ((nv, nf, na), nd) => ((nv, nf, na, pj), nd)) →
-      st'.1 ≤ (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456) ∧
-      d' ≤ d + r3LeftStepPx16 (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456) := by
-    intro hl
-    obtain ⟨⟨⟨nv, nf, na⟩, nd⟩, hmem, heq⟩ := List.mem_map.mp hl
-    cases heq
-    exact r3RetSuccs_step_le hlo hhi hmem
+  dsimp only at hm
   by_cases hcond : (air == 0 && !pj) = true
   · simp only [hcond, ↓reduceIte, List.mem_cons] at hm
-    rcases hm with hhead | htail
-    · by_cases hmag : (if vl ≥ 0 then vl else -vl) < 25 * 256
-      · simp only [hmag, ↓reduceIte] at hhead
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hhead
-        have hnv := r3_air_cap_le vl fc hmag
-        have h1 := r3LeftStepAirPx16_le (if vl + (if fc then 416 else 208) > (24 * 256 + 255 : Int) then 24 * 256 + 255 else vl + (if fc then 416 else 208))
-        have h2 := r3LeftStepPx16_mono hnv
-        exact ⟨hnv, by omega⟩
-      · simp only [hmag, ↓reduceIte] at hhead
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hhead
-        have hnv := r3_big_cap_le vl fc
-        have h2 := r3LeftStepPx16_mono hnv
-        exact ⟨hnv, by omega⟩
-    · exact handleLift htail
-  · simp only [hcond, ↓reduceIte] at hm
-    exact handleLift hm
+    rcases hm with hh | ht
+    · have hj := r3_jump_step_le (vl := vl) (fc := fc) (rp := rp) hlo hhi
+      unfold r3JumpPair at hj
+      dsimp only at hj
+      by_cases hah : r3AsHi vl < 25
+      · simp only [hah, ↓reduceIte] at hh hj
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh
+        exact ⟨hj.1, hj.2.1, hfc, by dsimp only; omega, hj.2.2.1, Int.add_le_add_left hj.2.2.2 d⟩
+      · simp only [hah, ↓reduceIte] at hh hj
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh
+        exact ⟨hj.1, hj.2.1, hfc, by dsimp only; omega, hj.2.2.1, Int.add_le_add_left hj.2.2.2 d⟩
+    · exact r3RetSuccs_step_wf_le hlo hhi hfc ha ht
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at hm
+    exact r3RetSuccs_step_wf_le hlo hhi hfc ha hm
 
 private theorem r3LeftStepPx16_ge_neg640 {v : Int} (hv : -(wVMaxR : Int) ≤ v) :
     -640 ≤ r3LeftStepPx16 v := by
@@ -674,47 +977,49 @@ private theorem r3LeftStepPx16_ge_neg640 {v : Int} (hv : -(wVMaxR : Int) ≤ v) 
     have hd : (-v) / 256 ≤ 40 := by omega
     omega
 
-private theorem r3FastRet456_go_ge {rem : Nat} {vl d : Int} (hv : -(wVMaxR : Int) ≤ vl) :
-    d - (rem : Int) * 640 ≤ r3FastRet456.go rem vl d := by
+private theorem r3FastRetSkid_go_ge {rem : Nat} {vl d : Int}
+    (hv : -(wVMaxR : Int) ≤ vl) (hhi : vl ≤ (wVMaxR : Int)) :
+    d - (rem : Int) * 640 ≤ r3FastRetSkid.go rem vl d := by
   induction rem generalizing vl d with
-  | zero => simp [r3FastRet456.go]
+  | zero => simp [r3FastRetSkid.go]
   | succ r ih =>
-    unfold r3FastRet456.go
-    have hnv_ge := r3_if_ge_neg640 (x := vl + 456) (by omega)
-    have hstep := r3LeftStepPx16_ge_neg640 hnv_ge
-    have hi := ih hnv_ge (d := d + r3LeftStepPx16 (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456))
+    unfold r3FastRetSkid.go
+    have hb := r3StepMaxVl_bounds hv hhi
+    have hstep := r3LeftStepPx16_ge_neg640 hb.1
+    have hi := ih hb.1 hb.2 (d := d + r3LeftStepPx16 (r3StepMaxVl vl))
     have hcast : ((r + 1 : Nat) : Int) = (r : Int) + 1 := Int.natCast_succ r
     have hmul : ((r : Int) + 1) * 640 = (r : Int) * 640 + 640 := by
       rw [Int.add_mul, Int.one_mul]
     rw [hcast, hmul]
-    have hsub : d - ((r : Int) * 640 + 640) ≤
-        (d + r3LeftStepPx16 (if vl + 456 > (wVMaxR : Int) then (wVMaxR : Int) else vl + 456)) - (r : Int) * 640 := by
-      omega
+    have hsub : d - ((r : Int) * 640 + 640) ≤ (d + r3LeftStepPx16 (r3StepMaxVl vl)) - (r : Int) * 640 := by omega
     exact Int.le_trans hsub hi
 
-private theorem r3PackP_fst_eq {v1 v2 : Int} {f1 f2 : Bool} {a1 a2 : Nat} {p1 p2 : Bool}
+private theorem r3PackP_fst_eq {v1 v2 : Int} {f1 f2 a1 a2 : Nat} {p1 p2 r1 r2 : Bool}
     (hv1 : -12000 ≤ v1) (hv2 : -12000 ≤ v2)
+    (hf1 : f1 < 4) (hf2 : f2 < 4)
     (ha1 : a1 < 64) (ha2 : a2 < 64)
-    (heq : r3PackP v1 f1 a1 p1 = r3PackP v2 f2 a2 p2) : v1 = v2 := by
-  have hunpack : ∀ (v : Int) (f : Bool) (a : Nat) (p : Bool), a < 64 →
-      r3PackP v f a p >>> 8 = (v + 12000).toNat := by
-    intro v f a p ha
+    (heq : r3PackP v1 f1 a1 p1 r1 = r3PackP v2 f2 a2 p2 r2) : v1 = v2 := by
+  have hunpack : ∀ (v : Int) (f a : Nat) (p r : Bool), f < 4 → a < 64 →
+      r3PackP v f a p r >>> 10 = (v + 12000).toNat := by
+    intro v f a p r hf ha
     unfold r3PackP
-    rw [Nat.shiftRight_or_distrib, Nat.shiftRight_or_distrib, Nat.shiftRight_or_distrib]
-    have h1 : (v + 12000).toNat <<< 8 >>> 8 = (v + 12000).toNat := by
+    rw [Nat.shiftRight_or_distrib, Nat.shiftRight_or_distrib, Nat.shiftRight_or_distrib, Nat.shiftRight_or_distrib]
+    have h1 : (v + 12000).toNat <<< 10 >>> 10 = (v + 12000).toNat := by
       simp [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
-    have h2 : (a <<< 2) >>> 8 = 0 := by
+    have h2 : (a <<< 4) >>> 10 = 0 := by
       simp [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]; omega
-    have h3 : (if f then 2 else 0) >>> 8 = 0 := by cases f <;> decide
-    have h4 : (if p then 1 else 0) >>> 8 = 0 := by cases p <;> decide
-    rw [h1, h2, h3, h4]; simp
-  have h1 := hunpack v1 f1 a1 p1 ha1
-  have h2 := hunpack v2 f2 a2 p2 ha2
+    have h3 : (f <<< 2) >>> 10 = 0 := by
+      simp [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]; omega
+    have h4 : (if p then 2 else 0) >>> 10 = 0 := by cases p <;> decide
+    have h5 : (if r then 1 else 0) >>> 10 = 0 := by cases r <;> decide
+    rw [h1, h2, h3, h4, h5]; simp
+  have h1 := hunpack v1 f1 a1 p1 r1 hf1 ha1
+  have h2 := hunpack v2 f2 a2 p2 r2 hf2 ha2
   rw [heq] at h1
   omega
 
-private theorem r3DedupMaxPK_mem_ex {xs : List (Nat × (Int × Bool × Nat × Bool) × Int)}
-    {x : Nat × (Int × Bool × Nat × Bool) × Int} (hx : x ∈ r3DedupMaxPK xs) :
+private theorem r3DedupMaxPK_mem_ex {xs : List (Nat × R3RetSt × Int)}
+    {x : Nat × R3RetSt × Int} (hx : x ∈ r3DedupMaxPK xs) :
     ∃ s d, (x.1, s, d) ∈ xs ∧ x.2.2 ≤ d ∧
       ((x ∈ xs) ∨ ∃ d1, (x.1, x.2.1, d1) ∈ xs) := by
   induction hlen : xs.length generalizing xs with
@@ -769,47 +1074,52 @@ private theorem r3DedupMaxPK_mem_ex {xs : List (Nat × (Int × Bool × Nat × Bo
           · left; simp [hin]
           · right; exact ⟨d0, by simp [h0]⟩
 
-theorem r3RetMaxLWithPipePruned_le_fast (need : Int) (T ka : Nat) (vr0 : Int)
-    (hvr0_lo : -(wVMaxR : Int) ≤ -vr0) (hvr0_hi : -vr0 ≤ (wVMaxR : Int)) (hka : ka < 64)
-    (hneed : -1000000 ≤ r3FastRet456 T vr0) :
-    r3RetMaxLWithPipePruned need T ka vr0 ≤ r3FastRet456 T vr0 := by
-  have hgo : ∀ (rem : Nat) (cur : List (Nat × (Int × Bool × Nat × Bool) × Int)) (ub : Int),
-      (∀ x ∈ cur, r3FastRet456.go rem x.2.1.1 x.2.2 ≤ ub) →
-      (∀ x ∈ cur, x.1 = r3PackP x.2.1.1 x.2.1.2.1 x.2.1.2.2.1 x.2.1.2.2.2 ∧
-                  -(wVMaxR : Int) ≤ x.2.1.1 ∧ x.2.1.1 ≤ (wVMaxR : Int) ∧ x.2.1.2.2.1 < 64) →
+theorem r3RetMaxLWithPipePruned_le_fast (need : Int) (T ka : Nat) (vr0 : Int) (fac0 : Nat) (rp0 : Bool)
+    (hvr0_lo : -(wVMaxR : Int) ≤ -vr0) (hvr0_hi : -vr0 ≤ (wVMaxR : Int))
+    (hfac0 : fac0 < 4) (hka : ka < 64)
+    (hneed : -1000000 ≤ r3FastRetSkid T vr0) :
+    r3RetMaxLWithPipePruned need T ka vr0 fac0 rp0 ≤ r3FastRetSkid T vr0 := by
+  have hgo : ∀ (rem : Nat) (cur : List (Nat × R3RetSt × Int)) (ub : Int),
+      (∀ x ∈ cur, r3FastRetSkid.go rem x.2.1.1 x.2.2 ≤ ub) →
+      (∀ x ∈ cur, x.1 = r3PackP x.2.1.1 x.2.1.2.1 x.2.1.2.2.1 x.2.1.2.2.2.1 x.2.1.2.2.2.2 ∧
+                  -(wVMaxR : Int) ≤ x.2.1.1 ∧ x.2.1.1 ≤ (wVMaxR : Int) ∧
+                  x.2.1.2.1 < 4 ∧ x.2.1.2.2.1 < 64) →
       ∀ x ∈ r3RetMaxLWithPipePruned.go need rem cur, x.2.2 ≤ ub := by
     intro rem
     induction rem with
     | zero =>
       intro cur ub hcur _ x hx
       unfold r3RetMaxLWithPipePruned.go at hx
-      simpa [r3FastRet456.go] using hcur x hx
+      simpa [r3FastRetSkid.go] using hcur x hx
     | succ r ih =>
       intro cur ub hcur hwf x hx
       unfold r3RetMaxLWithPipePruned.go at hx
       dsimp only at hx
       by_cases hemp : (cur.flatMap (fun (_, st, d) =>
             (r3RetSuccsWithPipe st d).filterMap fun (st', d') =>
-              let (vl', _, air', pj') := st'
+              let (vl', fc', air', pj', rp') := st'
               if air' > r then none
               else if !pj' && r < 14 then none
+              else if pj' && air' == 0 && d' + 4864 < need then none
               else if d' + (r : Int) * 640 < need then none
-              else if d' + r3FastRet456 r (-vl') < need then none
-              else some (r3PackP vl' st'.2.1 air' pj', st', d'))).isEmpty = true
+              else if d' + r3FastRetSkid r (-vl') < need then none
+              else some (r3PackP vl' fc' air' pj' rp', st', d'))).isEmpty = true
       · simp only [hemp, ↓reduceIte, List.not_mem_nil] at hx
       · simp only [hemp, ↓reduceIte] at hx
         let raw := cur.flatMap (fun (_, st, d) =>
             (r3RetSuccsWithPipe st d).filterMap fun (st', d') =>
-              let (vl', _, air', pj') := st'
+              let (vl', fc', air', pj', rp') := st'
               if air' > r then none
               else if !pj' && r < 14 then none
+              else if pj' && air' == 0 && d' + 4864 < need then none
               else if d' + (r : Int) * 640 < need then none
-              else if d' + r3FastRet456 r (-vl') < need then none
-              else some (r3PackP vl' st'.2.1 air' pj', st', d'))
+              else if d' + r3FastRetSkid r (-vl') < need then none
+              else some (r3PackP vl' fc' air' pj' rp', st', d'))
         have hraw_mem : ∀ y ∈ raw,
-            r3FastRet456.go r y.2.1.1 y.2.2 ≤ ub ∧
-            y.1 = r3PackP y.2.1.1 y.2.1.2.1 y.2.1.2.2.1 y.2.1.2.2.2 ∧
-            -(wVMaxR : Int) ≤ y.2.1.1 ∧ y.2.1.1 ≤ (wVMaxR : Int) ∧ y.2.1.2.2.1 < 64 := by
+            r3FastRetSkid.go r y.2.1.1 y.2.2 ≤ ub ∧
+            y.1 = r3PackP y.2.1.1 y.2.1.2.1 y.2.1.2.2.1 y.2.1.2.2.2.1 y.2.1.2.2.2.2 ∧
+            -(wVMaxR : Int) ≤ y.2.1.1 ∧ y.2.1.1 ≤ (wVMaxR : Int) ∧
+            y.2.1.2.1 < 4 ∧ y.2.1.2.2.1 < 64 := by
           intro y hy
           rw [List.mem_flatMap] at hy
           obtain ⟨⟨k, st, d⟩, hmem, hfm⟩ := hy
@@ -819,127 +1129,63 @@ theorem r3RetMaxLWithPipePruned_le_fast (need : Int) (T ka : Nat) (vr0 : Int)
           by_cases hc1 : st'.2.2.1 > r
           · simp only [hc1, ↓reduceIte] at hsome; cases hsome
           simp only [hc1, ↓reduceIte] at hsome
-          by_cases hc2 : (!st'.2.2.2 && decide (r < 14)) = true
+          by_cases hc2 : (!st'.2.2.2.1 && decide (r < 14)) = true
           · simp only [hc2, ↓reduceIte] at hsome; cases hsome
           simp only [hc2, Bool.false_eq_true, ↓reduceIte] at hsome
+          by_cases hc2b : (st'.2.2.2.1 && st'.2.2.1 == 0 && decide (d' + 4864 < need)) = true
+          · simp only [hc2b, ↓reduceIte] at hsome; cases hsome
+          simp only [hc2b, Bool.false_eq_true, ↓reduceIte] at hsome
           by_cases hc3 : d' + (r : Int) * 640 < need
           · simp only [hc3, ↓reduceIte] at hsome; cases hsome
           simp only [hc3, ↓reduceIte] at hsome
-          by_cases hc4 : d' + r3FastRet456 r (-st'.1) < need
+          by_cases hc4 : d' + r3FastRetSkid r (-st'.1) < need
           · simp only [hc4, ↓reduceIte] at hsome; cases hsome
           simp only [hc4, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hsome
           subst hsome
-          have ⟨_, hv_p, hv_hi_p, ha_p⟩ := hwf (k, st, d) hmem
-          have ⟨hvl, hd⟩ := r3RetSuccsWithPipe_step_le hv_p hv_hi_p hsucc
-          have hstep_ub := r3FastRet456_go_mono (rem := r) hvl hd
+          have ⟨_, hv_p, hv_hi_p, hfc_p, ha_p⟩ := hwf (k, st, d) hmem
+          have ⟨hv1_lo, hv1_hi, hfc1, ha1, hvl, hd⟩ := r3RetSuccsWithPipe_step_wf_le hv_p hv_hi_p hfc_p ha_p hsucc
+          have hstep_ub := r3FastRetSkid_go_mono (rem := r) hvl hd
           have hparent := hcur (k, st, d) hmem
-          unfold r3FastRet456.go at hparent
-          have hchild_wf : -(wVMaxR : Int) ≤ st'.1 ∧ st'.1 ≤ (wVMaxR : Int) ∧ st'.2.2.1 < 64 := by
-            obtain ⟨vl, fc, air, pj⟩ := st
-            unfold r3RetSuccsWithPipe at hsucc
-            dsimp only at hsucc hv_p hv_hi_p ha_p
-            have hcb : ∀ (add : Int), 0 ≤ add →
-                -(wVMaxR : Int) ≤ (if vl + add > (wVMaxR : Int) then (wVMaxR : Int) else vl + add) ∧
-                (if vl + add > (wVMaxR : Int) then (wVMaxR : Int) else vl + add) ≤ (wVMaxR : Int) := by
-              intro add ha0
-              by_cases hc : vl + add > (wVMaxR : Int) <;> simp only [hc, ↓reduceIte] <;>
-                unfold wVMaxR at * <;> omega
-            have hcbA : ∀ (add : Int), 0 ≤ add →
-                -(wVMaxR : Int) ≤ (if vl + add > (24 * 256 + 255 : Int) then (24 * 256 + 255 : Int) else vl + add) ∧
-                (if vl + add > (24 * 256 + 255 : Int) then (24 * 256 + 255 : Int) else vl + add) ≤ (wVMaxR : Int) := by
-              intro add ha0
-              by_cases hc : vl + add > (24 * 256 + 255 : Int) <;> simp only [hc, ↓reduceIte] <;>
-                unfold wVMaxR at * <;> omega
-            have hcbN : ∀ (sub : Int), 0 ≤ sub →
-                -(wVMaxR : Int) ≤ (if vl - sub < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - sub) ∧
-                (if vl - sub < -(wVMaxR : Int) then -(wVMaxR : Int) else vl - sub) ≤ (wVMaxR : Int) := by
-              intro sub hs0
-              by_cases hc : vl - sub < -(wVMaxR : Int) <;> simp only [hc, ↓reduceIte] <;>
-                unfold wVMaxR at * <;> omega
-            have hbase : ∀ z ∈ r3RetSuccs (vl, fc, air) d,
-                -(wVMaxR : Int) ≤ z.1.1 ∧ z.1.1 ≤ (wVMaxR : Int) ∧ z.1.2.2 < 64 := by
-              intro z hz; unfold r3RetSuccs at hz; dsimp only at hz
-              by_cases ha : air > 0
-              · simp only [ha, ↓reduceIte, List.mem_singleton] at hz; subst hz
-                by_cases hm : (if vl ≥ 0 then vl else -vl) < 25 * 256
-                · simp only [hm, ↓reduceIte]
-                  have hb := hcbA (if fc then 416 else 208) (by cases fc <;> omega)
-                  exact ⟨hb.1, hb.2, by omega⟩
-                · simp only [hm, ↓reduceIte]
-                  have hb := hcb (if fc then 456 else 228) (by cases fc <;> omega)
-                  exact ⟨hb.1, hb.2, by omega⟩
-              · simp only [ha, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hz
-                rcases hz with rfl | rfl | rfl | rfl
-                · have hb := hcb (if fc then 456 else 228) (by cases fc <;> omega)
-                  exact ⟨hb.1, hb.2, by show 0 < 64; decide⟩
-                · dsimp only
-                  have hmid : -(wVMaxR : Int) ≤ (if vl > 152 then vl - 152 else if vl < -152 then vl + 152 else 0) ∧
-                      (if vl > 152 then vl - 152 else if vl < -152 then vl + 152 else 0) ≤ (wVMaxR : Int) := by
-                    unfold wVMaxR at *
-                    by_cases h1 : vl > 152
-                    · simp only [h1, ↓reduceIte]; omega
-                    · by_cases h2 : vl < -152 <;> simp only [h1, h2, ↓reduceIte] <;> omega
-                  exact ⟨hmid.1, hmid.2, by show 0 < 64; decide⟩
-                · have hb := hcbN (if fc then 456 else 228) (by cases fc <;> omega)
-                  exact ⟨hb.1, hb.2, by show 0 < 64; decide⟩
-                · by_cases hm : (if vl ≥ 0 then vl else -vl) < 25 * 256
-                  · simp only [hm, ↓reduceIte]
-                    have hb := hcbA (if fc then 416 else 208) (by cases fc <;> omega)
-                    exact ⟨hb.1, hb.2, by show 20 < 64; decide⟩
-                  · simp only [hm, ↓reduceIte]
-                    have hb := hcb (if fc then 456 else 228) (by cases fc <;> omega)
-                    exact ⟨hb.1, hb.2, by show 20 < 64; decide⟩
-            by_cases hcond : (air == 0 && !pj) = true
-            · simp only [hcond, ↓reduceIte, List.mem_cons] at hsucc
-              rcases hsucc with hh | ht
-              · by_cases hm : (if vl ≥ 0 then vl else -vl) < 25 * 256
-                · simp only [hm, ↓reduceIte] at hh; obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh
-                  have hb := hcbA (if fc then 416 else 208) (by cases fc <;> omega)
-                  exact ⟨hb.1, hb.2, by show 17 < 64; decide⟩
-                · simp only [hm, ↓reduceIte] at hh; obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh
-                  have hb := hcb (if fc then 456 else 228) (by cases fc <;> omega)
-                  exact ⟨hb.1, hb.2, by show 13 < 64; decide⟩
-              · obtain ⟨⟨⟨nv, nf, na⟩, nd⟩, hm, heq⟩ := List.mem_map.mp ht
-                cases heq; exact hbase _ hm
-            · simp only [hcond, ↓reduceIte] at hsucc
-              obtain ⟨⟨⟨nv, nf, na⟩, nd⟩, hm, heq⟩ := List.mem_map.mp hsucc
-              cases heq; exact hbase _ hm
-          exact ⟨Int.le_trans hstep_ub hparent, rfl, hchild_wf.1, hchild_wf.2.1, hchild_wf.2.2⟩
+          unfold r3FastRetSkid.go at hparent
+          exact ⟨Int.le_trans hstep_ub hparent, rfl, hv1_lo, hv1_hi, hfc1, ha1⟩
         let S := raw.mergeSort fun a b => Nat.ble a.1 b.1
-        have hS : ∀ y ∈ S, r3FastRet456.go r y.2.1.1 y.2.2 ≤ ub ∧
-            y.1 = r3PackP y.2.1.1 y.2.1.2.1 y.2.1.2.2.1 y.2.1.2.2.2 ∧
-            -(wVMaxR : Int) ≤ y.2.1.1 ∧ y.2.1.1 ≤ (wVMaxR : Int) ∧ y.2.1.2.2.1 < 64 :=
+        have hS : ∀ y ∈ S, r3FastRetSkid.go r y.2.1.1 y.2.2 ≤ ub ∧
+            y.1 = r3PackP y.2.1.1 y.2.1.2.1 y.2.1.2.2.1 y.2.1.2.2.2.1 y.2.1.2.2.2.2 ∧
+            -(wVMaxR : Int) ≤ y.2.1.1 ∧ y.2.1.1 ≤ (wVMaxR : Int) ∧
+            y.2.1.2.1 < 4 ∧ y.2.1.2.2.1 < 64 :=
           fun y hy => hraw_mem y (List.mem_mergeSort.mp hy)
         apply ih _ ub ?_ ?_ x hx
         · intro y hy
           obtain ⟨s, d, hmem, hle, hor⟩ := r3DedupMaxPK_mem_ex hy
           have hs_p := hS (y.1, s, d) hmem
-          have hy_wf : y.1 = r3PackP y.2.1.1 y.2.1.2.1 y.2.1.2.2.1 y.2.1.2.2.2 ∧
-              -(wVMaxR : Int) ≤ y.2.1.1 ∧ y.2.1.1 ≤ (wVMaxR : Int) ∧ y.2.1.2.2.1 < 64 := by
+          have hy_wf : y.1 = r3PackP y.2.1.1 y.2.1.2.1 y.2.1.2.2.1 y.2.1.2.2.2.1 y.2.1.2.2.2.2 ∧
+              -(wVMaxR : Int) ≤ y.2.1.1 ∧ y.2.1.1 ≤ (wVMaxR : Int) ∧
+              y.2.1.2.1 < 4 ∧ y.2.1.2.2.1 < 64 := by
             rcases hor with hin | ⟨d0, h0⟩
             · exact (hS y hin).2
             · exact (hS (y.1, y.2.1, d0) h0).2
           have heqV : y.2.1.1 = s.1 := r3PackP_fst_eq
             (by have := hy_wf.2.1; unfold wVMaxR at this; omega)
             (by have h := hs_p.2.2.1; dsimp only at h; unfold wVMaxR at h; exact Int.le_trans (by decide : (-12000 : Int) ≤ -10495) h)
-            hy_wf.2.2.2 hs_p.2.2.2.2
+            hy_wf.2.2.2.1 hs_p.2.2.2.2.1
+            hy_wf.2.2.2.2 hs_p.2.2.2.2.2
             (by rw [← hy_wf.1, ← hs_p.2.1])
           rw [heqV]
-          exact Int.le_trans (r3FastRet456_go_mono (Int.le_refl _) hle) hs_p.1
+          exact Int.le_trans (r3FastRetSkid_go_mono (Int.le_refl _) hle) hs_p.1
         · intro y hy
           obtain ⟨_, _, _, _, hor⟩ := r3DedupMaxPK_mem_ex hy
           rcases hor with hin | ⟨d0, h0⟩
           · exact (hS y hin).2
           · exact (hS (y.1, y.2.1, d0) h0).2
   unfold r3RetMaxLWithPipePruned
-  have hfin := hgo T [(r3PackP (-vr0) true ka false, (-vr0, true, ka, false), 0)] (r3FastRet456 T vr0)
+  have hfin := hgo T [(r3PackP (-vr0) fac0 ka false rp0, (-vr0, fac0, ka, false, rp0), 0)] (r3FastRetSkid T vr0)
     (by intro x hx; simp only [List.mem_singleton] at hx; subst hx; exact Int.le_refl _)
-    (by intro x hx; simp only [List.mem_singleton] at hx; subst hx; exact ⟨rfl, hvr0_lo, hvr0_hi, hka⟩)
-  have hfold : ∀ (xs : List (Nat × (Int × Bool × Nat × Bool) × Int)) (acc : Int),
-      acc ≤ r3FastRet456 T vr0 →
-      (∀ x ∈ xs, x.2.2 ≤ r3FastRet456 T vr0) →
-      xs.foldl (fun a (_, (_, _, air, pj), d) => if air == 0 && pj && d > a then d else a) acc ≤
-        r3FastRet456 T vr0 := by
+    (by intro x hx; simp only [List.mem_singleton] at hx; subst hx; exact ⟨rfl, hvr0_lo, hvr0_hi, hfac0, hka⟩)
+  have hfold : ∀ (xs : List (Nat × R3RetSt × Int)) (acc : Int),
+      acc ≤ r3FastRetSkid T vr0 →
+      (∀ x ∈ xs, x.2.2 ≤ r3FastRetSkid T vr0) →
+      xs.foldl (fun a (_, (_, _, air, pj, _), d) => if air == 0 && pj && d > a then d else a) acc ≤
+        r3FastRetSkid T vr0 := by
     intro xs
     induction xs with
     | nil => intro acc ha _; exact ha
@@ -948,49 +1194,73 @@ theorem r3RetMaxLWithPipePruned_le_fast (need : Int) (T ka : Nat) (vr0 : Int)
       refine iht _ ?_ (fun x hx => hxs x (by simp [hx]))
       have hh := hxs h (by simp)
       dsimp only
-      by_cases hc : (h.2.1.2.2.1 == 0 && h.2.1.2.2.2 && decide (h.2.2 > acc)) = true
+      by_cases hc : (h.2.1.2.2.1 == 0 && h.2.1.2.2.2.1 && decide (h.2.2 > acc)) = true
       · simp only [hc, ↓reduceIte]; exact hh
       · simp only [hc, ↓reduceIte]; exact ha
   exact hfold _ (-1000000) hneed hfin
 
-/-- **Complete kernel certificate (`kb ∈ 0..21`, ALL `vp ∈ 0..10495`)**:
-proves NO trajectory in Mode 2 can finish `8-4.3` in `≤ 194` frames! -/
+/-- **Complete kernel certificate (`fac0 ∈ {1, 2, 3}`, `rp0 ∈ {false, true}`, `kb ∈ 0..21`,
+ALL `vp ∈ 0..10495`)**: proves NO trajectory in Mode 2 can finish `8-4.3` in `≤ 194` frames! -/
 theorem r3_caseB_check_all :
     r3VpBuckets.all checkR3Bucket = true := by
   native_decide
 
 /-- **World 8-4 Room 3 Exact Bound (`195 ≤ n`, gap `0`!)**:
-Composes `r3_spawn45_sound` (`x24(45) ≤ 818,832`), `r3_caseA_ge_205` (`Case A ≥ 205`),
-`r3_mode1_40_lt` (`Mode 1 ≥ 200`), and `r3_caseB_check_all` (`Mode 2 ≥ 195` across ALL
-`kb ∈ 0..21` and ALL `vp ∈ 0..10495`!). -/
-theorem room3_exact_ge_195 (s : Nat → CState) (scrL pfs : Nat → Int) (tScr kb vp t1 t2 n : Nat)
+Composes `r3_spawn45_real_sound` (`x24(45) ≤ 818,752`, `col 196` edge + `col 198` wall!),
+`r3_caseA_ge_205` (`Case A ≥ 205`), `r3_mode1_40_lt` (`Mode 1 ≥ 200`), and `r3_caseB_check_all`
+(`Mode 2 ≥ 195` across ALL `fac0 ∈ {1, 2, 3}`, `rp0 ∈ {false, true}`, `kb ∈ 0..21`, `vp ∈ 0..10495`!). -/
+theorem room3_exact_ge_195 (s : Nat → CState) (scrL pfs : Nat → Int)
+    (tScr kb vp fac0 t1 t2 n : Nat) (rp0 : Bool)
     (hs0 : s 0 = r3Init)
-    (hstep : ∀ k < 45, s (k + 1) ∈ stepSpawn r3HasFloor (s k))
+    (hstep : ∀ k < 45, s (k + 1) ∈ stepSpawnR3 (s k))
     (hcases :
       -- Case A: pfs < 112 throughout
       (45 ≤ tScr ∧ tScr ≤ n ∧ scrL 45 ≤ (s 45).x24 / 256 - 80 ∧
        (∀ k, 45 ≤ k → k < tScr → scrollPhi (scrL (k + 1)) (pfs (k + 1)) ≤ scrollPhi (scrL k) (pfs k) + 3) ∧
        3345 ≤ scrL tScr ∧ pfs tScr < 112 ∧
        3425 * 256 - r3PipeX24Max ≤ wMaxLeft0 (n - tScr)) ∨
-      -- Case B Mode 1: single jump 128 -> 80 staying airborne at cap 24.255
+      -- Case B Mode 1: single jump 128 -> 80 staying airborne at cap 24.00
       (45 + t1 + t2 ≤ n ∧ 114 ≤ t1 ∧
        3457 * 256 - (3404 * 256 + 255) ≤ r3Mode1AirDist t2) ∨
-      -- Case B Mode 2: S-cancellation with air-split `(kb, 21 - kb)` and peak speed `vp`
-      (45 + t1 + t2 ≤ n ∧ kb ≤ 21 ∧ vp ≤ wVMaxR ∧
+      -- Case B Mode 2: S-cancellation with `(fac0, rp0, kb)` and peak speed `vp`
+      (45 + t1 + t2 ≤ n ∧ 1 ≤ fac0 ∧ fac0 ≤ 3 ∧ kb ≤ 21 ∧ vp ≤ wVMaxR ∧
        ∃ lo hi, (lo, hi) ∈ r3VpBuckets ∧ lo ≤ vp ∧ vp ≤ hi ∧
-         (s 45).x24 + r3FwdDist hi t1 ≥ 3457 * 256 ∧
+         let maxLow := if kb == 21 then 416 else 456
+         (s 45).x24 + r3FwdDist hi t1 maxLow ≥ 3457 * 256 ∧
          (t1 ≥ 118 → r3FastRet456 t2 0 ≥ 3457 * 256 - (3404 * 256 + 255)) ∧
          (t1 < 118 →
-           t2 ≤ 149 - r3MinT1 hi →
+           t2 ≤ 149 - r3MinT1 hi maxLow →
            r3RetMaxLWithPipePruned
-             (((818832 + r3FwdDist hi (r3MinT1 hi) : Nat) : Int) - (3404 * 256 + 255 : Int))
-             (149 - r3MinT1 hi) (21 - kb) (lo : Int) ≥
-             ((818832 + r3FwdDist hi (r3MinT1 hi) : Nat) : Int) - (3404 * 256 + 255 : Int)) ∧
-         (r3MinT1 hi ≤ t1))) :
+             (((818752 + r3FwdDist hi (r3MinT1 hi maxLow) maxLow : Nat) : Int) - (3404 * 256 + 255 : Int))
+             (149 - r3MinT1 hi maxLow) (21 - kb) (lo : Int) fac0 rp0 ≥
+             ((818752 + r3FwdDist hi (r3MinT1 hi maxLow) maxLow : Nat) : Int) - (3404 * 256 + 255 : Int)) ∧
+         (r3MinT1 hi maxLow ≤ t1))) :
     195 ≤ n := by
+  have hsub : ∀ k < 45, s (k + 1) ∈ stepSpawn r3RealHasFloor (s k) := fun k hk =>
+    (List.mem_filter.mp (hstep k hk)).1
+  have h45_real : (s 45).x24 ≤ 818752 := r3_spawn45_real_sound s hs0 hstep
   rcases hcases with ⟨ht45, htn, hs45, hphi, hsr, hpfs, hret⟩ | ⟨hsum, ht1, hm1⟩ |
-    ⟨hsum, hkb, _hvp, lo, hi, hmem, _hlo, _hhi, _hfwd, hbig, hret, hmin⟩
-  · have := r3_caseA_ge_205 s scrL pfs tScr n hs0 hstep ht45 htn hs45 hphi hsr hpfs hret
+    ⟨hsum, hfac_lo, hfac_hi, hkb, _hvp, lo, hi, hmem, _hlo, _hhi, _hfwd, hbig, hret, hmin⟩
+  · have hphi45 : scrollPhi (scrL 45) (pfs 45) ≤ 6236 := by unfold scrollPhi; omega
+    have hphi_run : ∀ d ≤ tScr - 45,
+        scrollPhi (scrL (45 + d)) (pfs (45 + d)) ≤ scrollPhi (scrL 45) (pfs 45) + 3 * d := by
+      intro d hd
+      induction d with
+      | zero => simp
+      | succ d' ih =>
+        have := ih (by omega); have := hphi (45 + d') (by omega) (by omega)
+        rw [show 45 + (d' + 1) = (45 + d') + 1 by omega]; omega
+    have hphi_end := hphi_run (tScr - 45) (Nat.le_refl _)
+    rw [show 45 + (tScr - 45) = tScr by omega] at hphi_end
+    have hphi_req : 6659 ≤ scrollPhi (scrL tScr) (pfs tScr) := by unfold scrollPhi; omega
+    have htScr : 186 ≤ tScr := by omega
+    have h19 : 19 ≤ n - tScr := by
+      by_cases hlt : 19 ≤ n - tScr
+      · exact hlt
+      · exfalso
+        have hm := wSumTo_le_of_le (fun i => 16 * ((wMaxV0L (i + 1) + 255) / 256)) (show n - tScr ≤ 18 by omega)
+        change wMaxLeft0 (n - tScr) ≤ wMaxLeft0 18 at hm
+        have := r3_caseA_ret_all456_18_lt; omega
     omega
   · have h41 : 41 ≤ t2 := by
       by_cases h : 41 ≤ t2
@@ -1010,32 +1280,40 @@ theorem room3_exact_ge_195 (s : Nat → CState) (scrL pfs : Nat → Int) (tScr k
           have := hbig ht18
           omega
       omega
-    · have hchk := List.all_eq_true.mp r3_caseB_check_all (lo, hi) hmem
-      dsimp only [checkR3Bucket] at hchk
-      have hnot18 : ¬ (r3MinT1 hi ≥ 118) := by omega
-      simp only [hnot18, ↓reduceIte] at hchk
+    · have hchk0 := List.all_eq_true.mp r3_caseB_check_all (lo, hi) hmem
+      dsimp only [checkR3Bucket] at hchk0
+      have hchk1 := List.all_eq_true.mp hchk0 (fac0 - 1) (List.mem_range.mpr (by omega))
+      rw [show fac0 - 1 + 1 = fac0 by omega] at hchk1
+      have hchk2 := List.all_eq_true.mp hchk1 rp0 (by cases rp0 <;> simp)
+      have hchk := List.all_eq_true.mp hchk2 kb (List.mem_range.mpr (by omega))
       by_cases hfin : 150 ≤ t1 + t2
       · omega
       · exfalso
-        have hlt150 : t2 ≤ 149 - r3MinT1 hi := by omega
-        have hpos : ¬ (149 - r3MinT1 hi ≤ 0) := by omega
-        simp only [hpos, ↓reduceIte] at hchk
-        by_cases hfast : r3FastRet456 (149 - r3MinT1 hi) (lo : Int) <
-            ((818832 + r3FwdDist hi (r3MinT1 hi) : Nat) : Int) - (3404 * 256 + 255 : Int)
+        have hnot18 : ¬ (r3MinT1 hi (if (kb == 21) = true then 416 else 456) ≥ 118) := by
+          by_cases h21 : (kb == 21) = true <;> simp only [h21, ↓reduceIte] at hmin ⊢ <;> omega
+        have ht1_if : (if (kb == 21) = true then r3MinT1 hi 416 else r3MinT1 hi 456) =
+            r3MinT1 hi (if (kb == 21) = true then 416 else 456) := by
+          by_cases h21 : (kb == 21) = true <;> simp [h21]
+        rw [ht1_if] at hchk
+        have hlt150 : t2 ≤ 149 - r3MinT1 hi (if (kb == 21) = true then 416 else 456) := by omega
+        have hpos : ¬ (149 - r3MinT1 hi (if (kb == 21) = true then 416 else 456) ≤ 0) := by omega
+        simp only [hnot18, hpos, ↓reduceIte] at hchk
+        by_cases hfast : r3FastRetSkid (149 - r3MinT1 hi (if (kb == 21) = true then 416 else 456)) (lo : Int) <
+            ((818752 + r3FwdDist hi (r3MinT1 hi (if (kb == 21) = true then 416 else 456)) (if (kb == 21) = true then 416 else 456) : Nat) : Int) - (3404 * 256 + 255 : Int)
         · have hrr := hret (by omega) hlt150
-          have hge := r3FastRet456_go_ge (rem := 149 - r3MinT1 hi) (vl := -(lo : Int)) (d := 0) (by unfold wVMaxR at *; omega)
-          have hneed_pos : -1000000 ≤ r3FastRet456 (149 - r3MinT1 hi) (lo : Int) := by
-            unfold r3FastRet456
-            have hT : 149 - r3MinT1 hi ≤ 149 := by omega
+          have hge := r3FastRetSkid_go_ge (rem := 149 - r3MinT1 hi (if (kb == 21) = true then 416 else 456)) (vl := -(lo : Int)) (d := 0)
+            (by unfold wVMaxR at *; omega) (by unfold wVMaxR at *; omega)
+          have hneed_pos : -1000000 ≤ r3FastRetSkid (149 - r3MinT1 hi (if (kb == 21) = true then 416 else 456)) (lo : Int) := by
+            unfold r3FastRetSkid
+            have hT : 149 - r3MinT1 hi (if (kb == 21) = true then 416 else 456) ≤ 149 := by omega
             omega
           have hle := r3RetMaxLWithPipePruned_le_fast
-            (((818832 + r3FwdDist hi (r3MinT1 hi) : Nat) : Int) - (3404 * 256 + 255 : Int))
-            (149 - r3MinT1 hi) (21 - kb) (lo : Int)
-            (by unfold wVMaxR at *; omega) (by unfold wVMaxR at *; omega) (by omega) hneed_pos
+            (((818752 + r3FwdDist hi (r3MinT1 hi (if (kb == 21) = true then 416 else 456)) (if (kb == 21) = true then 416 else 456) : Nat) : Int) - (3404 * 256 + 255 : Int))
+            (149 - r3MinT1 hi (if (kb == 21) = true then 416 else 456)) (21 - kb) (lo : Int) fac0 rp0
+            (by unfold wVMaxR at *; omega) (by unfold wVMaxR at *; omega) (by omega) (by omega) hneed_pos
           omega
-        · simp only [hfast, ↓reduceIte] at hchk
-          have hall := List.all_eq_true.mp hchk kb (List.mem_range.mpr (by omega))
-          simp only [decide_eq_true_eq] at hall
+        · rw [ite_eq_right hfast] at hchk
+          have hchk' := of_decide_eq_true hchk
           have hrr := hret (by omega) hlt150
           omega
 
@@ -1115,7 +1393,7 @@ def w83JumpSafe (k mask : Nat) : Bool :=
   let v1 := stepV v0
   let (y1, _, vy1, mf1, dum1) :=
     vStepNat 176 (playerYSpd k).toNat (initMForce k).toNat 0 (jumpMForce k)
-  let x1 := if y1 ≥ 168 then 3410 * 256 + 0xF0 else 3410 * 256 + 0xF0 + 16 * (v1 / 256)
+  let x1 := if y1 ≥ 168 then 3410 * 256 + 0xFF else 3410 * 256 + 0xFF + 16 * (v1 / 256)
   let ok1 := !(vy1 ≥ 128 && y1 ≥ 162 && x1 ≥ 3414 * 256)
   let rec go (t y vy mf dum x v : Nat) : Bool :=
     if t ≥ 10 then true
@@ -1125,7 +1403,7 @@ def w83JumpSafe (k mask : Nat) : Bool :=
       let fv := if useVf then jumpMForce k else fallMForce k
       let (y', _, vy', mf', dum') := vStepNat y vy mf dum fv
       let xRaw := x + 16 * (v' / 256)
-      let x' := if y' ≥ 168 && xRaw > 3410 * 256 + 0xF0 then 3410 * 256 + 0xF0 else xRaw
+      let x' := if y' ≥ 168 && xRaw > 3410 * 256 + 0xFF then 3410 * 256 + 0xFF else xRaw
       if vy' ≥ 128 && y' ≥ 162 && x' ≥ 3414 * 256 then false
       else go (t + 1) y' vy' mf' dum' x' v'
   ok1 && go 1 y1 vy1 mf1 dum1 x1 v1
@@ -1197,6 +1475,8 @@ theorem w83_grid_snap_check :
 #print axioms r3_caseA_ge_205
 #print axioms r3VpBuckets_cover_all
 #print axioms r3_ret_all456_31_lt
+#print axioms r3_spawn45_real_cert
+#print axioms r3_spawn45_real_sound
 #print axioms r3_caseB_check_all
 #print axioms room3_exact_ge_195
 #print axioms world84_exact_ge_2644
