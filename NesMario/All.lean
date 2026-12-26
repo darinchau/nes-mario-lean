@@ -150,6 +150,7 @@ import NesMario.Endgame.Room42Cert
 import NesMario.Endgame.Room42Bridge
 import NesMario.Endgame.Room42Main
 import NesMario.Endgame.Room42MainCert
+import NesMario.Endgame.Room42ExactCert
 import NesMario.Endgame.EndLevelCoupling
 import NesMario.Endgame.FrameRuleRooms
 import NesMario.Endgame.Room84Early
