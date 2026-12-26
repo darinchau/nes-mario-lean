@@ -144,6 +144,7 @@ import NesMario.Endgame.Room279
 import NesMario.Endgame.FinalRoomCert
 import NesMario.Endgame.Vertical
 import NesMario.Endgame.Room42Warp
+import NesMario.Endgame.Room42Cert
 import NesMario.Endgame.Room42Main
 import NesMario.Endgame.EndLevelCoupling
 import NesMario.Endgame.FrameRuleRooms
