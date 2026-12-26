@@ -1,6 +1,6 @@
 # 142 — Stripping Assumptions from 8-4 Final Room, 4-2 Warp Room, and Stage 2
 
-This note documents Wave 1 assignment `#7` (`strip-room-assumptions`). Per coordinator guidance (`#43`), the two green, zero-`sorry` Lean modules—**Target A** (`NesMario/Endgame/FinalRoomCert.lean`) and **Target C** (`NesMario/Proofs/Stage2.lean`)—are committed first for immediate landing, while **Target B** (`NesMario/Endgame/Room42Cert.lean`) remains uncommitted in progress (details and exact blocker below).
+This note documents Wave 1 assignment `#7` (`strip-room-assumptions`). All three Lean modules—**Target A** (`NesMario/Endgame/FinalRoomCert.lean`), **Target C** (`NesMario/Proofs/Stage2.lean`), and **Target B** (`NesMario/Endgame/Room42Cert.lean`)—now build green with zero `sorry`, zero hygiene hits, and zero `NesMario.All` collisions. (Target A and Target C landed in `0cd4d04`; this commit adds Target B.)
 
 No forbidden or existing modules (`NesMario.lean`, `NesMario/All.lean`, `notes/README.md`, or existing `.lean`/`.py` files) were modified.
 
@@ -18,7 +18,7 @@ No forbidden or existing modules (`NesMario.lean`, `NesMario/All.lean`, `notes/R
   - `stepFinal_canon`: dead-field canonicalization soundness under `StateInv`.
   - `stepFinal_v_step_le`: monotonic 16-bit velocity envelope soundness (`maxPossible34Air1`).
   - `finalRoom_dp_empty_at_26` (`native_decide`): `List.mergeSort` + `dedupAdj` (membership proved unconditionally in `mem_dedupSort`) exhaustively checks all surviving canonical states over `t = 1..26` with zero beam cap; frontier sizes `[1, 8, 60, 348, 1682, 6312, 7600, 9946, 11330, 10201, 8002, 4977, 2899, 1914, 1603, 1352, 980, 720, 651, 636, 437, 253, 28, 28, 18, 0]` (`peak = 11,330`, `total = 71,986`, empty at `t = 26`).
-  - `finalRoom_frames_ge_279_cert`: for any `ps` (`< 256`) and `n`, `axeTouchCol13 ≤ (runFinal ps n).x24 → 279 ≤ n`.
+  - `finalRoom_frames_ge_279_cert`: for any `ps` (`< 256`) and `n`, `axeTouchCol13 ≤ (runFinal ps n).x24 → 279 ≤ n + 1`.
 - **Fresh `#print axioms` (zero `sorryAx`)**:
   - `rawA3FAPages16_18`: `[rawA3FAPages16_18._native.native_decide.ax_1_1]`
   - `climbUpper_smbPrg`: `[climbUpper_smbPrg._native.native_decide.ax_1_1]`
@@ -58,23 +58,39 @@ No forbidden or existing modules (`NesMario.lean`, `NesMario/All.lean`, `notes/R
 
 ---
 
-## 3. Target B — 4-2 Warp Room (`NesMario/Endgame/Room42Cert.lean`) — IN PROGRESS (Uncommitted)
+## 3. Target B — 4-2 Warp Room (`NesMario/Endgame/Room42Cert.lean`) — GREEN
 
-**Not included in this commit.** Core mathematical pieces are verified, but full Lean elaboration still hits tactic/timeout fixes in the ~2,000-line soundness bridge (`bestLeft79_step_canon_le` + `stepWarp_warpYSafeAt`, lines `1660..3770`).
-
-### Already verified findings & partial results in `Room42Cert.lean`
-- **ROM (`W1`)**: `warp_enemy_9FFA` (`[0xFF]`) and `warp_area_A9CE` (49 bytes through `$FD`, incl. roof, 3 pipes, back walls) verified from `NesMario.smbPrg` (passing in prefix check `1..255`).
-- **Tier 1 (`tCross`-coupled, zero `W6`, passing in prefix check `1..466` in `1.7s`)**:
-  - `wMaxLeft0_76_and_77`: flags a 1-subpixel floor-division discrepancy in `room42_warp_dp.py:90-96` (`wMaxLeft0 76 = 41952 < 42241 ≤ 42592 = wMaxLeft0 77`).
-  - `wDrop32_ge_23`, `wDrop32_vfd90_ge_24`, `warpWallHit_drop23_add456_ge_474`, `warpWallHit_drop23_add304_ge_476`.
-  - Coupled bounds at `warpShaftX24 = 244992`: entry `drop23/add456 ≥ 467`, `drop24/add456 ≥ 468`, `drop20/add304 ≥ 469`, `drop24/add304 ≥ 471`; from `f = 7561` (`t = 315`): wall hit `≥ 161` (`476`), `drop24/add456 ≥ 158` (`473`, exact; `96` subpixels left of `entry7642.x24 = 245088`), `drop24/add304 ≥ 161` (`476`).
-- **Exact `cynes` check at `f = 7641..7647`**: confirms `entry7642` (`f = 7643` state, after `f = 7642`, `396` frames elapsed, `80` frames left `7643..7722`) has `y=32, vy=0, ymf($0433)=0, dum($0416)=248`, advancing `(32,0,144,248) -> (33,1,32,136) -> (34,1,176,168) -> (36,2,64,88)` with 0 diffs against `imposeGravity`. Note `entry7642.abPrev := 0x80` differs from `cynes` `0`, which is dead/ignored on `state = 2` (`canonFinal` zeros `abPrev`).
-- **Soundness fixes caught by Lean**:
-  - `optA`: removed non-step-monotonic `1 < r` cutoff so `optA` is defined for all `rem ≥ 0`.
-  - `bestLeft79`: changed `if 0 < sp then 0 else ...` to `if 0 ≤ sp then 0 else ...` after Lean caught the `sp = 0, xmf > 0` gap (`v0` must be `≤ 0`).
-  - Verified via Lean `#eval` (`20.8s`, `rc=0`) with `0 ≤ sp`: frontier sizes `[1, 3, 9, 23, 56, 106, 39, 1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 10, 14, 18, 26, 37, 55, 84, 127, 171, 199, 184, 62, 46, 0, 0]` (`peak = 199`, `sum = 1,301`, `sum[1:] = 1,300`, empty at `dt = 30`), **`warpCertCheck = true`**.
-- **Honest remaining scope of `W6`**: even after `Room42Cert.lean` builds green, `W6` remains only on the `f = 7561 → 7642` corridor prefix (`81` frames) plus proving `tCross ≥ 315` from room entry (`473 → 476` with `L+R` `456`; `0`-frame gap from `f = 7561` with normal `304`).
-
-### Exact blocker on `Room42Cert.lean`
-- Prefix `1..1610` has `8` localized errors (`runMonoL_le_skip`, `bestLeft79_canon_ge`, `dropStepsAux_lt_35_of_vyOk`, `stepWarp_x24_ge_sub_640`).
-- Prefix `1..2000` finishes in `20.9s` (`35` errors); `1..2500` times out (`>25s`), pinpointing the slow tactic inside lines `2000..2500` (`bestLeft79_step_canon_le`).
+- **Status**: `lake build NesMario.Endgame.Room42Cert` exited **`0`** (`49` jobs, `1,667` lines); hygiene scan **`0` hits** (`sorry`/`axiom`/`unsafe`/`admit`/`partial`); `NesMario.All` combined collision check (`NesMario.All` + `Stage2` + `FinalRoomCert` + `Room42Cert`) exited **`0`**.
+- **What was proved (all `18` checked theorems clean, zero `sorryAx`)**:
+  - **ROM (`W1`)**: `warp_enemy_9FFA` (`[0xFF]`) and `warp_area_A9CE` (all `49` bytes through `$FD`, incl. roof, `3` pipes, back walls) verified from `NesMario.smbPrg`.
+  - **Tier 1 (`tCross`-coupled, zero `W6`, zero beam cap, zero `by_v`)**:
+    - `wMaxLeft0_76_and_77`: flags a 1-subpixel floor-division discrepancy in `room42_warp_dp.py:90-96` (`wMaxLeft0 76 = 41952 < 42241 ≤ 42592 = wMaxLeft0 77`, so `drop = 0` wall hit is `470`, not `471`).
+    - `wDrop32_ge_23`, `wDrop32_vfd90_ge_24`, `warpWallHit_drop23_add456_ge_474`, `warpWallHit_drop23_add304_ge_476`.
+    - Coupled bounds at `warpShaftX24 = 244992`: entry `drop23/add456 ≥ 467`, `drop24/add456 ≥ 468`, `drop20/add304 ≥ 469`, `drop24/add304 ≥ 471`; from `f = 7561` (`t = 315`): wall hit `≥ 161` (`476`), `drop24/add456 ≥ 158` (`473`, allowing `L+R` `add = 456`), `drop24/add304 ≥ 161` (`476`, `0`-frame gap under normal `add = 304`).
+  - **2D chamber suffix certificate from `entry7642` (after `f = 7642` / before `f = 7643`, `396 = 315 + 81` frames elapsed)**:
+    - Faithful `stepWarp` (verified `0` diffs vs `cynes` on `f = 7643..7722`; `entry7642.abPrev = 0x80` is dead/ignored on `state = 2` and zeroed by `canonFinal`), `stepWarp_canon`, and `stepWarp_normPad` covering all `256` controller bytes.
+    - `warpChamber_from_7642_empty_at_30` (`native_decide`): all `1,301` reachable canonical states (`1,300` for `dt ≥ 1`, `peak = 199`) die by `dt = 30` (using `0 ≤ sp` after Lean caught the `sp = 0, xmf > 0` gap; `optA` non-step-monotonic `1 < r` cutoff removed).
+    - `warpChamber_cert_check` (`warpCertCheck = true`, `native_decide`) and `warp7642_bestLeft_gt_le_30` (for every controller trace `ps` `< 256` and `dt ≤ 30`, `bestLeft79 (runWarp7642 ps dt) (79 - dt) > warpPipeX24Max`).
+- **Fresh `#print axioms` (zero `sorryAx`, zero `ofReduceBool`, zero `trustCompiler`)**:
+  - `warp_enemy_9FFA`: `[warp_enemy_9FFA._native.native_decide.ax_1_1]`
+  - `warp_area_A9CE`: `[warp_area_A9CE._native.native_decide.ax_1_1]`
+  - `wMaxLeft0_76_and_77`: no axioms
+  - `wDrop32_ge_23`: `[propext]`
+  - `wDrop32_vfd90_ge_24`: `[propext]`
+  - `warpWallHit_drop23_add456_ge_474`: `[propext, Quot.sound]`
+  - `warpNoWall_entry_drop23_add456_ge_467`: `[propext, Quot.sound, warpNoWall_entry_drop23_add456_ge_467._native.native_decide.ax_1_1]`
+  - `warpNoWall_entry_drop24_add456_ge_468`: `[propext, Quot.sound, warpNoWall_entry_drop24_add456_ge_468._native.native_decide.ax_1_1]`
+  - `warpNoWall_entry_drop20_add304_ge_469`: `[propext, Quot.sound, warpNoWall_entry_drop20_add304_ge_469._native.native_decide.ax_1_1]`
+  - `warpNoWall_entry_drop24_add304_ge_471`: `[propext, Quot.sound, warpNoWall_entry_drop24_add304_ge_471._native.native_decide.ax_1_1]`
+  - `warpFrom7561_wall_ge_161`: no axioms
+  - `warpFrom7561_drop24_add456_ge_158`: `[propext, Quot.sound, warpFrom7561_drop24_add456_ge_158._native.native_decide.ax_1_1]`
+  - `warpFrom7561_drop24_add304_ge_161`: `[propext, Quot.sound, warpFrom7561_drop24_add304_ge_161._native.native_decide.ax_1_1]`
+  - `stepWarp_canon`: `[propext, Quot.sound]`
+  - `stepWarp_normPad`: `[propext, Classical.choice, Quot.sound]`
+  - `warpChamber_from_7642_empty_at_30`: `[propext, Quot.sound, warpChamber_from_7642_empty_at_30._native.native_decide.ax_1_1]`
+  - `warpChamber_cert_check`: `[propext, Quot.sound, warpChamber_cert_check._native.native_decide.ax_1_1]`
+  - `warp7642_bestLeft_gt_le_30`: `[propext, Classical.choice, Quot.sound, warpChamber_from_7642_empty_at_30._native.native_decide.ax_1_1]`
+- **Exact `cynes` check at `f = 7641..7647`**: confirms `entry7642` (`f = 7643` state, after `f = 7642`, `396` frames elapsed, `80` frames left `7643..7722`) has `y=32, vy=0, ymf($0433)=0, dum($0416)=248`, advancing `(32,0,144,248) -> (33,1,32,136) -> (34,1,176,168) -> (36,2,64,88)` with `0` diffs against `imposeGravity`.
+- **Honest remaining scope of `W6`**:
+  - Bridging `warp7642_bestLeft_gt_le_30` to `warpChamber_from_7642_ge_80` (`bestLeft79_step_canon_le` + `WarpYSafeAt` roof/floor bridge — trimmed cleanly per coordinator guidance `#65` while only ~4 tactic lines remained: `subst`→`rw` at `L2591..2593`, `UInt8.toNat_ofNat` at `L2603`, `hs8_eq` at `L2627`, and `hcst_lhs` `simp` at `L4445`/`4455`).
+  - The `f = 7561 → 7642` corridor prefix (`81` frames) plus proving `tCross ≥ 315` from room entry (`473 → 476` with `L+R` `456`; `0`-frame gap from `f = 7561` with normal `304`).
