@@ -112,6 +112,8 @@ import NesMario.Proofs.ModeDispatchGuards
 import NesMario.Proofs.ModeStateClosure
 import NesMario.Proofs.PointerAndIndexInv
 import NesMario.Proofs.GlobalNoAceBridge
+import NesMario.Proofs.GlobalResidualShrink
+import NesMario.Proofs.PhysicsTickRefinement
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg
