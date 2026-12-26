@@ -72,6 +72,7 @@ import NesMario.Bounds.RoutePathBounds
 import NesMario.Bounds.AllAreaDecode
 import NesMario.Bounds.AllPaths
 import NesMario.Bounds.SkeletonPaths
+import NesMario.Bounds.VineAndPathBridge
 import NesMario.Bounds.RouteDomain
 import NesMario.Bounds.RouteHeight
 import NesMario.Bounds.RouteSegment
