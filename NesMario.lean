@@ -74,3 +74,4 @@ import NesMario.Proofs.IndirectSafety
 import NesMario.Proofs.ModeDispatchGuards
 import NesMario.Proofs.ModeStateClosure
 import NesMario.Proofs.PointerAndIndexInv
+import NesMario.Proofs.GlobalNoAceBridge
