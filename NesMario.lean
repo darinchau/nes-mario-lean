@@ -86,4 +86,5 @@ import NesMario.Bounds.ResetAndTwoPlayerElim
 import NesMario.Bounds.Optimal17671
 import NesMario.Bounds.FrameRuleGrid
 import NesMario.Bounds.HeadlineV4
+import NesMario.Endgame.DecompStripCert
 import NesMario.Bounds.HeadlineExact17671
