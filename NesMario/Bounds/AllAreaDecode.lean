@@ -419,7 +419,7 @@ def isIntroPipe (o : Obj) : Bool := o.kind = 4 && o.id = 0
 def isFlagpole (o : Obj) : Bool := o.kind = 4 && o.id = 1
 
 /-- `AxeObj`: `kind = 4, id = 2`. -/
-def isAxe (o : Obj) : Bool := o.kind = 4 && o.id = 2
+def isAxeObj (o : Obj) : Bool := o.kind = 4 && o.id = 2
 
 /-- `ScrollLockObject_Warp`: `kind = 4, id = 5`. -/
 def isWarpLock (o : Obj) : Bool := o.kind = 4 && o.id = 5
@@ -541,7 +541,7 @@ def edgeCostWith (vineIds : List Nat) (pipeStrict : Bool) (u : RouteKey) (e : Ro
             | some tx => subAreaMinCostWith vineIds u.world ptr tx + pipeShortHandoff
             | none => timerSixTicks
     | .world =>
-      match minObjTrig? objs isAxe with
+      match minObjTrig? objs isAxeObj with
       | some tx => subAreaMinCostWith vineIds u.world ptr tx + timerSixTicks
       | none =>
         match minObjTrig? objs isFlagpole with
@@ -582,7 +582,7 @@ def finalCost84Proven : Nat := levelLoadFrames + eightFourBoundRampProven
 without assuming `EightFour.lean`'s 5-room decomposition. -/
 def finalCost84Raw : Nat :=
   let ptr := findAreaPointer 7 3
-  let axeX := (minObjTrig? (prgDecodeArea ptr) isAxe).getD 4800
+  let axeX := (minObjTrig? (prgDecodeArea ptr) isAxeObj).getD 4800
   levelLoadFrames + subAreaMinCostWith [5] 7 ptr axeX
 
 theorem finalCost84Proven_eq : finalCost84Proven = 2227 := by
