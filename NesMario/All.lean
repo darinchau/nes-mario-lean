@@ -134,6 +134,7 @@ import NesMario.Endgame.Room4DispatchInduction
 import NesMario.Endgame.Room4EntryState
 import NesMario.Endgame.Room4EntryOnly
 import NesMario.Endgame.Room4ClosureBridge
+import NesMario.Endgame.Room4IndirectElim
 import NesMario.Endgame.Room4Simulation
 import NesMario.Endgame.Room4SpeedLaw
 import NesMario.Endgame.Room4WaterStep
@@ -148,6 +149,7 @@ import NesMario.Endgame.EndLevelCoupling
 import NesMario.Endgame.FrameRuleRooms
 import NesMario.Endgame.Room84Early
 import NesMario.Endgame.Room84EarlyCert
+import NesMario.Endgame.Room84Soundness
 import NesMario.Endgame.RemainingRooms
 import NesMario.Endgame.Task0CastleWalk
 import NesMario.Bounds.HeadlineV2
