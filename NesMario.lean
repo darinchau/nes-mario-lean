@@ -77,6 +77,8 @@ import NesMario.Proofs.PointerAndIndexInv
 import NesMario.Proofs.GlobalNoAceBridge
 import NesMario.Proofs.GlobalResidualShrink
 import NesMario.Proofs.PhysicsTickRefinement
+import NesMario.Proofs.EndgameAndLoadTickRefinement
+import NesMario.Proofs.PlayerPhysicsTickRefinement
 import NesMario.Bounds.ResetAndTwoPlayerElim
 import NesMario.Bounds.Optimal17671
 import NesMario.Bounds.FrameRuleGrid

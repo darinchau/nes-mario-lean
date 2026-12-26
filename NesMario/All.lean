@@ -114,6 +114,8 @@ import NesMario.Proofs.PointerAndIndexInv
 import NesMario.Proofs.GlobalNoAceBridge
 import NesMario.Proofs.GlobalResidualShrink
 import NesMario.Proofs.PhysicsTickRefinement
+import NesMario.Proofs.EndgameAndLoadTickRefinement
+import NesMario.Proofs.PlayerPhysicsTickRefinement
 import NesMario.Proofs.Boot
 import NesMario.Proofs.PrgM
 import NesMario.Proofs.Prg
