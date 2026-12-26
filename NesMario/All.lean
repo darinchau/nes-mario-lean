@@ -27,6 +27,7 @@ import NesMario.Proofs.CpuRam
 import NesMario.Proofs.Reach
 import NesMario.Proofs.NonInterference
 import NesMario.Proofs.Stage1
+import NesMario.Proofs.Stage2
 import NesMario.Proofs.StepCong
 import NesMario.Proofs.StepCongPpu
 import NesMario.Proofs.GenAxioms
@@ -137,6 +138,7 @@ import NesMario.Endgame.Room4WaterStep
 import NesMario.Endgame.Room4XPhysics
 import NesMario.Endgame.WaterRoom
 import NesMario.Endgame.Room279
+import NesMario.Endgame.FinalRoomCert
 import NesMario.Endgame.Vertical
 import NesMario.Endgame.Room42Warp
 import NesMario.Endgame.Room42Main
