@@ -75,3 +75,7 @@ import NesMario.Proofs.ModeDispatchGuards
 import NesMario.Proofs.ModeStateClosure
 import NesMario.Proofs.PointerAndIndexInv
 import NesMario.Proofs.GlobalNoAceBridge
+import NesMario.Bounds.ResetAndTwoPlayerElim
+import NesMario.Bounds.Optimal17671
+import NesMario.Bounds.FrameRuleGrid
+import NesMario.Bounds.HeadlineV4
