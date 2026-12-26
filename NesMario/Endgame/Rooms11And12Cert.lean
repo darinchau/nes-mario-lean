@@ -31,7 +31,7 @@ Formalizes the final two worlds of HappyLee's 4:54.032 route (`17,671` frames) w
        so the last frame strictly below `2832.00` has `t_pre ≥ 75` (zero overshoot!).
      - Post-tunnel + return (`px < 2832.00 → px ≥ 2944.00 → px ≤ 2860.ff`, `dx > 28,672`,
        `d_ret ≥ 21,249`): reuses `Room84R3And83Cert.r3RetSuccs` (no pipe jump required) over all
-       `41` `vp` buckets × `3 fac0` × `2 rp0` (`96` DP calls, `0` fails at `t2 = 99 - t1`), proving
+       `41` `vp` buckets × `3 fac0` × `2 rp0` (`114` DP calls, `0` fails at `t2 = 99 - t1`), proving
        **`t_after + t_ret ≥ 100`**.
      - Total `$C0`: `1,083 + 15 + 75 + 100 =` **`1,273`** → `163 + 334 + 43 + 1273 + 50 = 1,863`
        snaps World `1-2` to **exact `2,035 / 2,035`!**
@@ -296,7 +296,7 @@ def w12TunStepRel (vr fc : Int) (rp : Bool) (vr' fc' : Int) (rp' : Bool) : Prop 
   -- lr = 1 (Right -> fc' = 1)
   (fc' = 1 ∧
     ((vr < 0 ∧ vr' ≤ (if ah < 0x0B then fLow else vr + fLow) ∧ (rp' = true → rpG = true)) ∨
-     (vr ≥ 0 ∧ vr' ≤ vr + (if skid then 456 else 228) ∧ (rp' = true → vr ≥ 28 * 256)))) ∨
+     (vr ≥ 0 ∧ vr' ≤ vr + (if skid then 456 else 228) ∧ (rp' = true → vr ≥ 28 * 256 ∨ (vr = 0 ∧ rp = true))))) ∨
   -- lr = 3 (L+R -> fc' = 3, right acceleration!)
   (fc' = 3 ∧
     ((vr < 0 ∧ vr' ≤ (if ah < 0x0B then fLow else vr + fLow) ∧ (rp' = true → rpG = true)) ∨
@@ -319,7 +319,7 @@ private theorem w12TunPot_step_sound {vr fc vr' fc' : Int} {rp rp' : Bool} {P : 
     (hP0 : 688 ≤ P)
     (hpot : w12PotVal vr fc ≤ (P : Int))
     (hrp : rp = true → vr < 2816 ∨ 7168 ≤ P)
-    (hvr_hi : vr' ≤ (wVMaxR : Int))
+    (_hvr_hi : vr' ≤ (wVMaxR : Int))
     (hstep : w12TunStepRel vr fc rp vr' fc' rp') :
     w12PotVal vr' fc' ≤ (w12TunPotStep P : Int) ∧
     (rp' = true → vr' < 2816 ∨ 7168 ≤ w12TunPotStep P) := by
@@ -407,7 +407,12 @@ private theorem w12TunPot_step_sound {vr fc vr' fc' : Int} {rp rp' : Bool} {P : 
         · have hv0 : vr = 0 := by omega
           have : (if skid then (456 : Int) else 228) ≤ 456 := by cases skid <;> omega
           omega
-      refine ⟨hvr'_le, fun h => Or.inr (hP_7168 (by have := hrp' h; omega))⟩
+      refine ⟨hvr'_le, fun h => ?_⟩
+      rcases hrp' h with h28 | ⟨hv0, _⟩
+      · exact Or.inr (hP_7168 (by omega))
+      · left
+        have : (if skid then (456 : Int) else 228) ≤ 456 := by cases skid <;> omega
+        omega
   · -- lr = 3 (fc' = 3)
     have h31 : ((3 : Int) == 1) = false := by decide
     simp only [h31, Bool.false_eq_true, ↓reduceIte]
@@ -620,9 +625,13 @@ theorem w12_c0_tunnel_ge_75 (x24 vr fc : Nat → Int) (rp : Nat → Bool) (tTun 
 
 /-! ### Post-tunnel (`< 2832.00 → 2944.00`) + Return (`2944.00 → 2860.ff`) Joint Bound (`≥ 99`f) -/
 
-/-- Exact backward rightward distance for `2832.00 → 2944.00` (`28,672` subpx) ending at speed `≤ hi`. -/
+/-- Exact backward rightward distance for `2832.00 → 2944.00` (`28,672` subpx) ending at speed `≤ hi`,
+including grounded `$b5b6` skid-reset (`xabs < 0x0B ⇒ v_prev ≤ 10.ff = 2815`). -/
 def w12AfterDist (hi t1 : Nat) : Nat :=
-  wSumTo (fun i => 16 * (Nat.min wVMaxR (hi + 456 * (t1 - (i + 1))) / 256)) t1
+  wSumTo (fun i =>
+    let k := t1 - (i + 1)
+    let cap := if k == 0 then hi else Nat.max (hi + 456 * k) (2815 + 456 * (k - 1))
+    16 * (Nat.min wVMaxR cap / 256)) t1
 
 def w12AfterMinT1 (hi : Nat) : Nat :=
   let rec go (t : Nat) : Nat :=
@@ -685,7 +694,7 @@ def checkW12Bucket (p : Nat × Nat) : Bool :=
       [false, true].all fun rp0 =>
         w12RetMaxL 21249 t2 (lo : Int) fac0 rp0 < 21249
 
-/-- **Complete kernel certificate (`41` buckets × `3 fac0` × `2 rp0`, `96` DP calls, `0` fails!)**:
+/-- **Complete kernel certificate (`41` buckets × `3 fac0` × `2 rp0`, `114` DP calls, `0` fails!)**:
 proves `t_after + t_ret ≥ 100` across ALL `vp ∈ 0..10495`, `fac0 ∈ {1, 2, 3}`, `rp0 ∈ {false, true}`! -/
 theorem w12_after_ret_check_all :
     w12VpBuckets.all checkW12Bucket = true := by
