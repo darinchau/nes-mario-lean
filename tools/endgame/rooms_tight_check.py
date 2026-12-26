@@ -523,7 +523,10 @@ def check_12_cynes(ram: np.ndarray) -> int:
     dp_calls = 0
     for j in range(41):
         lo, hi = 256 * j, min(W_VMAX_R, 256 * (j + 1) - 1)
-        t1 = next((t for t in range(44, 70) if sum(16 * (min(W_VMAX_R, hi + 456 * (t - k)) // 256) for k in range(1, t + 1)) >= 28672), 70)
+        t1 = next((t for t in range(44, 70) if sum(
+            16 * (min(W_VMAX_R, hi if (t - k) == 0 else max(hi + 456 * (t - k), 2815 + 456 * (t - k - 1))) // 256)
+            for k in range(1, t + 1)
+        ) >= 28672), 70)
         t2 = 99 - t1
         if t2 <= 0 or r3_fast_ret_skid(t2, lo) < 21249:
             continue
