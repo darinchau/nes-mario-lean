@@ -7,6 +7,7 @@ software-verification task. One file per topic; newest findings first inside eac
 
 | Note | Status | Contents |
 |---|---|---|
+| [140-all-4717-paths-bounds.md](140-all-4717-paths-bounds.md) | current | Full 34-area (1,635 objs) & 34-enemy (1,088B) `smbPrg` decoder (`AllAreaDecode`, incl. `0x9FFA=[0xFF]`, `0` extra warp edges) and all-4,717-path DAG DP (`AllPaths`: `min_all=13,389`, exact 16 `{1,4,8}` skeleton paths `≤ 17,671`, `min_non_skeleton=18,714` `+1,043` margin without A2) |
 | [139-framerule-rooms-and-a2-coupling.md](139-framerule-rooms-and-a2-coupling.md) | current | Task 3 flag raise (`32`f/pole, `+160`), Rung A2 timer-refund coupling (`+1,506`), F-7 trigger (`+19`) => `14,988 -> 15,007 -> 15,054`; frame-rule impossibility for 8-3 (`1,367`, gap `0`), 8-1 (`2,404`, gap `7 < 19`), 4-1 (`1,437`, gap `6 < 9`), 1-1(2) (`234`, gap `6 < 21`) (`EndLevelCoupling`, `FrameRuleRooms`) |
 | [138-8-4-rooms-1-2-3.md](138-8-4-rooms-1-2-3.md) | current | World 8-4 Rooms 1-3 (`518/261/184` Tier 1, `524/267/184` Tier 2 vs TAS `524/267/195`), ROM maze loop/redirect certificates (`$A3FA`/`$9E1F`), `notes/91` §9 refutation, World 8-4 total `2,622` Tier 1 / `2,634` Tier 2 vs `2,645` (`Room84Early`) |
 | [137-parallel-closure-and-dispatch-guards.md](137-parallel-closure-and-dispatch-guards.md) | current | Global stack/APU/route step closure (`StackStepClosure`), 10-site entry guards (`DispatchGuards`), and joint `DispatchClosure` bridge |

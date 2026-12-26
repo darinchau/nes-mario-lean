@@ -68,6 +68,8 @@ import NesMario.Bounds.RamPc
 import NesMario.Bounds.Route
 import NesMario.Bounds.RouteGraph
 import NesMario.Bounds.RoutePathBounds
+import NesMario.Bounds.AllAreaDecode
+import NesMario.Bounds.AllPaths
 import NesMario.Bounds.RouteDomain
 import NesMario.Bounds.RouteHeight
 import NesMario.Bounds.RouteSegment
