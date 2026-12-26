@@ -153,6 +153,7 @@ import NesMario.Endgame.FrameRuleRooms
 import NesMario.Endgame.Room84Early
 import NesMario.Endgame.Room84EarlyCert
 import NesMario.Endgame.Room84Soundness
+import NesMario.Endgame.Room84R3And83Cert
 import NesMario.Endgame.RemainingRooms
 import NesMario.Endgame.Task0CastleWalk
 import NesMario.Bounds.HeadlineV2
