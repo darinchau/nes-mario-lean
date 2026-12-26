@@ -155,3 +155,7 @@ import NesMario.Endgame.RemainingRooms
 import NesMario.Endgame.Task0CastleWalk
 import NesMario.Bounds.HeadlineV2
 import NesMario.Bounds.HeadlineV3
+import NesMario.Bounds.FrameRuleGrid
+import NesMario.Bounds.HeadlineV4
+import NesMario.Bounds.ResetAndTwoPlayerElim
+import NesMario.Bounds.Optimal17671
