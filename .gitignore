@@ -1,3 +1,6 @@
+# User-supplied ROM (not distributed in this repo)
+super-mario.nes
+
 # Build / tool output
 .lake/
 lake-packages/

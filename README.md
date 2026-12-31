@@ -23,6 +23,14 @@ Built on Lean `v4.36.0` (see [`NesMario/Bounds/HeadlineExactV3.lean`](NesMario/B
 - [`notes/`](notes/) — numbered research and experiment log (start at [`notes/README.md`](notes/README.md) or [`notes/163-exact-17671-v3-and-ace-barrier-synthesis.md`](notes/163-exact-17671-v3-and-ace-barrier-synthesis.md)).
 - [`tools/`](tools/) — Python/Lean verification harnesses, emulator differential testers, and search scripts.
 
+## Supplying the ROM Locally
+
+The copyrighted *Super Mario Bros.* ROM binary is not distributed in this repository. To run the emulator or Python verification scripts (`nesmario`, `tools/*`, `tools/smb_rom_gen.py`), place your own legally obtained US/World (`JU`, iNES) copy at the repository root as `super-mario.nes` (ignored by Git):
+
+- **Size**: `40,976` bytes
+- **SHA-256**: `f61548fdf1670cffefcc4f0b7bdcdd9eaba0c226e3b74f8666071496988248de`
+- **MD5**: `811b027eaf99c2def7b933c5208636de`
+
 ## Build & Verify
 
 Requires Lean 4 matching [`lean-toolchain`](lean-toolchain) (`leanprover/lean4:v4.36.0`).
